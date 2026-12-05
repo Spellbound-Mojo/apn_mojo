@@ -52,7 +52,7 @@ def test_tuple_failures_release_partial_results_and_keep_destination() raises:
             assert_equal(destination[2].to_list(), [False])
             assert_equal(vmap[_owners]()(values)[0].to_list(), [Integer(1) for _ in range(17)])
     var kept = vmap[_retained](in_axes=(0, None))(values[::-1], Integer(0))
-    values = Batch[Integer]([])
+    _ = values^
     for i in range(17):
         assert_equal(kept[0][i], Integer(17 - i) << 200)
         assert_equal(kept[1][i], kept[0][i])

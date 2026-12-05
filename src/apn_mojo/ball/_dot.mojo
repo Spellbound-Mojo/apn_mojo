@@ -25,7 +25,7 @@ def _ball_dot(initial: Ball, xs: List[Ball], ys: List[Ball], bits: Int) raises -
     ball operation each. Any operand without a short midpoint takes them."""
     var count = len(xs)
     var usable = bits >= 2 and bits <= 128 and initial._kind == _FINITE
-    var top = Int.MIN
+    var top = Int.min
     if usable and initial._midpoint._kind == 1:
         var s = _short_magnitude(initial._midpoint._significand)
         usable = Bool(s)
@@ -37,7 +37,7 @@ def _ball_dot(initial: Ball, xs: List[Ball], ys: List[Ball], bits: Int) raises -
             usable = False
             break
         top = max(top, xs[i]._midpoint._exponent + ys[i]._midpoint._exponent)
-    if not usable or top == Int.MIN:
+    if not usable or top == Int.min:
         var total = initial
         for i in range(count):
             total = _ball_sum(total, _ball_product(xs[i], ys[i], bits), False, bits)

@@ -42,13 +42,13 @@ from ..ball._kernels import (
 from ..ball._functions import _ball_function, _ball_pow, _ball_atan2
 
 
-def _constant_rounded(code: Int, context: Optional[ArithmeticContext], guard: Int = 0) raises -> _RoundedBinary:
+def _constant_rounded(code: Int, context: Optional[ArithmeticContext], guard_bits: Int = 0) raises -> _RoundedBinary:
     """A constant, correctly rounded in the context, by default 128 bits to
     nearest-even. An exact working format cannot hold it."""
     var target = context.value() if context else ArithmeticContext()
     if target.format()._is_exact():
         raise _inexact_error("a constant")
-    return _round_certified(_RealKernel.constant(code), target, guard)
+    return _round_certified(_RealKernel.constant(code), target, guard_bits)
 
 
 def _exact_float(x: _FloatArgument) raises -> Optional[Float]:
@@ -173,7 +173,7 @@ def _has_tiny_form(code: Int) -> Bool:
 
 
 def _real_rounded(
-    code: Int, value: _FloatArgument, context: Optional[ArithmeticContext], guard: Int = 0,
+    code: Int, value: _FloatArgument, context: Optional[ArithmeticContext], guard_bits: Int = 0,
 ) raises -> _RoundedBinary:
     """A unary real function, correctly rounded."""
     var target = _call_context(value, context)
@@ -213,7 +213,7 @@ def _real_rounded(
     if not exact:
         if target.format()._is_exact():
             raise _inexact_error(_function_name(code))
-        return _round_certified(_BallPathKernel(code, value, value, 0), target, guard)
+        return _round_certified(_BallPathKernel(code, value, value, 0), target, guard_bits)
     var x = exact.take()
     var one = Float(1)
     # Domains and exact points.
@@ -306,11 +306,11 @@ def _real_rounded(
                 return near.take()
     if target.format()._is_exact():
         raise _inexact_error(_function_name(code))
-    return _round_certified(_RealKernel.unary(code, x, target._budget()), target, guard)
+    return _round_certified(_RealKernel.unary(code, x, target._budget()), target, guard_bits)
 
 
 def _atan2_rounded(
-    y: _FloatArgument, x: _FloatArgument, context: Optional[ArithmeticContext], guard: Int = 0,
+    y: _FloatArgument, x: _FloatArgument, context: Optional[ArithmeticContext], guard_bits: Int = 0,
 ) raises -> _RoundedBinary:
     """atan2(y, x), correctly rounded, with the special values of C99."""
     var target = _call_context(y, x, context)
@@ -337,12 +337,12 @@ def _atan2_rounded(
     if target.format()._is_exact():
         raise _inexact_error("atan2")
     if not fy or not fx:
-        return _round_certified(_BallPathKernel(_ATAN2, y, x, 0), target, guard)
-    return _round_certified(_RealKernel.binary(_ATAN2, fy.take(), fx.take()), target, guard)
+        return _round_certified(_BallPathKernel(_ATAN2, y, x, 0), target, guard_bits)
+    return _round_certified(_RealKernel.binary(_ATAN2, fy.take(), fx.take()), target, guard_bits)
 
 
 def _pow_rounded(
-    base: _FloatArgument, exponent: _FloatArgument, context: Optional[ArithmeticContext], guard: Int = 0,
+    base: _FloatArgument, exponent: _FloatArgument, context: Optional[ArithmeticContext], guard_bits: Int = 0,
 ) raises -> _RoundedBinary:
     """`base**exponent`, correctly rounded, with the special values of C99
     F.9.4.4 and the exact cases of binary-fraction exponents."""
@@ -395,7 +395,7 @@ def _pow_rounded(
         var exact_root = _rational_exponent_exact(base, exponent, target)
         if exact_root:
             return exact_root.take()
-        return _round_certified(_BallPathKernel(_POW, base, exponent, 0), target, guard)
+        return _round_certified(_BallPathKernel(_POW, base, exponent, 0), target, guard_bits)
     var x = base_float.take()
     var y = _exact_float(exponent).value()
     var dyadic = _dyadic_power(x, y, target)
@@ -409,7 +409,7 @@ def _pow_rounded(
             return _overflow(False, target)
         if t.certainly_lt(Ball(target.format().emin() - 2)):
             return _underflow(False, target)
-    return _round_certified(_RealKernel.binary(_POW, x, y, target._budget()), target, guard)
+    return _round_certified(_RealKernel.binary(_POW, x, y, target._budget()), target, guard_bits)
 
 
 def _dyadic_power(x: Float, y: Float, target: ArithmeticContext) raises -> Optional[_RoundedBinary]:

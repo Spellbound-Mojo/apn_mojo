@@ -99,7 +99,7 @@ def _table_bits(table: StaticString, bits: Int) raises -> Integer:
     var limbs = Array[UInt64, _LONG_LIMBS](uninitialized=True)
     var p = Span(limbs).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     _read_limbs(table, 0, _LONG_LIMBS, count, p)
-    var words = Span(unsafe_ptr=p.unsafe_bitcast[UInt32]().as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=2 * count)
+    var words = Span(unsafe_ptr=p.unsafe_bitcast[UInt32]().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=2 * count)
     var value = Integer._from_span(words, False) >> (64 * count - bits)
     _ = limbs^
     return value^

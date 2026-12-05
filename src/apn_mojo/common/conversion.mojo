@@ -1,5 +1,6 @@
 """Optional per-call conversion counts and cumulative allocation quotas."""
 
+from std.atomic import Atomic
 from std.sys import size_of
 
 from ._sizes import _checked_sum
@@ -117,7 +118,7 @@ struct _ConversionBudget(ImplicitlyCopyable):
     ) raises:
         if not self.bounded_allocation():
             return
-        if count < 0 or width <= 0 or count > Int.MAX // width:
+        if count < 0 or width <= 0 or count > Int.max // width:
             raise Error(
                 "Cannot convert numeric text/JSON: allocation byte count"
                 " exceeds the addressable range; use a smaller input/value."
@@ -140,12 +141,12 @@ struct _ConversionBudget(ImplicitlyCopyable):
         values.append(value^)
 
     def string_allocation(mut self, length: Int, element: Int = -1) raises:
-        if self.bounded_allocation() and length > String.INLINE_CAPACITY:
+        if self.bounded_allocation() and length > String().capacity_bytes():
             # The pinned String rounds capacity to eight bytes and prepends
             # its reference count. String copies only share this allocation.
             var capacity = _checked_sum(length, 7) // 8 * 8
             self.allocate(
-                _checked_sum(capacity, String.REF_COUNT_SIZE), 1, element
+                _checked_sum(capacity, size_of[Atomic[Int]]()), 1, element
             )
 
     def grow_string(

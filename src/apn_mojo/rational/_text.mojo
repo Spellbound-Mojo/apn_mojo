@@ -51,7 +51,7 @@ struct _RationalText(ImplicitlyCopyable):
             if byte == 95:
                 continue
             var digit = Int(byte) - 48
-            if exponent > (Int.MAX - digit) // 10:
+            if exponent > (Int.max - digit) // 10:
                 _rational_scale_error()
             exponent = exponent * 10 + digit
         var scale = exponent - self.fractional_digits

@@ -2,8 +2,8 @@
 
 ## Supported platforms
 
-APN Mojo 1.0.2 requires **Mojo 1.2.0 or newer** on Linux and macOS.
-The source checkout locks Mojo 1.2.0 for reproducible builds.
+The `nightly` source branch targets **Mojo 1.3.0.dev2026120405** on Linux and
+macOS. Its lockfile pins the compiler and dependencies for reproducible builds.
 [Pixi](https://pixi.sh/) installs the compiler and dependencies for
 Linux x86-64 and macOS on Apple silicon. Check the
 [Mojo system requirements](https://docs.modular.com/mojo/requirements/)
@@ -60,7 +60,7 @@ channels = ["https://conda.modular.com/max", "https://repo.prefix.dev/modular-co
 Install Pixi, clone the repository, and enter the project directory:
 
 ```sh
-git clone https://github.com/Spellbound-Mojo/apn_mojo.git
+git clone --branch nightly https://github.com/Spellbound-Mojo/apn_mojo.git
 cd apn_mojo
 pixi install --locked
 pixi run --locked mojo --version

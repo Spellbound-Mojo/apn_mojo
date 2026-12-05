@@ -11,7 +11,7 @@ Set up your development environment using Pixi as described in the
 [installation guide](../start/installation.md). Run the commands below from
 the project directory containing `pixi.toml`.
 
-- The default Pixi environment requires **Mojo >=1.2.0** from the stable Modular channel; `pixi.lock` selects 1.2.0.
+- The default Pixi environment pins **Mojo 1.3.0.dev2026120405** (`06742f62`) from the Modular nightly channel. Keep `pixi.toml` and `pixi.lock` together when updating the compiler.
 - The `comparison` environment adds Python reference libraries (`mpmath`, `gmpy2` with MPFR and MPC, and `python-flint` with Arb) and requires Cargo to build Rug.
 - The `docs` environment provides MkDocs and Pygments.
 
@@ -19,32 +19,46 @@ Library programs and documentation builds run on Linux and macOS. The
 `test`, `docs-test`, and `report` runners require Linux: their compiler
 memory guards use `systemd` or `prlimit` to enforce the 12 GB cap.
 
-## Mojo 1.2 migration
+## Mojo 1.3 nightly migration
 
-APN Mojo 1.0.2 requires Mojo >=1.2.0. The lockfile selects stable Mojo 1.2.0
-(`2016d0cd`) for Linux x86-64 and macOS arm64. The channel recipe builds with
-that compiler and requires `mojo-compiler >=1.2.0,<1.3.0a0` at runtime.
-The [installation guide](../start/installation.md) explains how to use the
-source checkout while the channel update awaits publication.
+The `nightly` branch uses a dated Mojo development build so a compiler update
+is reproducible. Resolve the lockfile for both Linux x86-64 and macOS ARM64.
+Execution checks on Linux establish Linux compatibility only.
 
-Mojo renamed `std.hashlib` to `std.hash`. The representation keys and the
-Integer, Rational, and ExactComplex implementations now import `Hasher` from
-that module. Four transfer markers on borrowed arguments were removed from
-batch mapping, floating-point batch construction, and scalar assignment; the
-compiler identifies those transfers as having no effect. The empty nested-map
-test uses the same borrowed-argument spelling. Mathematical algorithms, stable
-hash encodings, public declarations, and expected example outputs are unchanged.
+The migration follows the [Mojo nightly release notes](https://mojolang.org/releases/nightly/):
 
-The functional gate passes all 270 scenarios in 25 suites, compiled sequentially
-with `-j1 -O3 --fp-mode=contract=off --Werror` under the 12 GB compiler guard.
-This includes the stable-hash vectors and borrowed-storage lifetime checks.
-All 69 documentation programs match their existing expected output at O3 with
-`--Werror`; `scripts/api_docs.py --check` confirms the public reference is current.
-The package also precompiles with `--Werror` for the kernel migration, whose
-source snapshot and artifact hashes identify the same final arithmetic sources.
-Migration validation records are under `.cache/mojo-1.2/`. Validation in this
-workspace runs on Linux; resolving macOS packages does not constitute a macOS
-execution check. Historical performance measurements keep their Mojo 1.1 labels.
+- Standard library numeric limits and atomic orderings use lowercase names.
+- `Layout` takes `length=`, immutable origins use `ImmAnyOrigin`, and string
+  views use `StringSpan`. Nullable pointers use `Optional[Pointer[...]]`.
+- Batch cleanup uses `IsTriviallyDeinitable` from `std.traits`.
+- The `guard` keyword replaces its experimental spelling, so internal precision
+  overrides use `guard_bits` as their argument name.
+- Tuple type mappers accept `AnyType`, then constrain supported numeric leaves
+  to `ImplicitlyCopyable & Deinitable`, because standard library tuples can
+  now contain non-movable elements.
+- Conversion quotas query the empty string's public `capacity_bytes()`.
+  Heap string accounting follows the pinned standard library's eight-byte
+  rounding and `Atomic[Int]` reference-count header.
+- Ownership tests explicitly destroy source owners before checking retained
+  views and returned values.
+
+Ball's shared addition/subtraction wrapper, `_sum`, uses `@always_inline`.
+The pinned nightly otherwise adds temporary result copies around this call;
+ComplexBall addition uses the same wrapper for both components. Recheck this
+hint's performance and code-size effect when updating the compiler.
+
+Use the verification commands below when refreshing the nightly pin. Include
+functional suites, documentation programs, API extraction and package
+precompilation. Ownership changes also need focused AddressSanitizer checks.
+Run numerical reference comparisons and representative benchmarks to check
+compiler changes to arithmetic and code generation.
+
+Linux validation for this pin passed all 270 scenarios in 25 functional
+suites, 21 scenarios in the focused AddressSanitizer suites, and all 69
+documentation programs at `-O3` with `--Werror`. All 555 numerical comparison
+cases agreed with the reference backends. Package precompilation, an example
+using the precompiled package, API extraction and the strict documentation
+audit also passed.
 
 ## Repository layout
 
@@ -129,7 +143,7 @@ When submitting changes:
 
 ## Mojo practices
 
-These implementation choices remain in use after the Mojo 1.2 migration.
+These implementation choices apply to the nightly migration.
 The performance observations below were measured with Mojo 1.1; remeasure
 affected paths before changing a workaround on a newer compiler.
 

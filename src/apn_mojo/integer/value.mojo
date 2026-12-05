@@ -118,8 +118,8 @@ struct Integer(
 
     @implicit
     def __init__(out self, value: UInt64):
-        """An Integer from a native `UInt64`, including values above `Int64.MAX`."""
-        if value <= UInt64(Int64.MAX):
+        """An Integer from a native `UInt64`, including values above `Int64.max`."""
+        if value <= UInt64(Int64.max):
             self._storage = Self._Storage(Int64(value))
         else:
             self._storage = Self._Storage(value)
@@ -215,11 +215,11 @@ struct Integer(
             var magnitude = UInt64(words[0])
             if len(words) == 2:
                 magnitude |= UInt64(words[1]) << 32
-            if magnitude <= UInt64(Int64.MAX):
+            if magnitude <= UInt64(Int64.max):
                 var small = Int64(magnitude)
                 return Self(-small if negative else small)
             if negative and magnitude == UInt64(1) << 63:
-                return Self(Int64.MIN)
+                return Self(Int64.min)
         # Cancellation can leave a small multiword result in a huge allocation.
         # Compact only disproportionate spare capacity; inline results returned
         # above need no replacement allocation.
@@ -245,7 +245,7 @@ struct Integer(
             var magnitude = UInt64(words.unsafe_get(0)) if used else UInt64(0)
             if used == 2:
                 magnitude |= UInt64(words.unsafe_get(1)) << 32
-            if magnitude <= UInt64(Int64.MAX) or (negative and magnitude == UInt64(1) << 63):
+            if magnitude <= UInt64(Int64.max) or (negative and magnitude == UInt64(1) << 63):
                 return Self._from_magnitude(magnitude, negative)
         var owner = Self._Shared.uninitialized(used, negative)
         var target = owner[].words.unsafe_ptr()
@@ -263,7 +263,7 @@ struct Integer(
             var magnitude = UInt64(owner[].words[0])
             if used == 2:
                 magnitude |= UInt64(owner[].words[1]) << 32
-            if magnitude <= UInt64(Int64.MAX) or (negative and magnitude == UInt64(1) << 63):
+            if magnitude <= UInt64(Int64.max) or (negative and magnitude == UInt64(1) << 63):
                 return Self._from_magnitude(magnitude, negative)
         comptime if compact:
             if owner[].words.capacity() > 128 and (owner[].words.capacity() - 1) // 4 >= used:
@@ -369,7 +369,7 @@ struct Integer(
                 var magnitude = UInt64(words[0])
                 if len(words) == 2:
                     magnitude |= UInt64(words[1]) << 32
-                inline_value = magnitude <= UInt64(Int64.MAX) or (
+                inline_value = magnitude <= UInt64(Int64.max) or (
                     negative and magnitude == UInt64(1) << 63
                 )
             if not inline_value:
@@ -811,7 +811,7 @@ struct Integer(
             total = _checked_sum(total, _checked_sum(width, width))
             # Keep optional recursion scratch within the existing retention
             # envelope. Kernels use only recursive frames that actually fit.
-            var limit = max(128, left * 16) if left <= Int.MAX // 16 else Int.MAX
+            var limit = max(128, left * 16) if left <= Int.max // 16 else Int.max
             var scratch = min(_product_scratch_size(width, width), max(0, limit - total))
             total = _checked_sum(total, scratch)
         total = _checked_count(total, 4)
@@ -885,7 +885,7 @@ struct Integer(
                 magnitude = UInt64(owner[].words[output])
             if used == 2:
                 magnitude |= UInt64(owner[].words[output + 1]) << 32
-            if magnitude <= UInt64(Int64.MAX) or (
+            if magnitude <= UInt64(Int64.max) or (
                 negative and magnitude == UInt64(1) << 63
             ):
                 self = Self._from_magnitude(magnitude, negative)
@@ -1116,14 +1116,14 @@ struct Integer(
             )
             comptime if dtype.is_unsigned():
                 if not self._negative() and magnitude <= UInt64(
-                    SIMD[dtype, 1].MAX
+                    SIMD[dtype, 1].max
                 ):
                     return SIMD[dtype, 1](magnitude)
             else:
                 var limit = UInt64(1) << UInt64(bits - 1)
                 if self._negative() and magnitude <= limit:
                     if magnitude == limit:
-                        return SIMD[dtype, 1].MIN
+                        return SIMD[dtype, 1].min
                     return SIMD[dtype, 1](-Int64(magnitude))
                 if not self._negative() and magnitude < limit:
                     return SIMD[dtype, 1](magnitude)
@@ -1133,9 +1133,9 @@ struct Integer(
                 "unsigned " if dtype.is_unsigned() else "signed ",
                 bits,
                 "-bit integer: value is outside [",
-                SIMD[dtype, 1].MIN,
+                SIMD[dtype, 1].min,
                 ", ",
-                SIMD[dtype, 1].MAX,
+                SIMD[dtype, 1].max,
                 "]; keep the value as Integer or choose a wider integer type.",
             )
         )
@@ -1148,9 +1148,9 @@ struct Integer(
         # Inline arithmetic results reach here: magnitude <= 2^63.
         if negative:
             if magnitude == UInt64(1) << 63:
-                return Self(Int64.MIN)
+                return Self(Int64.min)
             return Self(-Int64(magnitude))
-        if magnitude <= UInt64(Int64.MAX):
+        if magnitude <= UInt64(Int64.max):
             return Self(Int64(magnitude))
         # Input UInt64 storage does not change dynamic result demotion policy:
         # two words in one allocation.
@@ -1318,7 +1318,7 @@ struct Integer(
         var n = len(large.words)
         var words = large.words.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
         _ = _divide_by_limb_into[True](
-            Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=n), d, words
+            Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=n), d, words
         )
         # Three or more words over one limb leave at least one word.
         var used = n
@@ -1329,7 +1329,7 @@ struct Integer(
             var magnitude = UInt64(words.unsafe_offset(0)[])
             if used == 2:
                 magnitude |= UInt64(words.unsafe_offset(1)[]) << 32
-            if magnitude <= UInt64(Int64.MAX) or (negative and magnitude == UInt64(1) << 63):
+            if magnitude <= UInt64(Int64.max) or (negative and magnitude == UInt64(1) << 63):
                 self = Self._from_magnitude(magnitude, negative)
                 return
         large.words._length = used
@@ -1435,7 +1435,7 @@ struct Integer(
     @staticmethod
     def _from_wide_magnitude256(magnitude: UInt256) raises -> Self:
         """A nonnegative Integer from a native magnitude, canonically stored."""
-        if magnitude <= UInt256(Int64.MAX):
+        if magnitude <= UInt256(Int64.max):
             return Self(Int64(magnitude))
         var owner = Self._Shared.uninitialized(8, False)
         var words = owner[].words.span()
@@ -1531,7 +1531,7 @@ struct Integer(
         return Complex._calculate(self, rhs, 3)
 
     def __neg__(self) -> Self:
-        if self._storage.isa[Int64]() and self._storage[Int64] != Int64.MIN:
+        if self._storage.isa[Int64]() and self._storage[Int64] != Int64.min:
             return Self(-self._storage[Int64])
         # One allocation holding the words; the same size as self, so the size
         # checks cannot fail.
@@ -1551,12 +1551,12 @@ struct Integer(
             var b = rhs._storage[Int64]
             if subtract:
                 if not (
-                    (b > 0 and a < Int64.MIN + b)
-                    or (b < 0 and a > Int64.MAX + b)
+                    (b > 0 and a < Int64.min + b)
+                    or (b < 0 and a > Int64.max + b)
                 ):
                     return Self(a - b)
             elif not (
-                (b > 0 and a > Int64.MAX - b) or (b < 0 and a < Int64.MIN - b)
+                (b > 0 and a > Int64.max - b) or (b < 0 and a < Int64.min - b)
             ):
                 return Self(a + b)
         var right_negative = rhs._negative() != subtract
@@ -1742,7 +1742,7 @@ struct Integer(
     @always_inline
     def _from_int128(value: Int128) raises -> Self:
         """An Integer from a native 128-bit value, inline when it fits an Int64."""
-        if Int128(Int64.MIN) <= value <= Int128(Int64.MAX):
+        if Int128(Int64.min) <= value <= Int128(Int64.max):
             return Self(Int64(value))
         return Self._from_native_product(value)
 
@@ -2181,7 +2181,7 @@ struct Integer(
     ) -> Self:
         """Digits as many at a time as fit in a limb (nineteen decimal ones),
         each step one 64-by-64-bit multiply-add per limb."""
-        var chunk = _radix_chunk(radix, UInt64.MAX)
+        var chunk = _radix_chunk(radix, UInt64.max)
         var limbs = List[UInt64](capacity=(end - start) // chunk[1] + 2)
         var bytes = text.as_bytes()
         var group = UInt64(0)
@@ -2245,7 +2245,7 @@ struct Integer(
                 text, start, end, radix, negative, budget, element, skip_decimal_point
             )
         # Short text is cheaper digit by digit; decimal's chunk is 19 digits.
-        var chunk_digits = 19 if radix == 10 else _radix_chunk(radix, UInt64.MAX)[1]
+        var chunk_digits = 19 if radix == 10 else _radix_chunk(radix, UInt64.max)[1]
         if end - start > chunk_digits:
             return Self._parse_chunked_words(
                 text, start, end, radix, negative, budget, element, skip_decimal_point
@@ -2554,7 +2554,7 @@ def _multiply_add_limbs(mut limbs: List[UInt64], factor: UInt64, var carry: UInt
     """limbs = limbs * factor + carry, growing by a limb when needed."""
     for i in range(len(limbs)):
         var product = UInt128(limbs[i]) * UInt128(factor) + UInt128(carry)
-        limbs[i] = UInt64(product & UInt128(UInt64.MAX))
+        limbs[i] = UInt64(product & UInt128(UInt64.max))
         carry = UInt64(product >> 64)
     if carry:
         limbs.append(carry)

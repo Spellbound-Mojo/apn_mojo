@@ -12,6 +12,7 @@ from std.atomic import Atomic, Ordering
 from std.memory import ArcPointer, dealloc, Layout, ThinAllocation
 from std.sys import size_of
 from std.time import perf_counter_ns
+from std.traits import IsTriviallyDeinitable
 from ..common._threads import _Context, _parallel_for, _parallel_workers
 from ..common._sizes import _checked_count
 from ._tensor import _Tensor
@@ -35,12 +36,12 @@ struct _Slots[R: ImplicitlyCopyable & Deinitable]:
 
     def __init__(out self, values: Pointer[Self.R, MutUntrackedOrigin]):
         self.values = values
-        self.failed = ArcPointer(Atomic(Int64.MAX))
+        self.failed = ArcPointer(Atomic(Int64.max))
 
     @always_inline
     def stopped(mut self, index: Int) -> Bool:
         """Whether a lower index already failed, so index needn't run."""
-        return Int64(index) > self.failed[].load[ordering=Ordering.RELAXED]()
+        return Int64(index) > self.failed[].load[ordering=Ordering.relaxed]()
 
     @always_inline
     def put(self, index: Int, var value: Self.R):
@@ -49,10 +50,10 @@ struct _Slots[R: ImplicitlyCopyable & Deinitable]:
         self.values.unsafe_offset(index).unsafe_write(value^)
 
     def fail(mut self, index: Int):
-        var current = self.failed[].load[ordering=Ordering.RELAXED]()
+        var current = self.failed[].load[ordering=Ordering.relaxed]()
         while Int64(index) < current:
             if self.failed[].compare_exchange[
-                success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED
+                success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed
             ](current, Int64(index)):
                 return
 
@@ -169,11 +170,11 @@ def _parallel_map[
             _parallel_for(_run_chunk[kernel], context, rest, chunk)
         else:
             tail = kernel(run.state, probe, count, run.slots)
-    var failed = Int(run.slots.failed[].load[ordering=Ordering.ACQUIRE]())
-    if failed == Int(Int64.MAX):
+    var failed = Int(run.slots.failed[].load[ordering=Ordering.acquire]())
+    if failed == Int(Int64.max):
         var ownership: Optional[_Ownership] = None
         # Values without a destructor have nothing for their owners to free.
-        comptime if not R.__del__is_trivial:
+        comptime if not IsTriviallyDeinitable[R]:
             ownership = run.log.ownership()
         _ = run^
         return _ParallelResult(_Values[R](values^, ownership^), -1)
@@ -200,7 +201,7 @@ def _discard_written[R: ImplicitlyCopyable & Deinitable](
         for i in range(begin, begin + log.done[c]):
             values.unsafe_ptr().unsafe_offset(i).unsafe_deinit_pointee()
     var capacity = values.capacity()
-    dealloc(ThinAllocation(unsafe_owned_ptr=values.unsafe_take_allocation().unsafe_leak()).unsafe_with_layout(Layout[R](count=capacity)))
+    dealloc(ThinAllocation(unsafe_owned_ptr=values.unsafe_take_allocation().unsafe_leak()).unsafe_with_layout(Layout[R](length=capacity)))
 
 
 trait _ElementKernel(Movable, Deinitable):

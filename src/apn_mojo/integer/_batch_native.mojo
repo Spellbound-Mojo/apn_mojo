@@ -62,7 +62,7 @@ def _length_mismatch(family: Int, operation: Int, left: Int, right: Int) raises:
 
 
 def _stage_checkpoint(
-    label: StringSlice, fail: Int, start: Int, active: Int
+    label: StringSpan, fail: Int, start: Int, active: Int
 ) raises:
     """Injected failure after an eight-element group, for rollback tests."""
     if fail == start // _WIDTH:

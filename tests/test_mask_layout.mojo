@@ -48,17 +48,17 @@ def test_mask_scalar_empty_and_overflow_shapes() raises:
     assert_equal(scalar.transpose().item(), True)
     with assert_raises(contains="axis is out of range"):
         _ = scalar.at(0, 0)
-    var empty = Mask(List[Bool](), shape=[Int.MAX, 0, Int.MAX])
-    assert_equal(empty.transpose([2, 0, 1]).shape(), [Int.MAX, Int.MAX, 0])
-    assert_equal(empty.at(0, -1).shape(), [0, Int.MAX])
+    var empty = Mask(List[Bool](), shape=[Int.max, 0, Int.max])
+    assert_equal(empty.transpose([2, 0, 1]).shape(), [Int.max, Int.max, 0])
+    assert_equal(empty.at(0, -1).shape(), [0, Int.max])
     with assert_raises(contains="index is out of range"):
         _ = empty.at(1, 0)
     with assert_raises(contains="Mask dimensions must be nonnegative"):
         _ = Mask(List[Bool](), shape=[0, -1])
     with assert_raises(contains="Mask shape exceeds addressable storage"):
-        _ = Mask(List[Bool](), shape=[Int.MAX, 2])
+        _ = Mask(List[Bool](), shape=[Int.max, 2])
     with assert_raises(contains="Cannot allocate numeric storage"):
-        _ = Mask(List[Bool](), shape=[Int.MAX])
+        _ = Mask(List[Bool](), shape=[Int.max])
 
 
 def main() raises:

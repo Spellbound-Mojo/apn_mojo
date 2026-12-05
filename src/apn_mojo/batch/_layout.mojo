@@ -22,14 +22,14 @@ def _index(index: Int, length: Int) raises -> Int:
     return index + length if index < 0 else index
 
 
-comptime _Ints = Span[Int, ImmutAnyOrigin]
+comptime _Ints = Span[Int, ImmAnyOrigin]
 comptime _MutInts = Span[Int, MutAnyOrigin]
 
 
 # Rank-erased views over fixed or growable integer lists for the helpers below.
 @always_inline
 def _ints[n: Int](ref values: Array[Int, n]) -> _Ints:
-    return _Ints(unsafe_ptr=values.unsafe_ptr().as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=n)
+    return _Ints(unsafe_ptr=values.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=n)
 
 
 @always_inline
@@ -39,7 +39,7 @@ def _mut_ints[n: Int](mut values: Array[Int, n]) -> _MutInts:
 
 @always_inline
 def _list_ints(ref values: List[Int]) -> _Ints:
-    return _Ints(unsafe_ptr=values.unsafe_ptr().as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=len(values))
+    return _Ints(unsafe_ptr=values.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=len(values))
 
 
 @always_inline
@@ -64,7 +64,7 @@ def _row_major(
     var size = 1
     for j in range(len(shape)):
         var i = len(shape) - j - 1
-        if shape[i] > Int.MAX // size:
+        if shape[i] > Int.max // size:
             raise Error(String(overflow))
         if len(strides):
             strides[i] = size

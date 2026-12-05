@@ -300,7 +300,7 @@ def iroot(x: Integer, n: Integer) raises -> Integer:
             " use a nonnegative value or an odd positive degree."
         )
     # The degree natively: one past 2**62 exceeds every bit length.
-    var degree = Int.MAX
+    var degree = Int.max
     if n._storage.isa[Int64]():
         degree = Int(n._storage[Int64])
     elif n.magnitude_bit_length() <= 62:

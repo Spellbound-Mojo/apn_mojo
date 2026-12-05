@@ -10,7 +10,7 @@ from ._rounding import _RoundedBinary, _round_ratio, _compare_scaled
 
 
 def _bin_index(position: Int128) raises -> Int:
-    if position < Int128(Int.MIN) or position >= Int128(Int.MAX):
+    if position < Int128(Int.min) or position >= Int128(Int.max):
         raise Error(
             "Cannot accumulate Float values: exponent bins exceed the checked"
             " addressable range; use smaller exponents. The destination is"
@@ -390,7 +390,7 @@ struct _ExactAccumulator(Movable):
         var previous = keys[0]
         for index in keys:
             if carry and index > previous + 1:
-                result.append(previous + 1, index - 1, UInt32.MAX)
+                result.append(previous + 1, index - 1, UInt32.max)
             var digit = self.sparse[index]
             if negative:
                 digit = -digit

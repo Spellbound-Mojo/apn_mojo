@@ -124,11 +124,11 @@ Rational."""
 @fieldwise_init
 struct _Plan(ImplicitlyCopyable):
     """How far a series is summed: `terms` terms (-1 when it is not usable
-    at the precision), with `guard` bits for its cancellation; `finished`
+    at the precision), with `guard_bits` bits for its cancellation; `finished`
     when an upper parameter makes `T_terms` and every later term 0."""
 
     var terms: Int
-    var guard: Int
+    var guard_bits: Int
     var finished: Bool
     var peak: Float64
     """`log2 max |T_k|`."""
@@ -530,7 +530,7 @@ def _planned_series(uppers: List[Ball], lowers: List[Ball], z: Ball, w: Int, pla
     bound; indeterminate when the plan is not usable."""
     if plan.terms < 0:
         return Ball.indeterminate(w)
-    var work = w + plan.guard
+    var work = w + plan.guard_bits
     var n = plan.terms
     if plan.finished:
         var fixed = _fixed_terms(uppers, lowers, z, n, work, plan.size, plan.peak, 8)
@@ -617,7 +617,7 @@ def _u_expansion(a: Ball, b: Ball, y: Ball, cut: Bool, w: Int) raises -> Optiona
     var plan = _plan(uppers, lowers, z, w, True)
     if plan.terms < 0:
         return None
-    work = w + plan.guard
+    work = w + plan.guard_bits
     if plan.finished:
         var fixed = _fixed_terms(uppers, lowers, z, plan.terms, work, plan.size, plan.peak, 8)
         if fixed:
@@ -1086,7 +1086,7 @@ def _gauss_degenerate(a: Ball, b: Ball, m: Int, t: Ball, w: Int) raises -> Ball:
     var plan = _plan(uppers, lowers, t, work, False)
     if plan.terms < 0:
         return Ball.indeterminate(w)
-    var inner = work + plan.guard
+    var inner = work + plan.guard_bits
     var p1 = _negate(_euler_gamma(inner))
     var pm = p1
     for j in range(1, m + 1):

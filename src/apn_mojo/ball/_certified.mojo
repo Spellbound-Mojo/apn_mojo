@@ -47,9 +47,9 @@ def _bit_length(n: Int) -> Int:
     return 64 - Int(count_leading_zeros(UInt64(n)))
 
 
-def _initial_precision(p: Int, guard: Int) -> Int:
-    """`p + 32 + bit_length(p)`, or `p + guard` for a positive test override."""
-    return p + (guard if guard > 0 else 32 + _bit_length(p))
+def _initial_precision(p: Int, guard_bits: Int) -> Int:
+    """`p + 32 + bit_length(p)`, or `p + guard_bits` for a positive test override."""
+    return p + (guard_bits if guard_bits > 0 else 32 + _bit_length(p))
 
 
 def _next_precision(p: Int, w: Int) -> Int:
@@ -81,13 +81,13 @@ def _certify(y: Ball, target: ArithmeticContext) raises -> Optional[_RoundedBina
     return None
 
 
-def _round_certified[E: _Enclosure](f: E, target: ArithmeticContext, guard: Int = 0) raises -> _RoundedBinary:
+def _round_certified[E: _Enclosure](f: E, target: ArithmeticContext, guard_bits: Int = 0) raises -> _RoundedBinary:
     """Z2: the correctly rounded value of `f` in the target's format and mode.
 
     Args:
         f: The function at its argument, which must not be an exact case.
         target: The output format, rounding mode, traps and budget.
-        guard: A positive count of initial guard bits, for tests of the
+        guard_bits: A positive count of initial guard bits, for tests of the
             retry path; 0 for the default.
 
     Returns:
@@ -98,7 +98,7 @@ def _round_certified[E: _Enclosure](f: E, target: ArithmeticContext, guard: Int 
     """
     var p = target.format().precision()
     var budget = target._budget()
-    var w = _initial_precision(p, guard)
+    var w = _initial_precision(p, guard_bits)
     while True:
         if w > budget:
             raise _budget_error(f.describe(), budget)
@@ -162,7 +162,7 @@ def _round_certified_pair[E: _PairEnclosure](
     f: E,
     real_target: ArithmeticContext,
     imag_target: ArithmeticContext,
-    guard: Int = 0,
+    guard_bits: Int = 0,
 ) raises -> Tuple[_RoundedBinary, _RoundedBinary]:
     """Z2 for a complex value: each part correctly rounded in its own context,
     with the precision schedule and budget of `_round_certified`. A part that
@@ -172,7 +172,7 @@ def _round_certified_pair[E: _PairEnclosure](
     structural zero the function's rules missed, and the error says so."""
     var p = max(real_target.format().precision(), imag_target.format().precision())
     var budget = min(real_target._budget(), imag_target._budget())
-    var w = _initial_precision(p, guard)
+    var w = _initial_precision(p, guard_bits)
     var real = Optional[_RoundedBinary]()
     var imag = Optional[_RoundedBinary]()
     var zero_part = False

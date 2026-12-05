@@ -118,7 +118,7 @@ def _divide_limbs_by_limb(x: Pointer[mut=True, UInt64, _], n: Int, d: UInt64) ->
         return 0
     var words = x.unsafe_bitcast[UInt32]().unsafe_origin_cast[MutUntrackedOrigin]()
     return _divide_by_limb_into[True](
-        Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=2 * n), d, words
+        Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=2 * n), d, words
     )
 
 

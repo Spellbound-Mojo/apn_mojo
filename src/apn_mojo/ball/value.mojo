@@ -420,13 +420,13 @@ struct Ball(ImplicitlyCopyable, Writable, _BatchElement):
         exponents and at most one bit pessimistic.
 
         Returns:
-            `Int.MAX` for an exact ball, at most 0 when the radius reaches the
-            midpoint, and `Int.MIN` unless the ball is finite.
+            `Int.max` for an exact ball, at most 0 when the radius reaches the
+            midpoint, and `Int.min` unless the ball is finite.
         """
         if self._kind != _FINITE:
-            return Int.MIN
+            return Int.min
         if self._radius.is_zero():
-            return Int.MAX
+            return Int.max
         if self._midpoint.is_zero():
             return 0
         return self._midpoint._exponent - self._radius.exponent - 1
@@ -435,12 +435,12 @@ struct Ball(ImplicitlyCopyable, Writable, _BatchElement):
         """The absolute accuracy, `floor(-log2(radius))`.
 
         Returns:
-            `Int.MAX` for an exact ball and `Int.MIN` unless the ball is finite.
+            `Int.max` for an exact ball and `Int.min` unless the ball is finite.
         """
         if self._kind != _FINITE:
-            return Int.MIN
+            return Int.min
         if self._radius.is_zero():
-            return Int.MAX
+            return Int.max
         return -self._radius.exponent + Int(self._radius.mantissa == UInt64(1) << 29)
 
     def certainly_positive(self) raises -> Bool:

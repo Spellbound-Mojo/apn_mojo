@@ -93,10 +93,10 @@ def _root_compare(
     # For x=sqrt((sqrt(a*a+b*b)+a)/2), first guard the sign of
     # 2*t*t-a; squaring then reduces the comparison to b*b+4*a*t*t-4*t**4.
     var square = threshold * threshold
-    var guard = _ExactAccumulator()
-    guard.add(square, 2 * scale + 1)
-    guard.add(a.numerator if a.negative else -a.numerator, a.scale)
-    var sign = guard.magnitude()
+    var sign_accumulator = _ExactAccumulator()
+    sign_accumulator.add(square, 2 * scale + 1)
+    sign_accumulator.add(a.numerator if a.negative else -a.numerator, a.scale)
+    var sign = sign_accumulator.magnitude()
     if sign.negative:
         return 1
     var difference = _ExactAccumulator()
@@ -330,7 +330,7 @@ def _native_uniform(m: UInt128, low: Int, high: Int) -> Tuple[Bool, Bool]:
     """_uniform_bits of a native magnitude, for 0 <= low and high <= 128."""
     if low >= high:
         return (True, True)
-    var mask = (UInt128.MAX >> UInt128(128 - (high - low))) << UInt128(low)
+    var mask = (UInt128.max >> UInt128(128 - (high - low))) << UInt128(low)
     var part = m & mask
     return (part == 0, part == mask)
 

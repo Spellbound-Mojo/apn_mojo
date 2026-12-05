@@ -179,7 +179,7 @@ def _check_retained_view[T: _MapArgument & ImplicitlyCopyable & Deinitable & Equ
     var saved = view.to_json()
     var marker = parent[31]
     # Only the view remains; every reader must retain its backing storage.
-    parent = Batch[T](List[T]())
+    _ = parent^
     var flat = rebind_var[Batch[T]](vmap[_keep[T]]().vmap()(view))
     var general = rebind_var[Batch[T]](vmap[_keep[T]](axis_size=16).vmap(axis_size=8)(view))
     assert_equal(flat.to_list(), view.to_list())
@@ -196,7 +196,7 @@ def _check_retained_view[T: _MapArgument & ImplicitlyCopyable & Deinitable & Equ
         assert_equal(destination.to_list(), flat.to_list())
         assert_equal(view.to_json(), saved)
     # Returned values outlive both the reader and the source view.
-    view = Batch[T](List[T]())
+    _ = view^
     assert_equal(flat.to_list(), general.to_list())
 
 
@@ -212,7 +212,7 @@ def test_lifted_reads_keep_linear_and_strided_lanes_alive() raises:
     var wide = (Integer(1) << 200) + 3
     var matrix = Batch[Integer]([wide + i for i in range(128)]).reshape([16, 8])
     var view = matrix.slice(0, step=-1).transpose()
-    matrix = Batch[Integer]([])
+    _ = matrix^
     var plus = lift[_add](identity=Integer(0))
     assert_equal(plus.reduce(view, axis=None), sum(view))
     assert_equal(plus.reduce(view, axis=0).to_list(), sum(view, axis=0).to_list())
@@ -258,7 +258,7 @@ def test_float_run_borrows_preserve_composed_strides() raises:
     var parent = Batch[Float]([Float(wide + i) for i in range(13)])
     # Selection stride and tensor stride both contribute to the run pointer.
     var input = _FloatInput(None, _Selection(1, 3, 2), native=parent[::-2]._tensor_view())
-    parent = Batch[Float]([])
+    _ = parent^
     assert_equal(input.run_step().value(), -4)
     var owners = input.element(0)._significand._storage[Integer._Shared].count()
     var first = input.run_start()

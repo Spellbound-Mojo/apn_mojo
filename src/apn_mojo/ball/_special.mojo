@@ -881,7 +881,7 @@ def _local_split(x: Float) raises -> Tuple[Int, Float]:
     return (n - 1, _exact_add(x, Integer(-n)))
 
 
-def _local_parts(x: Float, w: Int, derivative: Bool, guard: Int = 24) raises -> Optional[Tuple[Ball, Ball, Ball, Ball]]:
+def _local_parts(x: Float, w: Int, derivative: Bool, guard_bits: Int = 24) raises -> Optional[Tuple[Ball, Ball, Ball, Ball]]:
     """`(R, R', P, P')` at `x = 1 + u + m`: `R(u) = 1/Gamma(1 + u)` and its
     derivative (`_rgamma_series`), `P = (1+u) ... (m+u)` and `P' = dP/du`
     (`_shift_factors`), R' and P' only with derivative; then
@@ -894,18 +894,18 @@ def _local_parts(x: Float, w: Int, derivative: Bool, guard: Int = 24) raises -> 
     var u = split[1]
     if m + 2 > w // 2 + 10:
         return None
-    var factors = _shift_factors(u, m, w, derivative, guard)
+    var factors = _shift_factors(u, m, w, derivative, guard_bits)
     if not factors:
         return None
-    var series = _rgamma_series(u, w, derivative, guard)
+    var series = _rgamma_series(u, w, derivative, guard_bits)
     if not series:
         return None
     return (series.value()[0], series.value()[1], factors.value()[0], factors.value()[1])
 
 
-def _gamma_digamma_local(x: Float, w: Int, guard: Int = 24) raises -> Optional[Tuple[Ball, Ball]]:
+def _gamma_digamma_local(x: Float, w: Int, guard_bits: Int = 24) raises -> Optional[Tuple[Ball, Ball]]:
     """`(Gamma(x), psi(x))` from one pass of `_local_parts`."""
-    var parts = _local_parts(x, w, True, guard)
+    var parts = _local_parts(x, w, True, guard_bits)
     if not parts:
         return None
     ref v = parts.value()

@@ -155,7 +155,7 @@ def _fixed_from_float(x: Float, target: _Limbs, n: Int, shift: Int) -> Bool:
 
 def _limbs_integer(t: _Limbs, n: Int, negative: Bool) raises -> Integer:
     return Integer._from_span(
-        Span(unsafe_ptr=t.unsafe_bitcast[UInt32]().as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=2 * n), negative
+        Span(unsafe_ptr=t.unsafe_bitcast[UInt32]().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=2 * n), negative
     )
 
 
@@ -380,7 +380,7 @@ def _sin_cos_series(ysin: _Limbs, ycos: _Limbs, x: _Limbs, xn: Int, terms: Int, 
         _copy(ysin, x, xn)
         if not sin_only:
             for i in range(xn):
-                ycos.unsafe_offset(i)[] = UInt64.MAX
+                ycos.unsafe_offset(i)[] = UInt64.max
         return 1
     var m = _block_size(terms)
     var rows = work
@@ -398,7 +398,7 @@ def _sin_cos_series(ysin: _Limbs, ycos: _Limbs, x: _Limbs, xn: Int, terms: Int, 
             _copy(ycos, t, xn)
         else:
             for i in range(xn):
-                ycos.unsafe_offset(i)[] = UInt64.MAX
+                ycos.unsafe_offset(i)[] = UInt64.max
     _series_sum(s, rows, xn, m, terms, _FACTORIAL_NUMER, _FACTORIAL_DENOM, 1, 2, False, alternating, t)
     _ = _divide_limbs_by_limb(s, xn + 1, denominator)
     _ = _multiply_limbs(s, xn + 1, x, xn, t)
@@ -681,7 +681,7 @@ def _exp_fixed(x: Float, prec: Int, minus_one: Bool, wp: Int, wn: Int, block: _L
         # bits since the value has more than prec + 8 bits; so does
         # value 2**64 - 1, one limb lower, which rounds the same way in every
         # mode.
-        difference.unsafe_offset(0)[] = UInt64.MAX
+        difference.unsafe_offset(0)[] = UInt64.max
         _copy(difference.unsafe_offset(1), final, final_n)
         _ = _subtract_one(difference.unsafe_offset(1), final_n, 1)
         return _fixed_ball(difference, final_n + 1, wn + 1, False, n, 0, _up(UInt128(error), n - 64 * wn), prec)
@@ -691,7 +691,7 @@ def _exp_fixed(x: Float, prec: Int, minus_one: Bool, wp: Int, wn: Int, block: _L
         # 64 L >= prec + 3.
         var limbs = (prec + 66) // 64
         for i in range(limbs):
-            difference.unsafe_offset(i)[] = UInt64.MAX
+            difference.unsafe_offset(i)[] = UInt64.max
         return _fixed_ball(difference, limbs, limbs, True, 0, 0, _up(UInt128(error), n - 64 * wn), prec)
     if shift < 64 * final_n:
         var limb = shift >> 6
@@ -831,7 +831,7 @@ def _sin_cos_fixed(x: Float, wp: Int, wn: Int, block: _Limbs) raises -> _SinCos:
             nonzero = nonzero or sina.unsafe_offset(i)[] != 0
         if not nonzero:
             for i in range(wn):
-                cosa.unsafe_offset(i)[] = UInt64.MAX
+                cosa.unsafe_offset(i)[] = UInt64.max
             error = max(error, 1)
         else:
             _ = _multiply_limbs(sina, wn, sina, wn, ta, square=True)

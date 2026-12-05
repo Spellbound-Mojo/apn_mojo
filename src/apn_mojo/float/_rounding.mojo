@@ -327,7 +327,7 @@ def _round_quotient_native(
 
 
 def _exponent_add(a: Int128, b: Int128) raises -> Int128:
-    if (b > 0 and a > Int128.MAX - b) or (b < 0 and a < Int128.MIN - b):
+    if (b > 0 and a > Int128.max - b) or (b < 0 and a < Int128.min - b):
         raise Error(
             "Cannot round: working exponent exceeds supported checked range;"
             " use a smaller scaling exponent. The destination is unchanged."
@@ -665,7 +665,7 @@ def _round_magnitude_core[
         )
     # Cancel the scale symbolically: only input lengths and precision set storage.
     var shift = Int128(format.precision()) - Int128(base_exponent)
-    if shift > Int128(Int.MAX) or shift < -Int128(Int.MAX):
+    if shift > Int128(Int.max) or shift < -Int128(Int.max):
         raise Error(
             "Cannot round: required precision exceeds supported addressable"
             " storage; choose a smaller precision or exact source. The"

@@ -59,7 +59,7 @@ def main() raises:
     quotient, remainder = div_rem_euclid(-7, -3)
     print("Euclidean:", quotient, remainder)
     print("native:", Int(quotient))
-    print("unsigned:", Integer(UInt64.MAX).to_native_exact[DType.uint64]())
+    print("unsigned:", Integer(UInt64.max).to_native_exact[DType.uint64]())
     print("power:", Integer(3) ** 100)
     print("gcd, lcm, square root:", gcd(-36, 48), lcm(-36, 48), isqrt(145))
     print("signed bits:", Integer(-7) >> 1, ~Integer(7))

@@ -9111,7 +9111,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "`Int.MAX` for an exact ball and `Int.MIN` unless the ball is finite.",
+       "doc": "`Int.max` for an exact ball and `Int.min` unless the ball is finite.",
        "type": "Int"
       },
       "signature": "def accuracy_bits(self) -> Int",
@@ -9636,7 +9636,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "`Int.MAX` for an exact ball, at most 0 when the radius reaches the\nmidpoint, and `Int.MIN` unless the ball is finite.",
+       "doc": "`Int.max` for an exact ball, at most 0 when the radius reaches the\nmidpoint, and `Int.min` unless the ball is finite.",
        "type": "Int"
       },
       "signature": "def relative_accuracy_bits(self) -> Int",
@@ -30359,7 +30359,7 @@
       "raises_doc": "",
       "returns": null,
       "signature": "def __init__(out self, value: UInt64)",
-      "summary": "An Integer from a native `UInt64`, including values above `Int64.MAX`."
+      "summary": "An Integer from a native `UInt64`, including values above `Int64.max`."
      },
      {
       "args": [

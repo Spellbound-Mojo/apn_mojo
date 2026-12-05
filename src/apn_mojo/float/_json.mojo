@@ -16,7 +16,7 @@ def _float_json_int(
     var bytes = text.as_bytes()
     var negative = bytes[0] == 45
     var magnitude = Int128(0)
-    var limit = Int128(Int.MAX) + Int128(Int(negative))
+    var limit = Int128(Int.max) + Int128(Int(negative))
     for i in range(Int(negative), len(bytes)):
         magnitude = magnitude * 10 + Int128(bytes[i] - 48)
         if magnitude > limit:
@@ -234,7 +234,7 @@ def _format_float_json(
     if count_value:
         budget.values(1, element)
     # Native metadata strings fit the pinned String's inline representation.
-    comptime assert String.INLINE_CAPACITY >= 20
+    comptime assert String().capacity_bytes() >= 20
     var precision = String(value.format.precision())
     var emin = String(value.format.emin())
     var emax = String(value.format.emax())

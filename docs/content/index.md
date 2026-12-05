@@ -10,7 +10,7 @@ scalar functions once, then reuse them across arrays and build reductions,
 accumulations, and outer products with its vectorization tools.
 
 All of this runs in Mojo, without a runtime dependency on GMP, MPFR, MPC, or
-Python. APN Mojo 1.0.2 requires Mojo 1.2.0 or newer on Linux and macOS.
+Python. The `nightly` source branch targets Mojo 1.3.0.dev2026120405 on Linux and macOS.
 The [installation guide](start/installation.md) covers source checkouts and
 the upcoming channel package.
 

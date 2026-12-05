@@ -2,8 +2,8 @@
 
 ## Supported platforms
 
-APN Mojo 1.0.2 requires **Mojo 1.2.0 or newer** on Linux and macOS;
-the precompiled channel package supports the 1.2.x compiler series. You can work with exact
+The `nightly` source branch targets **Mojo 1.3.0.dev2026120405** on Linux and
+macOS. The APN Mojo 1.0.2 precompiled channel package supports the 1.2.x compiler series. You can work with exact
 integers and fractions, binary floats, exact and rounded complex numbers,
 and real and complex balls. The
 [verification chapter](../architecture/verification.md) explains how these

@@ -24,7 +24,7 @@ from ..complex_ball.value import ComplexBall
 comptime _Families = Tuple[Integer, Rational, Float, Complex, Ball, ComplexBall]
 comptime _FAMILY_COUNT = _Families.Ts.length
 comptime _Family[index: Int] = downcast[_Families.Ts[index], ImplicitlyCopyable & Deinitable & Writable]
-comptime _Owner[T: Movable] = ArcPointer[_Values[downcast[T, ImplicitlyCopyable & Deinitable]]]
+comptime _Owner[T: AnyType] = ArcPointer[_Values[downcast[T, ImplicitlyCopyable & Deinitable]]]
 # One shared value list of any family; the array's tag says which.
 comptime _Buffer = Variant[*_Families.Ts.map[ToTrait=Copyable, Mapper=_Owner]()]
 # The arithmetic families: batch operators, JSON, lift and reductions apply to

@@ -197,7 +197,7 @@ def _sqrt_float(
     if e > Int128(format.emax()):
         return _finish_round(_overflow_result(False, target), target, fail)
     var shift = source.scale + 2 * (Int128(format.precision()) - e)
-    if shift > Int128(Int.MAX) or shift < -Int128(Int.MAX):
+    if shift > Int128(Int.max) or shift < -Int128(Int.max):
         raise Error(
             "Cannot take square root: working precision exceeds addressable"
             " storage; choose a smaller output precision. The destination is"
@@ -346,7 +346,7 @@ def _rootn_float(
     var er = (e - 1) // Int128(n)
     var t = p + 2 - er
     var k = source.scale + Int128(n) * t
-    if k > Int128(Int.MAX) or k < -Int128(Int.MAX):
+    if k > Int128(Int.max) or k < -Int128(Int.max):
         raise Error(
             "Cannot take root: working precision exceeds addressable storage;"
             " choose a smaller output precision. The destination is unchanged."
@@ -454,7 +454,7 @@ def _power_bounds(
 ) raises -> Tuple[_PowerBound, _PowerBound]:
     var k = _ratio_exponent(a, b)
     var shift = Int128(precision) - Int128(k)
-    if shift > Int128(Int.MAX) or shift < -Int128(Int.MAX):
+    if shift > Int128(Int.max) or shift < -Int128(Int.max):
         raise Error(
             "Cannot compute power: working precision exceeds addressable"
             " storage; choose a smaller precision or exponent. The destination"
@@ -621,7 +621,7 @@ def _float_integer(value: _FloatInput, mode: Int) raises -> Integer:
     # For ties to even: the fraction against one half, as -1, 0 or 1.
     var half = -1
     if value.scale >= 0:
-        if value.scale > Int128(Int.MAX):
+        if value.scale > Int128(Int.max):
             raise Error(
                 "Cannot convert Float to Integer: the result exceeds"
                 " addressable storage; keep the value as Float or scale it"

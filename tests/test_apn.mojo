@@ -96,8 +96,8 @@ def test_integer_widths_carry_copy_and_native_conversion() raises:
             copy += 1
             assert_equal(copy - 1, signed)
             assert_equal(signed, sign * boundary)
-            for factor in [Integer(2), Integer(7), Integer(UInt32.MAX), Integer(1) << 32,
-                           Integer(Int64.MAX), Integer(Int64.MIN), Integer(UInt64.MAX)]:
+            for factor in [Integer(2), Integer(7), Integer(UInt32.max), Integer(1) << 32,
+                           Integer(Int64.max), Integer(Int64.min), Integer(UInt64.max)]:
                 var expected = (factor << bits) - factor
                 if sign < 0:
                     expected = -expected
@@ -105,12 +105,12 @@ def test_integer_widths_carry_copy_and_native_conversion() raises:
                 assert_equal(factor * (sign * (boundary - 1)), expected)
                 assert_equal(sign * (boundary - 1) * -factor, -expected)
     assert_equal(Integer(18446744073709551616), Integer(1) << 64)
-    assert_equal(Integer(1) + UInt64.MAX, Integer(1) << 64)
-    assert_equal(18446744073709551616 - Integer(1), Integer(UInt64.MAX))
-    assert_equal(Integer(Int64.MIN).to_native_exact[DType.int64](), Int64.MIN)
-    assert_equal(Integer(UInt64.MAX).to_native_exact[DType.uint64](), UInt64.MAX)
+    assert_equal(Integer(1) + UInt64.max, Integer(1) << 64)
+    assert_equal(18446744073709551616 - Integer(1), Integer(UInt64.max))
+    assert_equal(Integer(Int64.min).to_native_exact[DType.int64](), Int64.min)
+    assert_equal(Integer(UInt64.max).to_native_exact[DType.uint64](), UInt64.max)
     var native_edges: List[Int64] = [
-        Int64.MIN, Int64.MIN + 1, -(1 << 32), -1, 0, 1, 1 << 32, Int64.MAX - 1, Int64.MAX,
+        Int64.min, Int64.min + 1, -(1 << 32), -1, 0, 1, 1 << 32, Int64.max - 1, Int64.max,
     ]
     for a in native_edges:
         for b in native_edges:
@@ -185,7 +185,7 @@ def test_product_owner_sharing_growth_retirement_and_weak_lifetime() raises:
         assert_equal(upgrade.value()[].words.capacity(), capacity)
         for i in range(capacity):
             assert_equal(upgrade.value()[].words[i], UInt32(i + 1))
-    for capacity in [-1, Int.MAX]:
+    for capacity in [-1, Int.max]:
         with assert_raises():
             _ = Integer._Shared.uninitialized(capacity, False)
     var a = (Integer(1) << 256) - 1
@@ -316,12 +316,12 @@ def test_fused_multiply_add_against_plain_operations() raises:
         var r = a * b
         r._submul(a, b)
         assert_equal(r, Integer(0))
-        r = a * b + Integer(Int64.MIN)
+        r = a * b + Integer(Int64.min)
         r._submul(a, b)
-        assert_equal(r, Integer(Int64.MIN))
-        r = a * b - Integer(1) - Integer(Int64.MAX)
+        assert_equal(r, Integer(Int64.min))
+        r = a * b - Integer(1) - Integer(Int64.max)
         r._addmul(-a, b)
-        assert_equal(r, Integer(-1) - Integer(Int64.MAX))
+        assert_equal(r, Integer(-1) - Integer(Int64.max))
     # A running sum reuses its own block and matches the plain sum.
     var total = Integer(0)
     var expected = Integer(0)
@@ -481,10 +481,10 @@ def test_integer_math_fixed_answers_and_boundaries() raises:
     assert_equal(inverse_mod(3, -11), 4)
     assert_equal(div_exact(-84, 7), -12)
     assert_equal(gcd(-84, 30), 6)
-    assert_equal(gcd(Integer(Int64.MIN), Integer(Int64.MIN)), Integer(1) << 63)
-    assert_equal(gcd(Integer(Int64.MIN), 0), Integer(1) << 63)
-    assert_equal(gcd(0, Integer(Int64.MIN)), Integer(1) << 63)
-    assert_equal(gcd(Integer(Int64.MIN), Integer(Int64.MAX)), 1)
+    assert_equal(gcd(Integer(Int64.min), Integer(Int64.min)), Integer(1) << 63)
+    assert_equal(gcd(Integer(Int64.min), 0), Integer(1) << 63)
+    assert_equal(gcd(0, Integer(Int64.min)), Integer(1) << 63)
+    assert_equal(gcd(Integer(Int64.min), Integer(Int64.max)), 1)
     assert_equal(gcd(0, 0), 0)
     assert_equal(lcm(-84, 30), 420)
     assert_equal(isqrt(26), 5)
@@ -535,7 +535,7 @@ def test_square_root_remainders_across_sizes() raises:
 def test_integer_root_staging_and_native_boundaries() raises:
     assert_equal(isqrt(0), 0)
     assert_equal(isqrt(1), 1)
-    assert_equal(isqrt(Integer(UInt64.MAX)), 4294967295)
+    assert_equal(isqrt(Integer(UInt64.max)), 4294967295)
     with assert_raises():
         _ = isqrt(-1)
     for bits in [31, 63, 64, 65, 129, 256, 1024]:
@@ -668,7 +668,7 @@ def test_rational_canonicalization_arithmetic_and_copy() raises:
     assert_equal(Rational(wide, 3) * Rational(3, wide), Rational(1))
     assert_true(Rational(wide, wide + 1) < Rational(wide + 1, wide + 2))
     assert_equal(1 - a, Rational(1, 3))
-    assert_equal(a + UInt64.MAX, Rational(Integer(UInt64.MAX) * 3 + 2, 3))
+    assert_equal(a + UInt64.max, Rational(Integer(UInt64.max) * 3 + 2, 3))
     var saved = a
     var numerator = a.numerator()
     numerator += 1
@@ -809,7 +809,7 @@ def test_float_product_rounding_and_sparse_significands() raises:
         assert_equal(padded, source << (32 * padding))
     for words in [1, 2, 3, 8, 33]:
         var n = (Integer(1) << (32 * words)) - 1
-        for factor in [Integer(1), Integer(UInt32.MAX), (Integer(1) << 32) + 1, Integer(UInt64.MAX)]:
+        for factor in [Integer(1), Integer(UInt32.max), (Integer(1) << 32) + 1, Integer(UInt64.max)]:
             var product = (factor << (32 * words)) - factor
             for p in [31, 64, 32 * words + 65]:
                 for mode in [RoundingMode.nearest_even, RoundingMode.toward_zero,
@@ -1490,7 +1490,7 @@ struct _TensorPair[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
 
 def _radix_values() raises -> List[Integer]:
     """Values at word, limb and chunk boundaries, and seeded multiword ones."""
-    var values: List[Integer] = [Integer(0), Integer(1), Integer(-1), Integer(Int64.MIN), Integer(UInt64.MAX)]
+    var values: List[Integer] = [Integer(0), Integer(1), Integer(-1), Integer(Int64.min), Integer(UInt64.max)]
     for bits in [31, 32, 33, 63, 64, 65, 127, 128, 129]:
         values.append((Integer(1) << bits) - 1)
         values.append(Integer(1) << bits)
@@ -1579,7 +1579,7 @@ def test_integer_bytes() raises:
     var zeros: List[UInt8] = [0, 0, 0]
     assert_equal(Integer.from_bytes(Span(zeros), negative=True).sign(), 0)
     var top: List[UInt8] = [0, 0, 0, 0, 0, 0, 0, 0x80]
-    assert_equal(Integer.from_bytes(Span(top), negative=True), Integer(Int64.MIN))
+    assert_equal(Integer.from_bytes(Span(top), negative=True), Integer(Int64.min))
     assert_equal(Integer.from_bytes(Span(top)), Integer(1) << 63)
     for value in _radix_values():
         var bytes = value.to_bytes()
@@ -1722,10 +1722,10 @@ def test_tensor_layout_broadcast_snapshot_and_transaction() raises:
     assert_equal(_broadcast_shapes(List[Int](), [2, 3]), [2, 3])
     assert_equal(_broadcast_shapes([0, 3], [1, 3]), [0, 3])
     assert_equal(matrix.reshaped([3, 2]).strides, [2, 1])
-    assert_equal(_FlatLayout([Int.MAX, 0, Int.MAX]).size, 0)
-    assert_true(_FlatLayout([Int.MAX, 0, Int.MAX]).contiguous)
+    assert_equal(_FlatLayout([Int.max, 0, Int.max]).size, 0)
+    assert_true(_FlatLayout([Int.max, 0, Int.max]).contiguous)
     with assert_raises():
-        _ = _FlatLayout([Int.MAX, 2])
+        _ = _FlatLayout([Int.max, 2])
     with assert_raises():
         _ = _FlatLayout([-1, 0])
     with assert_raises():
@@ -1966,7 +1966,7 @@ def _check_public_ranked_family[T: ImplicitlyCopyable & Deinitable & Equatable &
     with assert_raises():
         _ = Batch[T](values, shape=[-2, -2])
     with assert_raises():
-        _ = Batch[T](values, shape=[Int.MAX, 2])
+        _ = Batch[T](values, shape=[Int.max, 2])
 
 
 def test_public_ranked_construction_views_and_updates() raises:
@@ -1979,14 +1979,14 @@ def test_public_ranked_construction_views_and_updates() raises:
     var integers = Batch[Integer].from_native([1, 2, 3, 4, 5, 6], shape=[2, 3])
     assert_equal(integers.to_list(), Batch[Integer].from_iterable(range(1, 7)).to_list())
     assert_equal(Batch[Rational].from_iterable(range(6), shape=[2, 3])[1, 2], Rational(5))
-    assert_equal(Batch[Float].from_native([UInt64.MAX], shape=[1, 1]).item(), Float(UInt64.MAX))
+    assert_equal(Batch[Float].from_native([UInt64.max], shape=[1, 1]).item(), Float(UInt64.max))
     assert_equal(Batch[Complex].from_native([Float64(1.5)], shape=[1, 1]).item(), Complex(Float64(1.5)))
     var flat = Batch[Integer]([1, 2, 3, 4, 5, 6])
     var cursor = iter(flat)
     _ = next(cursor)
     _ = next(cursor)
     assert_equal(Batch[Integer].from_iterable(cursor^, shape=[2, 2]).to_list(), flat[2:].to_list())
-    assert_equal(Batch[Integer]([], shape=[Int.MAX, 0, Int.MAX]).size(), 0)
+    assert_equal(Batch[Integer]([], shape=[Int.max, 0, Int.max]).size(), 0)
     assert_equal(String(integers), "[[1, 2, 3], [4, 5, 6]]")
     var floating = Batch[Float]([Float(-1, context=context), Float.zero(negative=True), Float(3), Float(4)])
     floating._real_format = context.format()
@@ -2048,7 +2048,7 @@ def _check_ranked_arithmetic[T: ImplicitlyCopyable & Deinitable & Equatable & Wr
         assert_equal(rebind_var[List[T]]((row * scalar).to_list()), row_expected)
         assert_equal((scalar == row).shape(), [2])
         assert_equal((Batch[T]([], shape=[0, 2]) * row).shape(), [0, 2])
-        assert_equal((Batch[T]([], shape=[Int.MAX, 0, Int.MAX]) == scalar).size(), 0)
+        assert_equal((Batch[T]([], shape=[Int.max, 0, Int.max]) == scalar).size(), 0)
         var snapshot = matrix[:]
         var result = matrix + row
         matrix[0, 0] = values[3]
@@ -2070,10 +2070,10 @@ def test_ranked_arithmetic_broadcast_promotions_and_masks() raises:
     assert_equal(halves[0, 0], Rational(1, 2))
     assert_equal((2 / a)[1, 0], Rational(2, 3))
     assert_equal((a + 18446744073709551616)[0, 0], (Integer(1) << 64) + 1)
-    assert_equal((18446744073709551616 - a)[0, 0], Integer(UInt64.MAX))
-    assert_equal((a * UInt64.MAX)[1, 1], Integer(UInt64.MAX) * 4)
-    assert_equal((UInt64.MAX + a)[0, 0], Integer(1) << 64)
-    assert_equal((Int64.MIN - a)[0, 0], Integer(Int64.MIN) - 1)
+    assert_equal((18446744073709551616 - a)[0, 0], Integer(UInt64.max))
+    assert_equal((a * UInt64.max)[1, 1], Integer(UInt64.max) * 4)
+    assert_equal((UInt64.max + a)[0, 0], Integer(1) << 64)
+    assert_equal((Int64.min - a)[0, 0], Integer(Int64.min) - 1)
     assert_equal((a + Rational(1, 3))[0, 1], Rational(7, 3))
     assert_equal((Rational(1, 3) - a)[0, 1], Rational(-5, 3))
     assert_equal((Float(1) / a)[1, 1], Float("0.25"))
@@ -2084,7 +2084,7 @@ def test_ranked_arithmetic_broadcast_promotions_and_masks() raises:
     assert_equal((Rational(3, 2) >= a).to_list(), [True, False, False, False])
     assert_equal((Float(2) <= a).to_list(), [False, True, True, True])
     assert_equal((Complex(2) == a).to_list(), [False, True, False, False])
-    assert_equal((a > UInt64.MAX).count(), 0)
+    assert_equal((a > UInt64.max).count(), 0)
     var rational = Batch[Rational]([Rational(1, 3), Rational(2, 3)], shape=[2, 1])
     assert_equal((a + rational)[1, 0], Rational(11, 3))
     var floats = Batch[Float]([Float(1, context=context), Float(2)])
@@ -2468,7 +2468,7 @@ def test_public_tensor_vmap_axes_shapes_and_snapshots() raises:
     with assert_raises():
         _ = vmap[never](out_shape=[-1])(empty)
     with assert_raises():
-        _ = vmap[reverse](out_shape=[Int.MAX])(matrix)
+        _ = vmap[reverse](out_shape=[Int.max])(matrix)
     with assert_raises():
         _ = vmap[reverse](out_shape=[2])(matrix)
     with assert_raises():
@@ -3132,10 +3132,10 @@ def test_public_boolean_tensor_mapping() raises:
     with assert_raises():
         _ = mask[0, 0, 0]
     with assert_raises():
-        _ = Mask(List[Bool](), shape=[Int.MAX, 2])
-    var empty_mask = Mask(List[Bool](), shape=[Int.MAX, 0, Int.MAX])
-    assert_equal(empty_mask.transpose().shape(), [Int.MAX, 0, Int.MAX])
-    assert_equal(empty_mask.at(0, -1).shape(), [0, Int.MAX])
+        _ = Mask(List[Bool](), shape=[Int.max, 2])
+    var empty_mask = Mask(List[Bool](), shape=[Int.max, 0, Int.max])
+    assert_equal(empty_mask.transpose().shape(), [Int.max, 0, Int.max])
+    assert_equal(empty_mask.at(0, -1).shape(), [0, Int.max])
     assert_equal(vmap[positive]().vmap(out_shape=[3])(values.slice(0, stop=0)).shape(), [0, 3])
     assert_equal(vmap[positive]().vmap(out_shape=Array[Int, 1](fill=3), out_axes=-1)(values.slice(0, stop=0)).shape(), [3, 0])
     var inner_empty = Batch[Integer](List[Integer](), shape=[2, 0])
@@ -3319,7 +3319,7 @@ def test_native_float_integer_results_and_masks() raises:
     assert_equal(wide.to_integer_exact()[0], top + 17)
     assert_equal(wide.to_integer_exact()[1], -(top + 17))
     assert_equal(Batch[Float]([ldexp(Float(3), Integer(2048))]).to_integer_exact()[0], Integer(3) << 2048)
-    var tiny = ldexp(Float(1, context=ArithmeticContext(format=FloatFormat(256, emin=Int.MIN))), Integer(Int.MIN))
+    var tiny = ldexp(Float(1, context=ArithmeticContext(format=FloatFormat(256, emin=Int.min))), Integer(Int.min))
     var small = Batch[Float]([tiny, -tiny])
     assert_equal(small.floor()[0], 0)
     assert_equal(small.floor()[1], -1)
@@ -3372,11 +3372,11 @@ def test_native_float_integer_results_and_masks() raises:
     assert_true((low < rationals)[0] and (rationals > low)[0])
     assert_true((low < Rational(2 * edge + 1, 2))[0])
     assert_true((Rational(2 * edge + 1, 2) > low)[0])
-    var native = Batch[Float]([Float(UInt64.MAX), Float(18446744073709551616)])
+    var native = Batch[Float]([Float(UInt64.max), Float(18446744073709551616)])
     assert_true((native <= 18446744073709551616).all())
     assert_true((Integer(18446744073709551616) >= native).all())
-    assert_true((native >= UInt64.MAX).all())
-    assert_true(_float_comparison(UInt64.MAX, native, 3).all())
+    assert_true((native >= UInt64.max).all())
+    assert_true(_float_comparison(UInt64.max, native, 3).all())
     assert_true((native > Float64(1.5)).all())
     assert_true(_float_comparison(Float64(1.5), native, 2).all())
     assert_true(_float_comparison(native, Batch[Float]([Float(1)]), 4, broadcast_b=True).all())
@@ -3578,8 +3578,8 @@ def test_native_float_transfers_and_checked_json() raises:
     _ = next(cursor)
     var remaining = Batch[Float].from_iterable(cursor^)
     assert_equal(remaining.to_json(), reversed[1:].to_json())
-    var native = Batch[Float].from_native([UInt64.MAX])
-    assert_equal(native[0], Float(UInt64.MAX))
+    var native = Batch[Float].from_native([UInt64.max])
+    assert_equal(native[0], Float(UInt64.max))
     _check_float_native_transfer[DType.int8]()
     _check_float_native_transfer[DType.uint8]()
     _check_float_native_transfer[DType.int16]()
@@ -3601,7 +3601,7 @@ def test_native_float_transfers_and_checked_json() raises:
     for empty in [False, True]:
         var input = source[0:0] if empty else source[:]
         var json = input.to_json()
-        var budget = _ConversionBudget(ConversionLimits(max_allocated_bytes=Int.MAX))
+        var budget = _ConversionBudget(ConversionLimits(max_allocated_bytes=Int.max))
         var values, decoded_format = _parse_float_batch_json(json, budget)
         assert_equal(decoded_format, format)
         assert_equal(values._layout.size, len(input))
@@ -3869,9 +3869,9 @@ def test_native_integer_execution_and_transactionality() raises:
             assert_equal(destination.to_json(), a.to_json())
     var scalar = a
     scalar += 18446744073709551616
-    scalar ^= UInt64.MAX
+    scalar ^= UInt64.max
     scalar //= Integer(3)
-    assert_equal(scalar[0], ((a[0] + (Integer(1) << 64)) ^ Integer(UInt64.MAX)) // 3)
+    assert_equal(scalar[0], ((a[0] + (Integer(1) << 64)) ^ Integer(UInt64.max)) // 3)
     var huge = Integer(1) << 256
     assert_true(((Batch[Integer]([Integer(0)]) << huge) == 0).all())
     assert_true(((a >> huge) == Batch[Integer]([Integer(-1 if a[i] < 0 else 0) for i in range(len(a))])).all())
@@ -4086,8 +4086,8 @@ def test_native_rational_storage_transfers_and_compatibility() raises:
     var cursor = iter(snapshot)
     _ = next(cursor)
     assert_equal(Batch[Rational].from_iterable(cursor^).to_json(), snapshot[1:].to_json())
-    var unsigned: List[UInt64] = [UInt64.MAX, 0]
-    assert_equal(Batch[Rational].from_iterable(unsigned)[0], Rational(Integer(UInt64.MAX)))
+    var unsigned: List[UInt64] = [UInt64.max, 0]
+    assert_equal(Batch[Rational].from_iterable(unsigned)[0], Rational(Integer(UInt64.max)))
     assert_equal(Batch[Rational].from_iterable(range(3))[2], Rational(2))
     var mapped = vmap[_tensor_family_product[Rational]]()(source, source)
     assert_equal(mapped.to_json(), (packed * packed).to_json())
@@ -4134,7 +4134,7 @@ def test_native_rational_storage_transfers_and_compatibility() raises:
     assert_equal(snapshot.to_json(), packed[::-1].to_json())
     source[:] = snapshot
     assert_equal(source.to_json(), snapshot.to_json())
-    var budget = _ConversionBudget(ConversionLimits(max_allocated_bytes=Int.MAX))
+    var budget = _ConversionBudget(ConversionLimits(max_allocated_bytes=Int.max))
     _ = _parse_rational_batch_json(encoded, budget)
     var limit = budget.allocated_used
     assert_equal(Batch[Rational].from_json(encoded, limits=ConversionLimits(max_allocated_bytes=limit)).to_json(), encoded)
@@ -4179,7 +4179,7 @@ def test_native_complex_storage_transfers_and_compatibility() raises:
     _ = next(cursor)
     assert_equal(Batch[Complex].from_iterable(cursor).to_json(), snapshot[1:].to_json())
     assert_equal(Batch[Complex].from_iterable(cursor^).to_json(), snapshot[1:].to_json())
-    assert_equal(Batch[Complex].from_native([UInt64.MAX])[0], Complex(UInt64.MAX))
+    assert_equal(Batch[Complex].from_native([UInt64.max])[0], Complex(UInt64.max))
     assert_equal(Batch[Complex].from_native([Float64(1.25)])[0], Complex(Float64(1.25)))
     assert_equal(Batch[Complex](Batch[Rational]([Rational(1, 3)]))[0], Complex(Float(Rational(1, 3))))
     assert_equal(Batch[Complex].from_iterable(range(3))[2], Complex(2))
@@ -4191,7 +4191,7 @@ def test_native_complex_storage_transfers_and_compatibility() raises:
     for empty in [False, True]:
         var input = source[0:0] if empty else source[:]
         var json = input.to_json()
-        var budget = _ConversionBudget(ConversionLimits(max_allocated_bytes=Int.MAX))
+        var budget = _ConversionBudget(ConversionLimits(max_allocated_bytes=Int.max))
         var values, formats = _parse_complex_batch_json(json, budget)
         assert_equal(values._layout.size, len(input))
         assert_equal(formats.real(), real_format)
@@ -4526,8 +4526,8 @@ def test_native_rational_execution_and_transactionality() raises:
     _assert_native_rational_result(overlapping, [a[i] + saved[i] for i in range(9)])
     var native = a
     native += 18446744073709551616
-    native *= UInt64.MAX
-    native /= Integer(UInt64.MAX)
+    native *= UInt64.max
+    native /= Integer(UInt64.max)
     native -= Integer(1) << 64
     _assert_native_rational_result(native, a.to_list())
     var bad = b
@@ -4968,7 +4968,7 @@ def _mixed_integer(i: Int) raises -> Integer:
         return -((Integer(1) << 63) + 3 * i)
     if kind == 3:
         return (Integer(1) << 100) - i
-    return Integer(UInt64.MAX - UInt64(i))
+    return Integer(UInt64.max - UInt64(i))
 
 
 def test_parallel_kernels_match_scalar_loops() raises:
@@ -5724,9 +5724,9 @@ def test_integer_bitwise_matches_twos_complement_digits() raises:
 
 
 def test_inline_gcd_and_small_factorials() raises:
-    assert_equal(gcd(Integer(Int64.MIN), Integer(0)), Integer(1) << 63)
-    assert_equal(gcd(Integer(Int64.MIN), Integer(Int64.MIN)), Integer(1) << 63)
-    assert_equal(gcd(Integer(Int64.MIN), Integer(6)), Integer(2))
+    assert_equal(gcd(Integer(Int64.min), Integer(0)), Integer(1) << 63)
+    assert_equal(gcd(Integer(Int64.min), Integer(Int64.min)), Integer(1) << 63)
+    assert_equal(gcd(Integer(Int64.min), Integer(6)), Integer(2))
     assert_equal(gcd(Integer(-12), Integer(18)), Integer(6))
     assert_equal(gcd(Integer(0), Integer(0)), Integer(0))
     assert_equal(gcd(Integer(0), Integer(-7)), Integer(7))
@@ -5758,10 +5758,10 @@ def test_rational_inline_arithmetic_matches_integer_reference() raises:
     # fraction built from Integer cross products and reduced by the constructor.
     var numerators: List[Int64] = [
         0, 1, -1, 7, -12, 2147483647, -2147483648, (1 << 62) + 3,
-        -((1 << 62) + 5), Int64.MAX, Int64.MIN, Int64.MIN + 1,
+        -((1 << 62) + 5), Int64.max, Int64.min, Int64.min + 1,
     ]
     var denominators: List[Int64] = [
-        1, 2, 3, 6, 4294967297, (1 << 61) + 1, Int64.MAX - 1, Int64.MAX,
+        1, 2, 3, 6, 4294967297, (1 << 61) + 1, Int64.max - 1, Int64.max,
     ]
     var values = List[Rational]()
     for n in numerators:
@@ -6181,7 +6181,7 @@ def test_two_limb_gcd_edge_cases() raises:
     var g = (Integer(1) << 70) + 31
     assert_equal(gcd(g * 101, g * 103), g)
     assert_equal(gcd(g << 20, (g * 3) << 5), g << 5)
-    # The 128-bit limit, results above Int64.MAX, and every storage form:
+    # The 128-bit limit, results above Int64.max, and every storage form:
     # inline UInt64, a static literal, shared words.
     var top = (Integer(1) << 128) - 1
     var wide = Integer(UInt64(0xFFFFFFFFFFFFFFFF))

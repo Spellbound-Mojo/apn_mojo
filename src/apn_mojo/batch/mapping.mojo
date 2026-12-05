@@ -84,8 +84,8 @@ comptime _Adapter[T: AnyType] = conforms_to(T, _MapAdapter)
 comptime _ArgumentLeaf[T: ImplicitlyCopyable & Deinitable] = _MappingLeaf[T] or _Adapter[T]
 comptime _Element[T: ImplicitlyCopyable & Deinitable] = T.Element if conforms_to(T, _BatchShape) else T
 comptime _LeafOutput[T: ImplicitlyCopyable & Deinitable] = Mask if T == Bool or T == Mask else Batch[_Element[T]]
-comptime _TupleLeaf[T: Movable] = downcast[T, ImplicitlyCopyable & Deinitable]
-comptime _TupleOutput[T: Movable] = _LeafOutput[_TupleLeaf[T]]
+comptime _TupleLeaf[T: AnyType] = downcast[T, ImplicitlyCopyable & Deinitable]
+comptime _TupleOutput[T: AnyType] = _LeafOutput[_TupleLeaf[T]]
 comptime _Outputs[R: type_of(Tuple)] = Tuple[*R.Ts.map[ToTrait=ImplicitlyCopyable & Deinitable, Mapper=_TupleOutput]()]
 
 
@@ -990,7 +990,7 @@ struct _TupleResults[Rs: type_of(Tuple)](_MappingResults):
 
 def _tuple_arguments[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
     execution: _Execution, values: Tuple[*Vs],
-) raises -> Tuple[*As.Ts]:
+) raises -> _Leaves[As]:
     comptime n = As.Ts.length
     comptime assert len(Vs) == n, "Pass one tuple input per function argument leaf."
     comptime assert n <= 8, "vmap maps at most eight tuple argument leaves."
@@ -998,29 +998,29 @@ def _tuple_arguments[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
     ref o = execution.offsets
     # Common arities build the argument tuple directly.
     comptime if n == 0:
-        return rebind_var[Tuple[*As.Ts]](Tuple())
+        return rebind_var[_Leaves[As]](Tuple())
     elif n == 1:
-        return rebind_var[Tuple[*As.Ts]](Tuple(_argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0])))
+        return rebind_var[_Leaves[As]](Tuple(_argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0])))
     elif n == 2:
-        return rebind_var[Tuple[*As.Ts]]((
+        return rebind_var[_Leaves[As]]((
             _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
             _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
         ))
     elif n == 3:
-        return rebind_var[Tuple[*As.Ts]]((
+        return rebind_var[_Leaves[As]]((
             _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
             _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
             _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
         ))
     elif n == 4:
-        return rebind_var[Tuple[*As.Ts]]((
+        return rebind_var[_Leaves[As]]((
             _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
             _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
             _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
             _argument[_TupleLeaf[As.Ts[3]]](s[3], o[3], values[3]),
         ))
     elif n == 5:
-        return rebind_var[Tuple[*As.Ts]]((
+        return rebind_var[_Leaves[As]]((
             _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
             _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
             _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
@@ -1028,7 +1028,7 @@ def _tuple_arguments[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
             _argument[_TupleLeaf[As.Ts[4]]](s[4], o[4], values[4]),
         ))
     elif n == 6:
-        return rebind_var[Tuple[*As.Ts]]((
+        return rebind_var[_Leaves[As]]((
             _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
             _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
             _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
@@ -1037,7 +1037,7 @@ def _tuple_arguments[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
             _argument[_TupleLeaf[As.Ts[5]]](s[5], o[5], values[5]),
         ))
     elif n == 7:
-        return rebind_var[Tuple[*As.Ts]]((
+        return rebind_var[_Leaves[As]]((
             _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
             _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
             _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
@@ -1047,7 +1047,7 @@ def _tuple_arguments[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
             _argument[_TupleLeaf[As.Ts[6]]](s[6], o[6], values[6]),
         ))
     else:
-        return rebind_var[Tuple[*As.Ts]]((
+        return rebind_var[_Leaves[As]]((
             _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
             _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
             _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
@@ -1348,7 +1348,7 @@ def _plan(
     var total = 1
     for l in range(depth):
         var extent = plan.table[l]
-        if extent < 0 or (extent and total > Int.MAX // extent):
+        if extent < 0 or (extent and total > Int.max // extent):
             return _FlatPlan()
         total *= extent
     # Stack each result like _stacked_layout does for a scalar leaf: every

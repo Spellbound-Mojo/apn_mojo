@@ -163,7 +163,7 @@ def _claim(pool: Pointer[_Pool, MutUntrackedOrigin], worker: Int):
     var count = pool[].count
     var chunk = pool[].chunk
     while True:
-        var begin = Int(pool[].next.fetch_add[ordering=Ordering.RELAXED](Int64(chunk)))
+        var begin = Int(pool[].next.fetch_add[ordering=Ordering.relaxed](Int64(chunk)))
         if begin >= count:
             return
         task(context, begin, min(begin + chunk, count), worker)
@@ -178,29 +178,29 @@ def _worker(argument: _Context) -> _Context:
         # Poll briefly: a back-to-back job then starts without a kernel wake-up.
         var spins = 0
         var start = perf_counter_ns()
-        while pool[].generation.load[ordering=Ordering.ACQUIRE]() == seen:
+        while pool[].generation.load[ordering=Ordering.acquire]() == seen:
             _relax()
             spins += 1
             if _spun_out(spins, start):
                 break
-        if pool[].generation.load[ordering=Ordering.ACQUIRE]() == seen:
+        if pool[].generation.load[ordering=Ordering.acquire]() == seen:
             _lock(pool[].mutex)
             pool[].sleepers += 1
-            while pool[].generation.load[ordering=Ordering.ACQUIRE]() == seen and not pool[].shutdown:
+            while pool[].generation.load[ordering=Ordering.acquire]() == seen and not pool[].shutdown:
                 _wait(pool[].wake, pool[].mutex)
             pool[].sleepers -= 1
             var stop = pool[].shutdown
             _unlock(pool[].mutex)
             if stop:
                 return None
-        seen = pool[].generation.load[ordering=Ordering.ACQUIRE]()
+        seen = pool[].generation.load[ordering=Ordering.acquire]()
         # Shutdown also advances the generation; a polling worker must not run
         # the previous job again (a broadcast job has no count to stop it).
         if pool[].shutdown:
             return None
         if pool[].each or index < pool[].participants:
             _claim(pool, index)
-        if pool[].active.fetch_sub[ordering=Ordering.ACQUIRE_RELEASE](1) == 1:
+        if pool[].active.fetch_sub[ordering=Ordering.acquire_release](1) == 1:
             _lock(pool[].mutex)
             if pool[].waiting:
                 _broadcast(pool[].done)
@@ -260,7 +260,7 @@ def _spawn(pool: Pointer[_Pool, MutUntrackedOrigin], workers: Int):
             return
         pool[].seats = seats
         pool[].threads = threads
-        var generation = pool[].generation.load[ordering=Ordering.ACQUIRE]()
+        var generation = pool[].generation.load[ordering=Ordering.acquire]()
         for _ in range(workers):
             # A thread that fails to start leaves the pool smaller, never broken.
             var seat = seats + size_of[_Seat]() * pool[].workers
@@ -284,7 +284,7 @@ def _join_workers(pool: Pointer[_Pool, MutUntrackedOrigin]):
     pool[].task = _no_task
     pool[].each = False
     pool[].count = 0
-    _ = pool[].generation.fetch_add[ordering=Ordering.RELEASE](1)
+    _ = pool[].generation.fetch_add[ordering=Ordering.release](1)
     _broadcast(pool[].wake)
     _unlock(pool[].mutex)
     for w in range(pool[].workers):
@@ -313,7 +313,7 @@ def _stop_pool(argument: _Context):
     pool[].task = _no_task
     pool[].each = False
     pool[].count = 0
-    _ = pool[].generation.fetch_add[ordering=Ordering.RELEASE](1)
+    _ = pool[].generation.fetch_add[ordering=Ordering.release](1)
     _broadcast(pool[].wake)
     _unlock(pool[].mutex)
     for w in range(pool[].workers):
@@ -333,15 +333,15 @@ def _acquire() -> Optional[Pointer[_Pool, MutUntrackedOrigin]]:
     if not found:
         return None
     var pool = found.value().unsafe_bitcast[_Pool]()
-    var pending = pool[].requested.load[ordering=Ordering.RELAXED]()
+    var pending = pool[].requested.load[ordering=Ordering.relaxed]()
     if not pending and (not pool[].workers or pool[].participants <= 1):
         return None
     var expected = Int64(0)
-    if not pool[].busy.compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+    if not pool[].busy.compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
         return None
     _apply_requested(pool)
     if not pool[].workers or pool[].participants <= 1:
-        pool[].busy.store[ordering=Ordering.RELEASE](0)
+        pool[].busy.store[ordering=Ordering.release](0)
         return None
     return pool
 
@@ -355,10 +355,10 @@ def _run_job(
     pool[].count = count
     pool[].chunk = chunk
     pool[].each = each
-    pool[].next.store[ordering=Ordering.RELAXED](0)
-    pool[].active.store[ordering=Ordering.RELAXED](Int64(pool[].workers))
+    pool[].next.store[ordering=Ordering.relaxed](0)
+    pool[].active.store[ordering=Ordering.relaxed](Int64(pool[].workers))
     # Publishing the generation releases the job fields to every worker.
-    _ = pool[].generation.fetch_add[ordering=Ordering.RELEASE](1)
+    _ = pool[].generation.fetch_add[ordering=Ordering.release](1)
     _lock(pool[].mutex)
     if pool[].sleepers:
         _broadcast(pool[].wake)
@@ -366,19 +366,19 @@ def _run_job(
     _claim(pool, 0)
     var spins = 0
     var start = perf_counter_ns()
-    while pool[].active.load[ordering=Ordering.ACQUIRE]() > 0:
+    while pool[].active.load[ordering=Ordering.acquire]() > 0:
         _relax()
         spins += 1
         if _spun_out(spins, start):
             break
-    if pool[].active.load[ordering=Ordering.ACQUIRE]() > 0:
+    if pool[].active.load[ordering=Ordering.acquire]() > 0:
         _lock(pool[].mutex)
         pool[].waiting = True
-        while pool[].active.load[ordering=Ordering.ACQUIRE]() > 0:
+        while pool[].active.load[ordering=Ordering.acquire]() > 0:
             _wait(pool[].done, pool[].mutex)
         pool[].waiting = False
         _unlock(pool[].mutex)
-    pool[].busy.store[ordering=Ordering.RELEASE](0)
+    pool[].busy.store[ordering=Ordering.release](0)
 
 
 def _parallel_for(task: _Task, context: _Context, count: Int, chunk: Int):
@@ -425,7 +425,7 @@ def _parallel_workers() -> Int:
     var pool = _pool()
     if not pool:
         return 1
-    var pending = Int(pool.value()[].requested.load[ordering=Ordering.ACQUIRE]())
+    var pending = Int(pool.value()[].requested.load[ordering=Ordering.acquire]())
     return pending if pending else pool.value()[].participants
 
 
@@ -444,20 +444,20 @@ def _set_threads(n: Int):
     if not found:
         return
     var pool = found.value()
-    pool[].requested.store[ordering=Ordering.RELEASE](Int64(n))
+    pool[].requested.store[ordering=Ordering.release](Int64(n))
     var expected = Int64(0)
-    if pool[].busy.compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+    if pool[].busy.compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
         _apply_requested(pool)
-        pool[].busy.store[ordering=Ordering.RELEASE](0)
+        pool[].busy.store[ordering=Ordering.release](0)
 
 
 def _apply_requested(pool: Pointer[_Pool, MutUntrackedOrigin]):
     """Apply a pending thread count; the caller holds the pool's busy flag, so
     no job is running."""
     # Take the request: a failed exchange loads the newer value into `pending`.
-    var pending = pool[].requested.load[ordering=Ordering.ACQUIRE]()
+    var pending = pool[].requested.load[ordering=Ordering.acquire]()
     while pending and not pool[].requested.compare_exchange[
-        success_ordering=Ordering.ACQUIRE_RELEASE, failure_ordering=Ordering.ACQUIRE
+        success_ordering=Ordering.acquire_release, failure_ordering=Ordering.acquire
     ](pending, 0):
         pass
     var n = Int(pending)

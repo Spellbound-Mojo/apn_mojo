@@ -117,7 +117,7 @@ struct _ChunkDivisor(ImplicitlyCopyable):
     var reciprocal: UInt64
 
     def __init__(out self, base: Int):
-        var chunk = _radix_chunk(base, UInt64.MAX)
+        var chunk = _radix_chunk(base, UInt64.max)
         self.power = chunk[0]
         self.digits = chunk[1]
         self.shift = UInt64(count_leading_zeros(self.power))

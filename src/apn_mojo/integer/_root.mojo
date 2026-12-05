@@ -255,7 +255,7 @@ def _native_certify[dtype: DType, checked: Bool = True](
         var kw = _multiply[dtype, checked](w[0], Scalar[dtype](k))
         if kw[1]:
             # k s**(k - 1) exceeds any remainder.
-            return (s, rest, Scalar[dtype].MAX)
+            return (s, rest, Scalar[dtype].max)
         if rest <= kw[0] or s + 1 == upper:
             return (s, rest, kw[0])
         var step = _ratio(rest, kw[0])
@@ -451,7 +451,7 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
             qn = _used(q, nn + 2 - wn)
         if qn > bn or (qn == bn and (b & 63) != 0 and (q.unsafe_offset(bn - 1)[] >> UInt64(b & 63)) != 0):
             for i in range(bn):
-                q.unsafe_offset(i)[] = UInt64.MAX
+                q.unsafe_offset(i)[] = UInt64.max
             if b & 63:
                 q.unsafe_offset(bn - 1)[] = (UInt64(1) << UInt64(b & 63)) - 1
             qn = bn

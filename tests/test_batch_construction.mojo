@@ -8,11 +8,11 @@ from apn_mojo.complex._batch_storage import _native_complex_iterator
 
 
 def test_iterator_conversions_keep_unsigned_width_and_empty_shape() raises:
-    var native: List[UInt64] = [UInt64.MAX, 0]
-    assert_equal(Batch[Integer](native)[0], Integer(UInt64.MAX))
-    assert_equal(Batch[Rational](native)[0], Rational(Integer(UInt64.MAX)))
-    assert_equal(Batch[Float](native)[0], Float(UInt64.MAX))
-    assert_equal(Batch[Complex](native^)[0], Complex(UInt64.MAX))
+    var native: List[UInt64] = [UInt64.max, 0]
+    assert_equal(Batch[Integer](native)[0], Integer(UInt64.max))
+    assert_equal(Batch[Rational](native)[0], Rational(Integer(UInt64.max)))
+    assert_equal(Batch[Float](native)[0], Float(UInt64.max))
+    assert_equal(Batch[Complex](native^)[0], Complex(UInt64.max))
     var empty = List[Int]()
     assert_equal(Batch[Integer](empty).shape(), [0])
     assert_equal(Batch[Rational](empty).shape(), [0])

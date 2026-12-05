@@ -83,7 +83,7 @@ def test_ziv_sqrt_matches_direct_rounding() raises:
                 var direct = _sqrt_float(x, context)
                 var kernel = _RealKernel.unary(_SQRT, x)
                 assert_true(_same(direct, _round_certified(kernel, context)), String("sqrt mismatch at ", x, " p=", p))
-                assert_true(_same(direct, _round_certified(kernel, context, guard=1)), String("retry mismatch at ", x))
+                assert_true(_same(direct, _round_certified(kernel, context, guard_bits=1)), String("retry mismatch at ", x))
 
 
 def test_budget() raises:

@@ -159,7 +159,7 @@ def _write_complex_batch_json(
     comptime format_end: StaticString = '"}'
     comptime imag_field: StaticString = ',"imag":'
     comptime values_field: StaticString = '},"values":['
-    comptime assert String.INLINE_CAPACITY >= 20
+    comptime assert String().capacity_bytes() >= 20
     var real = input.real.default_format()
     var imag = input.imag.default_format()
     var rp = String(real.precision())

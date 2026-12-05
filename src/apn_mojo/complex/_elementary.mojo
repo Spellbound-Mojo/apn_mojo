@@ -188,10 +188,10 @@ struct _ComplexPart(_Enclosure):
         return self.f.describe()
 
 
-def _ziv(code: Int, x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _ziv(code: Int, x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     if cr.format()._is_exact() or ci.format()._is_exact():
         raise _inexact_error(_function_name(code))
-    return _round_certified_pair(_ComplexKernel(code, x, y, x, y), cr, ci, guard)
+    return _round_certified_pair(_ComplexKernel(code, x, y, x, y), cr, ci, guard_bits)
 
 
 def _conjugated(r: _Pair) -> _Pair:
@@ -205,7 +205,7 @@ def _neg_float(x: Float) -> Float:
 # ------------------------------------------------------------------- exp
 
 
-def _cexp(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _cexp(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     var kx = x._kind
     var ky = y._kind
     if kx == 3 or ky == 3:
@@ -239,13 +239,13 @@ def _cexp(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guar
     if kx == 0:
         # exp(+-0 + iy) = cos y + i sin y.
         return (_real_rounded(_COS, y, cr), _real_rounded(_SIN, y, ci))
-    return _ziv(_EXP, x, y, cr, ci, guard)
+    return _ziv(_EXP, x, y, cr, ci, guard_bits)
 
 
 # ------------------------------------------------------------------- log
 
 
-def _clog(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _clog(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     var kx = x._kind
     var ky = y._kind
     if kx == 3 or ky == 3:
@@ -278,13 +278,13 @@ def _clog(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guar
     var imag = _atan2_rounded(y, x, ci)
     if real:
         return (real.take(), imag)
-    return (_ziv(_LOG, x, y, cr, ci, guard)[0], imag)
+    return (_ziv(_LOG, x, y, cr, ci, guard_bits)[0], imag)
 
 
 # ------------------------------------------------------------------- pow
 
 
-def _cpow(x: Float, y: Float, a: Float, b: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _cpow(x: Float, y: Float, a: Float, b: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     """`(x + iy)**(a + ib)` with its special values and the exact cases of
     the requirements' Appendix D.2."""
     if a.is_zero() and b.is_zero():
@@ -321,7 +321,7 @@ def _cpow(x: Float, y: Float, a: Float, b: Float, cr: ArithmeticContext, ci: Ari
     var exact = _exact_power(x, y, a, b, cr, ci)
     if exact:
         return exact.take()
-    return _round_certified_pair(_ComplexKernel(_POW, x, y, a, b), cr, ci, guard)
+    return _round_certified_pair(_ComplexKernel(_POW, x, y, a, b), cr, ci, guard_bits)
 
 
 def _real_power_zero(y: Float, a: Float, ci: ArithmeticContext) -> Bool:
@@ -410,10 +410,10 @@ def _exact_power(x: Float, y: Float, a: Float, b: Float, cr: ArithmeticContext, 
 # --------------------------------------------------- hyperbolic functions
 
 
-def _csinh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _csinh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     # Odd and conjugate-symmetric: work with a positive-signed real part.
     if x._negative and not x.is_nan():
-        var r = _csinh(-x, -y, _flipped(cr), _flipped(ci), guard)
+        var r = _csinh(-x, -y, _flipped(cr), _flipped(ci), guard_bits)
         return (_negated(r[0]), _negated(r[1]))
     var kx = x._kind
     var ky = y._kind
@@ -443,10 +443,10 @@ def _csinh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gua
     if kx == 0:
         # sinh(+0) cos y + i sin y.
         return (_zero(_sign_of(_COS, y, cr, ci), cr), _real_rounded(_SIN, y, ci))
-    return _ziv(_SINH, x, y, cr, ci, guard)
+    return _ziv(_SINH, x, y, cr, ci, guard_bits)
 
 
-def _ccosh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _ccosh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     # The NaN cases come first: the even reflection below would lose the
     # zeros' signs. cosh(NaN +- 0i) = NaN -+ 0i and cosh(+-0 + NaN i) = NaN +- 0i.
     if x.is_nan() or y.is_nan():
@@ -459,7 +459,7 @@ def _ccosh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gua
         return (_nan(cr), _nan(ci))
     # Even and conjugate-symmetric: cosh(-z) = cosh(z).
     if x._negative:
-        return _ccosh(-x, -y, cr, ci, guard)
+        return _ccosh(-x, -y, cr, ci, guard_bits)
     var kx = x._kind
     var ky = y._kind
     if ky == 2:
@@ -481,7 +481,7 @@ def _ccosh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gua
     if kx == 0:
         # cos y + i sinh(+0) sin y.
         return (_real_rounded(_COS, y, cr), _zero(_sign_of(_SIN, y, cr, ci), ci))
-    return _ziv(_COSH, x, y, cr, ci, guard)
+    return _ziv(_COSH, x, y, cr, ci, guard_bits)
 
 
 def _sign_beyond(code: Int, t: Float, margin: Int, budget: Int) raises -> Int:
@@ -501,7 +501,7 @@ def _sign_beyond(code: Int, t: Float, margin: Int, budget: Int) raises -> Int:
     return 0
 
 
-def _ctanh_far(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> Optional[_Pair]:
+def _ctanh_far(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> Optional[_Pair]:
     """tanh(x + iy) for x >= 1 whose real part is within `2**-(p+3)` of 1.
 
     With `E = e**-2x`, the real part is `1 - d`, `d = (E + cos 2y) / (cosh 2x
@@ -532,10 +532,10 @@ def _ctanh_far(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext,
         if sine == 0:
             return None
         return (real_part.take(), _underflow(sine < 0, ci))
-    return (real_part.take(), _round_certified(_ComplexPart(_ComplexKernel(_TANH, x, y, x, y), True), ci, guard))
+    return (real_part.take(), _round_certified(_ComplexPart(_ComplexKernel(_TANH, x, y, x, y), True), ci, guard_bits))
 
 
-def _ctanh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _ctanh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     # The NaN cases come first: the odd reflection below would flip their
     # zeros. tanh(NaN +- 0i) = NaN +- 0i and tanh(+-inf + NaN i) = +-1 + 0i.
     if x.is_nan() or y.is_nan():
@@ -546,7 +546,7 @@ def _ctanh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gua
             return (_negated(one) if x._negative else one, _zero(False, ci))
         return (_nan(cr), _nan(ci))
     if x._negative:
-        var r = _ctanh(-x, -y, _flipped(cr), _flipped(ci), guard)
+        var r = _ctanh(-x, -y, _flipped(cr), _flipped(ci), guard_bits)
         return (_negated(r[0]), _negated(r[1]))
     var kx = x._kind
     var ky = y._kind
@@ -564,15 +564,15 @@ def _ctanh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gua
         # tanh(+0 + iy) = +0 + i tan y.
         return (_zero(False, cr), _real_rounded(_TAN, y, ci))
     if x._exponent > 0 and not (cr.format()._is_exact() or ci.format()._is_exact()):
-        var far = _ctanh_far(x, y, cr, ci, guard)
+        var far = _ctanh_far(x, y, cr, ci, guard_bits)
         if far:
             return far.take()
-    return _ziv(_TANH, x, y, cr, ci, guard)
+    return _ziv(_TANH, x, y, cr, ci, guard_bits)
 
 
-def _casinh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _casinh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     if x._negative and not x.is_nan():
-        var r = _casinh(-x, -y, _flipped(cr), _flipped(ci), guard)
+        var r = _casinh(-x, -y, _flipped(cr), _flipped(ci), guard_bits)
         return (_negated(r[0]), _negated(r[1]))
     var kx = x._kind
     var ky = y._kind
@@ -599,13 +599,13 @@ def _casinh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gu
         # On a cut: x = +0 selects the right side, the continuous one from
         # the right for (i, i inf) and from the left for (-i inf, -i).
         return (_real_rounded(_ACOSH, magnitude, cr), _const(_HALF_PI, y._negative, ci))
-    return _ziv(_ASINH, x, y, cr, ci, guard)
+    return _ziv(_ASINH, x, y, cr, ci, guard_bits)
 
 
-def _cacosh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _cacosh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     # Conjugate-symmetric: work with a positive-signed imaginary part.
     if y._negative and not y.is_nan():
-        return _conjugated(_cacosh(x, -y, cr, _flipped(ci), guard))
+        return _conjugated(_cacosh(x, -y, cr, _flipped(ci), guard_bits))
     var kx = x._kind
     var ky = y._kind
     if kx == 3:
@@ -632,12 +632,12 @@ def _cacosh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gu
         if x > Float(-1):
             return (_zero(False, cr), _real_rounded(_ACOS, x, ci))
         return (_real_rounded(_ACOSH, -x, cr), _const(_PI, False, ci))
-    return _ziv(_ACOSH, x, y, cr, ci, guard)
+    return _ziv(_ACOSH, x, y, cr, ci, guard_bits)
 
 
-def _catanh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _catanh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     if x._negative and not x.is_nan():
-        var r = _catanh(-x, -y, _flipped(cr), _flipped(ci), guard)
+        var r = _catanh(-x, -y, _flipped(cr), _flipped(ci), guard_bits)
         return (_negated(r[0]), _negated(r[1]))
     var kx = x._kind
     var ky = y._kind
@@ -664,7 +664,7 @@ def _catanh(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gu
         return (_cut_atanh(x, cr), _const(_HALF_PI, y._negative, ci))
     if kx == 0:
         return (_zero(False, cr), _real_rounded(_ATAN, y, ci))
-    return _ziv(_ATANH, x, y, cr, ci, guard)
+    return _ziv(_ATANH, x, y, cr, ci, guard_bits)
 
 
 def _cut_atanh(x: Float, cr: ArithmeticContext) raises -> _RoundedBinary:
@@ -689,10 +689,10 @@ struct _CutAtanh(_Enclosure):
         return String("atanh at Complex(", self.x, ", 0)")
 
 
-def _cacos(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _cacos(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     # Conjugate-symmetric: cacos(conj z) = conj(cacos z).
     if y._negative and not y.is_nan():
-        return _conjugated(_cacos(x, -y, cr, _flipped(ci), guard))
+        return _conjugated(_cacos(x, -y, cr, _flipped(ci), guard_bits))
     var kx = x._kind
     var ky = y._kind
     if kx == 3:
@@ -721,13 +721,13 @@ def _cacos(x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, gua
         # 0 - i acosh(x) for x > 1 and pi - i acosh(-x) for x < -1.
         var real = _zero(False, cr) if not x._negative else _const(_PI, False, cr)
         return (real, _negated(_real_rounded(_ACOSH, magnitude, _flipped(ci))))
-    return _ziv(_ACOS, x, y, cr, ci, guard)
+    return _ziv(_ACOS, x, y, cr, ci, guard_bits)
 
 
 # --------------------------------------------------- the trigonometric forms
 
 
-def _times_i_form(function: Int, x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard: Int) raises -> _Pair:
+def _times_i_form(function: Int, x: Float, y: Float, cr: ArithmeticContext, ci: ArithmeticContext, guard_bits: Int) raises -> _Pair:
     """`f(z) = -i g(iz)` for g = sinh, tanh, asinh or atanh: g runs at
     `iz = -y + ix` with its real part rounded as f's imaginary part negated,
     and its imaginary part as f's real part."""
@@ -740,17 +740,17 @@ def _times_i_form(function: Int, x: Float, y: Float, cr: ArithmeticContext, ci: 
     var r: _Pair
     var flipped = _flipped(ci)
     if function == _SIN:
-        r = _csinh(-y, x, flipped, cr, guard)
+        r = _csinh(-y, x, flipped, cr, guard_bits)
     elif function == _TAN:
-        r = _ctanh(-y, x, flipped, cr, guard)
+        r = _ctanh(-y, x, flipped, cr, guard_bits)
     elif function == _ASIN:
-        r = _casinh(-y, x, flipped, cr, guard)
+        r = _casinh(-y, x, flipped, cr, guard_bits)
     else:
-        r = _catanh(-y, x, flipped, cr, guard)
+        r = _catanh(-y, x, flipped, cr, guard_bits)
     return (r[1], _negated(r[0]))
 
 
-def _complex_function(code: Int, z: Complex, context: _ComplexContextArgument, guard: Int = 0) raises -> _Pair:
+def _complex_function(code: Int, z: Complex, context: _ComplexContextArgument, guard_bits: Int = 0) raises -> _Pair:
     """A unary complex function, each part correctly rounded."""
     var target = _targets(z, context)
     var cr = target.real()
@@ -758,23 +758,23 @@ def _complex_function(code: Int, z: Complex, context: _ComplexContextArgument, g
     var x = z._real
     var y = z._imag
     if code == _EXP:
-        return _cexp(x, y, cr, ci, guard)
+        return _cexp(x, y, cr, ci, guard_bits)
     if code == _LOG:
-        return _clog(x, y, cr, ci, guard)
+        return _clog(x, y, cr, ci, guard_bits)
     if code == _SINH:
-        return _csinh(x, y, cr, ci, guard)
+        return _csinh(x, y, cr, ci, guard_bits)
     if code == _COSH:
-        return _ccosh(x, y, cr, ci, guard)
+        return _ccosh(x, y, cr, ci, guard_bits)
     if code == _TANH:
-        return _ctanh(x, y, cr, ci, guard)
+        return _ctanh(x, y, cr, ci, guard_bits)
     if code == _ASINH:
-        return _casinh(x, y, cr, ci, guard)
+        return _casinh(x, y, cr, ci, guard_bits)
     if code == _ACOSH:
-        return _cacosh(x, y, cr, ci, guard)
+        return _cacosh(x, y, cr, ci, guard_bits)
     if code == _ATANH:
-        return _catanh(x, y, cr, ci, guard)
+        return _catanh(x, y, cr, ci, guard_bits)
     if code == _ACOS:
-        return _cacos(x, y, cr, ci, guard)
+        return _cacos(x, y, cr, ci, guard_bits)
     if code == _COS:
         # These NaN cases keep the zero's sign, unlike cosh(iz)'s.
         if x.is_nan() or y.is_nan():
@@ -786,10 +786,10 @@ def _complex_function(code: Int, z: Complex, context: _ComplexContextArgument, g
                 return (_inf(False, cr), _nan(ci))
             return (_nan(cr), _nan(ci))
         # cos z = cosh(iz) = cosh(-y + ix).
-        return _ccosh(-y, x, cr, ci, guard)
-    return _times_i_form(code, x, y, cr, ci, guard)
+        return _ccosh(-y, x, cr, ci, guard_bits)
+    return _times_i_form(code, x, y, cr, ci, guard_bits)
 
 
-def _complex_pow(base: Complex, exponent: Complex, context: _ComplexContextArgument, guard: Int = 0) raises -> _Pair:
+def _complex_pow(base: Complex, exponent: Complex, context: _ComplexContextArgument, guard_bits: Int = 0) raises -> _Pair:
     var target = _targets(base, context)
-    return _cpow(base._real, base._imag, exponent._real, exponent._imag, target.real(), target.imag(), guard)
+    return _cpow(base._real, base._imag, exponent._real, exponent._imag, target.real(), target.imag(), guard_bits)

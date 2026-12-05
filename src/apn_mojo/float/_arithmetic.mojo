@@ -107,7 +107,7 @@ def _binary_sum(
     allocation by the shared word kernels, and the shared rounding turns it into
     the result's significand in place: no intermediate Integers.
     """
-    if gap > Int128(Int.MAX):
+    if gap > Int128(Int.max):
         raise Error(
             "Cannot add Float values: working precision exceeds addressable"
             " storage; choose a smaller output precision or exact source."
@@ -767,7 +767,7 @@ def _float_sum(
         gap = cutoff
         low_scale = _exponent_add(high_scale, -cutoff)
         b = Integer(1)
-    if gap > Int128(Int.MAX):
+    if gap > Int128(Int.max):
         raise Error(
             "Cannot add Float values: working precision exceeds addressable"
             " storage; choose a smaller output precision or exact source."

@@ -156,7 +156,7 @@ def _write_float_batch_json(
     comptime min_field: StaticString = '","emin":"'
     comptime max_field: StaticString = '","emax":"'
     comptime values_field: StaticString = '"},"values":['
-    comptime assert String.INLINE_CAPACITY >= 20
+    comptime assert String().capacity_bytes() >= 20
     var format = input.default_format()
     var precision = String(format.precision())
     var emin = String(format.emin())

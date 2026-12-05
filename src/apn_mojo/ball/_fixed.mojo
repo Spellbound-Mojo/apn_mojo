@@ -340,7 +340,7 @@ def _wide_overflow() -> Error:
     return Error("apn_mojo internal error: a fixed-point value outgrew its words; please report it.")
 
 
-comptime _UNBOUNDED = UInt64.MAX
+comptime _UNBOUNDED = UInt64.max
 """A `_Wide` error past every count: the error is unbounded."""
 
 
@@ -580,7 +580,7 @@ struct _Wide[n: Int](_FixedPoint):
         if used:
             var words = Pointer(to=m).unsafe_bitcast[UInt32]().unsafe_origin_cast[MutUntrackedOrigin]()
             _ = _divide_by_limb_into[True](
-                Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=used), UInt64(k), words
+                Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=used), UInt64(k), words
             )
         var quotient = self.err // UInt64(k)
         var err = _UNBOUNDED if self.err == _UNBOUNDED else _saturated(UInt128(quotient) + UInt128(Int(quotient * UInt64(k) != self.err)) + 1)

@@ -328,7 +328,7 @@ def _special_rule(code: Int, x: Float, branch: Int, target: ArithmeticContext, b
 
 
 def _special_rounded(
-    code: Int, value: _FloatArgument, context: Optional[ArithmeticContext], branch: Int = 0, guard: Int = 0,
+    code: Int, value: _FloatArgument, context: Optional[ArithmeticContext], branch: Int = 0, guard_bits: Int = 0,
 ) raises -> _RoundedBinary:
     """A special function, correctly rounded."""
     if code == _LAMBERT_W and branch != 0 and branch != -1:
@@ -338,7 +338,7 @@ def _special_rounded(
     if v.kind == 3:
         return _special(3, False, 0, target)
     if v.kind == 0 and code == _LOG_NDTR:
-        return _round_certified(_SpecialKernel(code, Float.zero(), 0, target._budget()), target, guard)
+        return _round_certified(_SpecialKernel(code, Float.zero(), 0, target._budget()), target, guard_bits)
     if v.kind == 0:
         return _at_zero(code, v.negative, branch, target)
     if v.kind == 2:
@@ -374,7 +374,7 @@ def _special_rounded(
         # A rational that is not a binary fraction: never an integer or a pole.
         if target.format()._is_exact():
             raise _inexact_error(_special_name(code))
-        return _round_certified(_SpecialBallPath(code, value, branch), target, guard)
+        return _round_certified(_SpecialBallPath(code, value, branch), target, guard_bits)
     var x = exact.take()
     var whole = _integral(x)
     if (code == _GAMMA or code == _DIGAMMA) and whole and negative:
@@ -390,7 +390,7 @@ def _special_rounded(
     var rule = _special_rule(code, x, branch, target, budget)
     if rule:
         return rule.take()
-    return _round_certified(_SpecialKernel(code, x, branch, budget), target, guard)
+    return _round_certified(_SpecialKernel(code, x, branch, budget), target, guard_bits)
 
 
 @fieldwise_init

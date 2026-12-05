@@ -31,7 +31,7 @@ within `R_k |T_k|` of the midpoints', `R_{k+1} = R_k + delta_k + R_k delta_k`
 those add `sum R_k (|V_k| 2**E + e_k 2**E)`, its first part kept in value
 units so that a double holds it at any precision.
 
-The scale is set from the planning pass: `E = min(0, log2 |S|) - w - guard`,
+The scale is set from the planning pass: `E = min(0, log2 |S|) - w - guard_bits`,
 fine enough for the sum and for `T_0 = 1`, from which every term follows,
 and the block holds the largest term. Past the block, or for parameters
 whose binary exponents leave its range, the caller sums the balls.
@@ -62,7 +62,7 @@ def _two(e: Int) -> Float64:
     if e < -1022:
         return 0.0
     if e > 1023:
-        return Float64.MAX * 2.0
+        return Float64.max * 2.0
     return bitcast[DType.float64](UInt64(e + 1023) << 52)
 
 
@@ -176,7 +176,7 @@ def _step(mut f: _Factor, block: _Limbs):
 
 
 def _fixed_terms(
-    uppers: List[Ball], lowers: List[Ball], z: Ball, n: Int, w: Int, log2_size: Float64, log2_peak: Float64, guard: Int,
+    uppers: List[Ball], lowers: List[Ball], z: Ball, n: Int, w: Int, log2_size: Float64, log2_peak: Float64, guard_bits: Int,
 ) raises -> Optional[Tuple[Ball, Ball]]:
     """`sum_{k<n} T_k` and a bound of `|T_n|` as balls, in fixed point (module
     docstring); None past the block or the parameters' range."""
@@ -184,7 +184,7 @@ def _fixed_terms(
         return None
     # The scale and the term's limbs.
     var top = log2_size if log2_size < 0.0 else 0.0
-    var exponent = Int(top) - 1 - w - guard
+    var exponent = Int(top) - 1 - w - guard_bits
     var peak = log2_peak if log2_peak > 0.0 else 0.0
     var limbs = (Int(peak) - exponent + 66) // 64 + 1
     # The room each factor takes, then the layout.

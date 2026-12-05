@@ -92,7 +92,7 @@ def _upper_expansion(a: Ball, x: Ball, w: Int) raises -> Optional[Ball]:
     var plan = _plan(uppers, lowers, z, w, True)
     if plan.terms < 0:
         return None
-    work = w + plan.guard
+    work = w + plan.guard_bits
     var sum: Ball
     if plan.finished:
         sum = _finished_sum(uppers, lowers, z, plan.terms, work)

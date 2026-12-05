@@ -10,11 +10,11 @@ accumulations, and outer products with its vectorization tools.
 All of this runs in Mojo, without a runtime dependency on GMP, MPFR, MPC, or
 Python.
 
-![Mojo 1.2.0](https://img.shields.io/badge/Mojo-1.2.0-orange)
+![Mojo 1.3 nightly](https://img.shields.io/badge/Mojo-1.3.0.dev-orange)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)
 
-APN Mojo 1.0.2 requires **Mojo 1.2.0 or newer** on Linux and macOS.
-The source checkout locks Mojo 1.2.0 for reproducible builds. See the
+The `nightly` branch targets **Mojo 1.3.0.dev2026120405** on Linux and macOS.
+The source checkout pins this development build for reproducibility. See the
 [installation guide](docs/content/start/installation.md) for system requirements
 and [support and limitations](docs/content/guides/status.md) for library boundaries.
 
@@ -53,7 +53,7 @@ To work from a source checkout instead, install [Pixi](https://pixi.sh/),
 then get the source and its dependencies:
 
 ```sh
-git clone https://github.com/Spellbound-Mojo/apn_mojo.git
+git clone --branch nightly https://github.com/Spellbound-Mojo/apn_mojo.git
 cd apn_mojo
 pixi install --locked
 pixi run --locked mojo --version

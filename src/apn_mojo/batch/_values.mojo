@@ -85,7 +85,7 @@ struct _Values[T: ImplicitlyCopyable & Deinitable](Movable, Sized):
         )
         # Every element is destroyed; free the buffer without destroying them again.
         var capacity = list.capacity()
-        dealloc(ThinAllocation(unsafe_owned_ptr=list.unsafe_take_allocation().unsafe_leak()).unsafe_with_layout(Layout[Self.T](count=capacity)))
+        dealloc(ThinAllocation(unsafe_owned_ptr=list.unsafe_take_allocation().unsafe_leak()).unsafe_with_layout(Layout[Self.T](length=capacity)))
         _ = job^
 
 

@@ -178,7 +178,10 @@ def _negate(x: Ball) raises -> Ball:
     return Ball(_midpoint=-x._midpoint, _radius=x._radius, _kind=x._kind)
 
 
+@always_inline
 def _sum(a: _BallArgument, b: _BallArgument, subtract: Bool, context: Optional[BallContext]) raises -> Ball:
+    # Keep the operation choice and result storage in the caller; Mojo 1.3's
+    # out-of-line wrapper adds temporary result copies to small sums.
     # E.2: R = r_x + r_y + e(M).
     var bits = _working(context, a.precision, b.precision)
     if a.kind == _INDETERMINATE or b.kind == _INDETERMINATE:
@@ -420,7 +423,7 @@ def _ball_scale2(a: Ball, k: Int, bits: Int) raises -> Ball:
 def _ball_product_word(a: Ball, n: Int, bits: Int) raises -> Ball:
     """`a * n` at `bits` bits for a word n: the midpoint by the Float
     product's core with n inline, the radius `|n| r`."""
-    if a._kind != _FINITE or a._midpoint._kind != 1 or n == 0 or n == Int.MIN:
+    if a._kind != _FINITE or a._midpoint._kind != 1 or n == 0 or n == Int.min:
         return _product(_BallArgument(a), _BallArgument(Integer(n)), _at(bits))
     ref x = a._midpoint
     var magnitude = UInt64(abs(n))
@@ -433,7 +436,7 @@ def _ball_product_word(a: Ball, n: Int, bits: Int) raises -> Ball:
 def _ball_quotient_word(a: Ball, n: Int, bits: Int) raises -> Ball:
     """`a / n` at `bits` bits for a nonzero word n: E.6 with an exact
     divisor, whose radius is `r / |n|`."""
-    if a._kind != _FINITE or a._midpoint._kind != 1 or n == 0 or n == Int.MIN:
+    if a._kind != _FINITE or a._midpoint._kind != 1 or n == 0 or n == Int.min:
         return _quotient(_BallArgument(a), _BallArgument(Integer(n)), _at(bits))
     ref x = a._midpoint
     var magnitude = UInt64(abs(n))
@@ -466,8 +469,8 @@ def _store_magnitude(mut n: Integer, magnitude: UInt128) raises:
     if n._storage.isa[Integer._Shared]():
         ref shared = n._storage[Integer._Shared]
         if (
-            shared._raw[].strong.load[ordering=Ordering.ACQUIRE]() == 1
-            and shared._raw[].weak.load[ordering=Ordering.ACQUIRE]() == 1
+            shared._raw[].strong.load[ordering=Ordering.acquire]() == 1
+            and shared._raw[].weak.load[ordering=Ordering.acquire]() == 1
             and shared[].words.capacity() >= 4
             and not shared[].negative
         ):

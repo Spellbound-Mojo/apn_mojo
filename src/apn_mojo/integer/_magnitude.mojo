@@ -31,7 +31,7 @@ struct _MagnitudeWords(Movable, Sized):
 
     def __deinit__(deinit self):
         if self._external:
-            dealloc(ThinAllocation(unsafe_owned_ptr=self._data).unsafe_with_layout(Layout[UInt32](count=self._capacity)))
+            dealloc(ThinAllocation(unsafe_owned_ptr=self._data).unsafe_with_layout(Layout[UInt32](length=self._capacity)))
 
     def __len__(self) -> Int:
         return self._length
@@ -118,7 +118,7 @@ def _allocate_magnitude_header(count: Int) -> Pointer[_MagnitudeHeader, MutUntra
     # original allocator. All callers preflight the byte count.
     comptime assert align_of[_MagnitudeHeader]() <= align_of[UInt64]()
     var optional = external_call[
-        "malloc", OptionalPointer[_MagnitudeHeader, MutUntrackedOrigin]
+        "malloc", Optional[Pointer[_MagnitudeHeader, MutUntrackedOrigin]]
     ](c_size_t(count * 8))
     if not optional:
         abort("Cannot allocate numeric storage: physical memory exhausted.")
@@ -128,10 +128,10 @@ def _allocate_magnitude_header(count: Int) -> Pointer[_MagnitudeHeader, MutUntra
 def _release_magnitude_weak(ptr: Pointer[_MagnitudeHeader, MutUntrackedOrigin]):
     # The sole remaining weak reference cannot be copied during its destruction.
     # An acquire observation also synchronizes earlier releases of other handles.
-    if ptr[].weak.load[ordering=Ordering.ACQUIRE]() != 1:
-        if ptr[].weak.fetch_sub[ordering=Ordering.RELEASE](1) != 1:
+    if ptr[].weak.load[ordering=Ordering.acquire]() != 1:
+        if ptr[].weak.fetch_sub[ordering=Ordering.release](1) != 1:
             return
-        fence[ordering=Ordering.ACQUIRE]()
+        fence[ordering=Ordering.acquire]()
     ptr.unsafe_deinit_pointee()
     external_call["free", NoneType](ptr)
 
@@ -152,7 +152,7 @@ struct _SharedMagnitude(ImplicitlyCopyable):
 
     def __init__(out self, *, copy: Self):
         self._raw = copy._raw
-        _ = self._raw[].strong.fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self._raw[].strong.fetch_add[ordering=Ordering.relaxed](1)
 
     def __deinit__(deinit self):
         # The sole owner, with no weak reference besides the implicit one: no
@@ -160,14 +160,14 @@ struct _SharedMagnitude(ImplicitlyCopyable):
         # without an atomic write (about 18 cycles here). The acquire loads
         # synchronize with earlier releases by other handles, as the fence does.
         if (
-            self._raw[].strong.load[ordering=Ordering.ACQUIRE]() == 1
-            and self._raw[].weak.load[ordering=Ordering.ACQUIRE]() == 1
+            self._raw[].strong.load[ordering=Ordering.acquire]() == 1
+            and self._raw[].weak.load[ordering=Ordering.acquire]() == 1
         ):
             self._raw[].value.unsafe_ptr().unsafe_deinit_pointee()
             _release_magnitude_weak(self._raw)
             return
-        if self._raw[].strong.fetch_sub[ordering=Ordering.RELEASE](1) == 1:
-            fence[ordering=Ordering.ACQUIRE]()
+        if self._raw[].strong.fetch_sub[ordering=Ordering.release](1) == 1:
+            fence[ordering=Ordering.acquire]()
             self._raw[].value.unsafe_ptr().unsafe_deinit_pointee()
             _release_magnitude_weak(self._raw)
 
@@ -190,10 +190,10 @@ struct _SharedMagnitude(ImplicitlyCopyable):
         return self._raw[].value.unsafe_ptr().as_imm().unsafe_origin_cast[origin_of(self)]()
 
     def count(self) -> UInt64:
-        return self._raw[].strong.load[ordering=Ordering.RELAXED]()
+        return self._raw[].strong.load[ordering=Ordering.relaxed]()
 
     def weak_count(self) -> UInt64:
-        return self._raw[].weak.load[ordering=Ordering.RELAXED]() - 1
+        return self._raw[].weak.load[ordering=Ordering.relaxed]() - 1
 
     def inline_capacity(self) -> Int:
         return self._raw[].inline_capacity
@@ -207,20 +207,20 @@ struct _WeakMagnitude(ImplicitlyCopyable):
 
     def __init__(out self, owner: _SharedMagnitude):
         self._raw = owner._raw
-        _ = self._raw[].weak.fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self._raw[].weak.fetch_add[ordering=Ordering.relaxed](1)
 
     def __init__(out self, *, copy: Self):
         self._raw = copy._raw
-        _ = self._raw[].weak.fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self._raw[].weak.fetch_add[ordering=Ordering.relaxed](1)
 
     def __deinit__(deinit self):
         _release_magnitude_weak(self._raw)
 
     def try_upgrade(self) -> Optional[_SharedMagnitude]:
-        var count = self._raw[].strong.load[ordering=Ordering.RELAXED]()
+        var count = self._raw[].strong.load[ordering=Ordering.relaxed]()
         while count:
             if self._raw[].strong.compare_exchange[
-                success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED
+                success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed
             ](count, count + 1):
                 return _SharedMagnitude(retained=self._raw)
         return None

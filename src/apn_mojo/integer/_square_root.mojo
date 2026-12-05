@@ -15,7 +15,7 @@ def _isqrt_native(n: UInt128) -> UInt128:
     correction of at most a few units."""
     if not n:
         return 0
-    comptime top = UInt128(UInt64.MAX)
+    comptime top = UInt128(UInt64.max)
     var estimate = sqrt(n.cast[DType.float64]())
     var root = top if estimate >= 18446744073709551615.0 else UInt128(estimate.cast[DType.uint64]())
     if root:
@@ -41,13 +41,13 @@ def _limb_square_root(u: UInt64) -> Tuple[UInt64, Bool]:
     var radicand = UInt128(u) << 64
     var estimate = sqrt(u.cast[DType.float64]()) * 4294967296.0
     var half_inverse = 0.5 / estimate
-    var root = UInt64.MAX if estimate >= 18446744073709551615.0 else estimate.cast[DType.uint64]()
+    var root = UInt64.max if estimate >= 18446744073709551615.0 else estimate.cast[DType.uint64]()
     # The signed remainder, below 2**77 in magnitude; its low 32 bits do not
     # matter to the step.
     var rest = (radicand - UInt128(root) * UInt128(root)).cast[DType.int128]()
     var step = (rest >> 32).cast[DType.int64]().cast[DType.float64]() * 4294967296.0 * half_inverse
     var corrected = Int128(root) + Int128(Int(step + 0.5) if step >= 0 else -Int(0.5 - step))
-    var top = Int128(UInt64.MAX)
+    var top = Int128(UInt64.max)
     root = max(Int128(1) << 63, min(corrected, top)).cast[DType.uint64]()
     rest = (radicand - UInt128(root) * UInt128(root)).cast[DType.int128]()
     if rest < 0:

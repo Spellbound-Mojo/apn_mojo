@@ -407,7 +407,7 @@ def _product_accumulate(
 
 
 def _product_recursive(
-    a: Span[UInt32, ImmutAnyOrigin], b: Span[UInt32, ImmutAnyOrigin],
+    a: Span[UInt32, ImmAnyOrigin], b: Span[UInt32, ImmAnyOrigin],
     r: Span[UInt32, MutAnyOrigin], work: Span[UInt32, MutAnyOrigin],
     same: Bool,
 ):
@@ -452,8 +452,8 @@ def _product_recursive(
     _product_recursive(a0, b0, low, tail, same)
     _product_recursive(a1, b1, high, tail, same)
     _product_recursive(
-        Span(unsafe_ptr=sa.unsafe_ptr().as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=half),
-        Span(unsafe_ptr=sb.unsafe_ptr().as_imm().unsafe_origin_cast[ImmutAnyOrigin](), length=half),
+        Span(unsafe_ptr=sa.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=half),
+        Span(unsafe_ptr=sb.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=half),
         _product_slice(middle, 0, 2 * half), tail, same,
     )
     middle.unsafe_get(2 * half) = 0
@@ -475,8 +475,8 @@ def _multiply_into(
         result.fill(0)
         return 0
     _product_recursive(
-        Span(unsafe_ptr=a.unsafe_ptr().unsafe_origin_cast[ImmutAnyOrigin](), length=left),
-        Span(unsafe_ptr=b.unsafe_ptr().unsafe_origin_cast[ImmutAnyOrigin](), length=right),
+        Span(unsafe_ptr=a.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](), length=left),
+        Span(unsafe_ptr=b.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](), length=right),
         Span(unsafe_ptr=result.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](), length=left + right),
         Span(unsafe_ptr=workspace.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](), length=len(workspace)),
         same_operand,

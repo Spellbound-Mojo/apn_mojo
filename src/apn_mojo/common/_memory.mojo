@@ -26,7 +26,7 @@ comptime _STATIC = 16
 
 
 def _memory_bytes(count: Int, width: Int) raises -> Int:
-    if count < 0 or width <= 0 or count > Int.MAX // width:
+    if count < 0 or width <= 0 or count > Int.max // width:
         raise Error(
             "Cannot account for numeric memory: byte count exceeds the"
             " addressable range; inspect a smaller set of values."

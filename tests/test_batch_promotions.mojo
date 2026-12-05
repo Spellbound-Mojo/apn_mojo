@@ -49,7 +49,7 @@ def test_batch_operators_choose_result_families() raises:
 
 def test_native_and_wide_literal_results_preserve_exactness() raises:
     var integers = Batch[Integer]([1, 2])
-    var unsigned = integers + UInt64.MAX
+    var unsigned = integers + UInt64.max
     var literal = 340282366920938463463374607431768211456 + integers
     var quotient = integers / 2
     var real = Float64(0.5) + integers

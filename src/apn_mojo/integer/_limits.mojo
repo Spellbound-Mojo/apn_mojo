@@ -1,7 +1,7 @@
 """Shared checked bounds and actionable errors for powers and shifts."""
 
 # Keep bit lengths native and leave spare rows within the packed allocation bound.
-comptime _MAX_RESULT_BITS = (Int.MAX // 64 - 4) * 32
+comptime _MAX_RESULT_BITS = (Int.max // 64 - 4) * 32
 
 
 def _count_error(

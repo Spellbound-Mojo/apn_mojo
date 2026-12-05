@@ -239,7 +239,7 @@ def test_accuracy_and_text() raises:
     var x = Ball(1, Float("0x1p-20"), precision=64)
     assert_equal(x.relative_accuracy_bits(), 19)
     assert_equal(x.accuracy_bits(), 20)
-    assert_equal(Ball(3).accuracy_bits(), Int.MAX)
+    assert_equal(Ball(3).accuracy_bits(), Int.max)
     var rounded = ball.round_midpoint(Ball(Rational(1, 3)), 20)
     assert_true(rounded.precision() == 20 and contains_ball(rounded, Ball(Rational(1, 3))))
     var trimmed = ball.trim(x * Ball(Rational(1, 3)))

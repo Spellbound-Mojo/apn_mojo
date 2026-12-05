@@ -418,14 +418,14 @@ def _products_up(a0: _Radius, b0: _Radius, a1: _Radius, b1: _Radius, a2: _Radius
     var t2 = _pair(a2, b2)
     if t0[2] or t1[2] or t2[2]:
         return _Radius.infinity()
-    var base = Int.MIN
+    var base = Int.min
     if t0[0]:
         base = t0[1]
     if t1[0]:
         base = max(base, t1[1])
     if t2[0]:
         base = max(base, t2[1])
-    if base == Int.MIN:
+    if base == Int.min:
         return _Radius.zero()
     var unit = base - 1
     return _up_word(_term_word(t0[0], t0[1], unit) + _term_word(t1[0], t1[1], unit) + _term_word(t2[0], t2[1], unit), False, unit)

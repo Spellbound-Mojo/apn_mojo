@@ -145,15 +145,15 @@ def _rgamma_plan(log_u: Float64, u_upper: Float64, zero: Bool, fraction: Int, de
     return (-1, 0, 0)
 
 
-def _rgamma_series(u: Float, w: Int, derivative: Bool, guard: Int = 24) raises -> Optional[Tuple[Ball, Ball]]:
+def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) raises -> Optional[Tuple[Ball, Ball]]:
     """`(R(u), R'(u))` for `|u| <= 1/2` to about w bits, R' only with
-    derivative (else 0), at the fixed point `F = 64 wn >= w + guard`: 24 guard
+    derivative (else 0), at the fixed point `F = 64 wn >= w + guard_bits`: 24 guard_bits
     bits keep a Float's Ziv steps short, and a ball, whose radius takes the
     error, needs few. None above the table's precision or where it is too
     short."""
     if w > _RGAMMA_PRECISION:
         return None
-    var wn = (w + guard + 63) // 64
+    var wn = (w + guard_bits + 63) // 64
     var fraction = 64 * wn
     # Upper bounds of log2 |u| and log2 (|u| + 1/8); |u| < 2**exponent.
     var log_u = Float64(u._exponent)
@@ -237,7 +237,7 @@ past it the caller's exact product of short factors serves."""
 comptime _FACTOR_ROOM = 8 * _FACTOR_LIMBS + 20
 
 
-def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard: Int = 24) raises -> Optional[Tuple[Ball, Ball]]:
+def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard_bits: Int = 24) raises -> Optional[Tuple[Ball, Ball]]:
     """`P = (1+u) (2+u) ... (m+u)` and, with derivative, `P' = dP/du =
     P sum_k 1/(k+u)`, for `|u| <= 1/2` exact at `_rgamma_series`'s fixed point
     `F = 64 wn` (else None, as past `_FACTOR_LIMBS` limbs).
@@ -256,7 +256,7 @@ def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard: Int = 24) 
         return None
     if m == 0:
         return (Ball(Integer(1), precision=w), Ball(Integer(0), precision=w))
-    var wn = (w + guard + 63) // 64
+    var wn = (w + guard_bits + 63) // 64
     if wn > _FACTOR_LIMBS:
         return None
     var fraction = 64 * wn

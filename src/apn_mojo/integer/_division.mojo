@@ -173,7 +173,7 @@ def _divide_2by1(high: UInt64, low: UInt64, d: UInt64, v: UInt64) -> Tuple[UInt6
     var estimate = UInt128(v) * UInt128(high) + ((UInt128(high + 1) << 64) | UInt128(low))
     var quotient = UInt64(estimate >> 64)
     var rest = low - quotient * d
-    if rest > UInt64(estimate & UInt128(UInt64.MAX)):
+    if rest > UInt64(estimate & UInt128(UInt64.max)):
         quotient -= 1
         rest += d
     if rest >= d:
@@ -250,7 +250,7 @@ def _divide_limbs(
         var estimate: UInt128
         var rest: UInt128
         if u2 >= d1:
-            estimate = UInt128(UInt64.MAX)
+            estimate = UInt128(UInt64.max)
             rest = ((UInt128(u2) << 64) | UInt128(u1)) - estimate * UInt128(d1)
         else:
             var digit, remainder = _divide_2by1(u2, u1, d1, v)
@@ -276,7 +276,7 @@ def _divide_limbs(
             var sum_carry = UInt128(0)
             for i in range(n):
                 var total = UInt128(u.unsafe_offset(j + i)[]) + UInt128(d.unsafe_offset(i)[]) + sum_carry
-                u.unsafe_offset(j + i)[] = UInt64(total & UInt128(UInt64.MAX))
+                u.unsafe_offset(j + i)[] = UInt64(total & UInt128(UInt64.max))
                 sum_carry = total >> 64
             u.unsafe_offset(j + n)[] = u.unsafe_offset(j + n)[] + UInt64(sum_carry)
         q.unsafe_offset(j)[] = digit

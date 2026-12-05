@@ -178,17 +178,17 @@ struct _RealKernel(_Enclosure):
     var negate: Bool
 
     @staticmethod
-    def unary(code: Int, x: Float, budget: Int = Int.MAX) raises -> Self:
+    def unary(code: Int, x: Float, budget: Int = Int.max) raises -> Self:
         return Self(code, x, x, 0, budget, False)
 
     @staticmethod
-    def binary(code: Int, x: Float, y: Float, budget: Int = Int.MAX) raises -> Self:
+    def binary(code: Int, x: Float, y: Float, budget: Int = Int.max) raises -> Self:
         return Self(code, x, y, 0, budget, False)
 
     @staticmethod
     def constant(code: Int, negate: Bool = False) raises -> Self:
         var zero = Float._placeholder()
-        return Self(code, zero, zero, 0, Int.MAX, negate)
+        return Self(code, zero, zero, 0, Int.max, negate)
 
     def enclosure(self, precision: Int) raises -> Ball:
         var result = _point_kernel(self.code, self.x, self.y, self.n, precision, self.budget)

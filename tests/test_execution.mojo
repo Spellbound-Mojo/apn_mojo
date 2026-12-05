@@ -68,7 +68,7 @@ def test_executor_preserves_order_empty_runs_and_result_lifetime() raises:
             assert_equal(len(kept), count)
             for value in kept:
                 assert_equal(value, wide)
-    for count in [-1, Int.MAX]:
+    for count in [-1, Int.max]:
         with assert_raises(contains="size exceeds the addressable range"):
             _ = _execute_values[_Kernel](_Job(wide, -1000, -1), count, _MapErrors("", ""))
 

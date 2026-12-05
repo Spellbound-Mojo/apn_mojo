@@ -87,14 +87,14 @@ def _lines() raises -> List[String]:
     return result^
 
 
-def _evaluate(name: String, args: List[Float], n: Int, context: ArithmeticContext, guard: Int) raises -> _RoundedBinary:
+def _evaluate(name: String, args: List[Float], n: Int, context: ArithmeticContext, guard_bits: Int) raises -> _RoundedBinary:
     if name == "pow":
-        return _pow_rounded(args[0], args[1], context, guard)
+        return _pow_rounded(args[0], args[1], context, guard_bits)
     if name == "atan2":
-        return _atan2_rounded(args[0], args[1], context, guard)
+        return _atan2_rounded(args[0], args[1], context, guard_bits)
     if name == "rootn":
         return _rootn_float(args[0], n, context)
-    return _real_rounded(_code(name), args[0], context, guard)
+    return _real_rounded(_code(name), args[0], context, guard_bits)
 
 
 def test_correct_rounding_against_mpfr() raises:
