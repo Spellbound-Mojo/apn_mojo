@@ -66,15 +66,16 @@ precompilation. Ownership changes also need focused AddressSanitizer checks.
 Run numerical reference comparisons and representative benchmarks to check
 compiler changes to arithmetic and code generation.
 
-On Linux x86-64, Mojo 1.3.0 passed all 271 scenarios across 25 suites at
-`-O3` with `--Werror`. The `apn` and `execution` suites ran through the
-standard runner. Grouped drivers called the other suites' entry points
-against the precompiled package. All 24 scenarios in `execution`,
-`mask_layout`, `vmap_results` and `batch_refinements` also passed under
-AddressSanitizer at `-O1`.
+On Linux x86-64, Mojo 1.3.0 passed all 289 scenarios across 26 suites at
+`-O3` with `--Werror` and floating-point contraction disabled.
+`test_apn.mojo` compiled directly against the source. Grouped drivers
+called the other suites' entry points against the precompiled package.
+All 64 scenarios in `execution`, `mask_layout`, `vmap_results`,
+`batch_refinements`, `lift_inputs`, `errors`, `float_utilities` and
+`batch_json` also passed under AddressSanitizer at `-O1`.
 
 All 555 numerical comparisons agreed with the reference backends, and all
-69 documentation programs produced the expected output. Package
+70 documentation programs produced the expected output. Package
 precompilation, a standalone example using the package, API extraction
 and the strict documentation audit also passed.
 

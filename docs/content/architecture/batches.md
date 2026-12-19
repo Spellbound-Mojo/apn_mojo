@@ -93,9 +93,13 @@ keep their equal-length rule. `lift` uses the same trailing-dimension and
 stride helpers, but permits singleton broadcasting for vectors too; `vmap`
 requires equal mapped extents.
 
-Operator result types come from `_Sum` and `_Quotient`, the aliases used by the
-operators themselves. Tests check the types of public arithmetic expressions;
-there is no separate promotion model maintained just for the tests.
+Operators choose their result family with `_Sum` and `_Quotient`. Integer
+division produces a Rational. Dot products use the same family rule as
+multiplication, but keep exact products until the final rounding unless the
+caller requests sequential evaluation. Rounded functions use `_Joint` to
+combine the operand and context families. An enclosure needs a ball, and a
+complex value needs both components. Tests check these decisions on public
+expressions for all 16 ordered pairs of Integer, Rational, Float and Complex.
 
 Mixed operations borrow their operands without first constructing a converted
 batch. A shared scalar operand is prepared once and borrowed by each call.
@@ -126,21 +130,19 @@ Measure mapping overhead against a scalar loop using the same values;
 the result depends on the function, layout and batch size. See the
 [benchmark guide](../contributing/benchmarks.md).
 
-The signature wrappers share nesting logic and execution runners. Calls with
-one, two or three arguments use one runner per arity, whether they return a
-single leaf or a tuple. Four-argument calls, such as `hyp2f1`, have a runner
-on the general path only, since each call costs far more than the flat loops
-save. A small adapter supplies the unused context for plain
-callbacks. Functions taking a tuple use one runner for both result forms.
-Typed readers and specialized flat loops still borrow ordinary arguments;
-only a callback that takes a tuple needs its argument tuple assembled.
+The signature wrappers share the `_Mapping` trait's nesting method. On the
+general path, each wrapper provides a small callback that reads its arguments
+in order. The shared `_execute` loop calls it, collects the result and advances
+the logical position. This gives each signature the same failure coordinates.
+Four-argument functions such as `hyp2f1` always use this path.
 
-`_MappingResults` describes result handling at compile time. `_LeafResults`
-collects one leaf; `_TupleResults` collects each field in order. The runners
-share output validation, error handling and traversal, then ask the adapter
-to finish the outputs. Both adapters reuse the existing collectors and flat
-output builders, including their ownership records and shape rules. There
-is no runtime result-type dispatch.
+`_Source` holds traversal metadata. The reader or the original argument
+keeps the input storage alive. `_LeafKind` distinguishes a number, batch,
+Boolean or mask. At compile time, `_MappingResults` selects `_LeafResults`
+for a single leaf or `_TupleResults` for a tuple. Both input and output
+tuples use `_assemble`, which constructs fields in order and drops completed
+fields if a later one fails. Mojo 1.3 requires a nonraising initializer for
+the standard tuple constructor.
 
 A callback returning an empty tuple still runs at every mapped position and
 can fail. Empty mappings keep their existing shape-hint requirements. If a
@@ -200,9 +202,13 @@ it cannot be represented exactly. Pass
 `exact=False` to round each step with the caller's context instead.
 
 Same-family reductions retain their existing kernels. Mixed reductions and
-accumulations share `_InputPart`, which holds either an untouched source
-operand or a callback result. The first source operand stays exact until the
-first callback, including when it is the only element of a parallel chunk.
+accumulations share `_InputPart`. Its `_InputState` union distinguishes an
+empty lane, a seed in the input family, an accumulated result and an identity.
+An initial value starts an accumulation. An identity is returned unchanged
+only for an empty selection without an initial value.
+
+The first source operand stays exact until the first callback, including
+when it is the only element of a parallel chunk.
 Only a final singleton result or an emitted prefix converts that operand to
 the result family. This prevents early rounding of Rational inputs. Float and
 Complex adapters select exact working formats for callbacks, while the fold
