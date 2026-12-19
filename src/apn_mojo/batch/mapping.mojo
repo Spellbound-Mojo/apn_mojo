@@ -697,7 +697,8 @@ def _collect[R: ImplicitlyCopyable & Deinitable](mut collector: _Collector, var 
     elif R == Mask:
         ref mask = rebind[Mask](value)
         collector.check_shape(mask.shape())
-        collector.bits.extend(mask.to_list())
+        for bit in mask:
+            collector.bits.append(bit)
     elif conforms_to(R, _BatchShape):
         collector.append_array(value._array())
     else:

@@ -173,6 +173,11 @@ using `axis_size` or `out_shape`. It also defines validation diagnostics: the
 planner sends unsupported flat plans to this path, and both paths use the same
 messages for equivalent failures.
 
+For a Bool argument the reader indexes the original mask by logical offset.
+An unmapped Mask shares its storage. A mapped Mask argument gathers just the
+selected submask. The collector iterates over each returned mask directly,
+so stacking results no longer allocates a Boolean list per returned mask.
+
 ## Lifting binary functions
 
 `lift[f]` supplies broadcasting calls, `outer`, `reduce` and `accumulate` for
@@ -315,8 +320,10 @@ storage reference. Its origin is the reader that already retains the storage;
 even the pointer used by a linear lifted fold is read-only and carries that
 origin.
 
-The helper expresses this relationship through the retained owner and list
-with an explicit origin cast. Each caller must keep the
+Shape and stride operations use `ImmSpan` and `MutSpan` with origins inferred
+from their arrays or lists. Element reads through a retained owner still need
+an explicit origin cast in `_borrow_values`. Mojo 1.3 tracks a list element's
+interior origin separately from that of the enclosing owner. Each caller must keep the
 list alive and leave its storage and borrowed elements unchanged until the
 borrow ends. Mapping readers may advance their cursor or replace a converted
 argument only after the callback returns. Their return types expose an
