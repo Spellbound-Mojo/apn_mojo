@@ -53,7 +53,7 @@ people and is not a stable error-code API.
 | Negative shift | Use a nonnegative shift count, or shift in the other direction. |
 | Negative integer exponent | Use `pow_rational` for an exact reciprocal power. |
 | Negative `isqrt` argument | Supply a nonnegative integer. |
-| Batch shape mismatch | Operators on two vectors and `vmap`'s mapped axes require equal extents; elementwise `batch.*` and lifted calls also broadcast size-one dimensions. |
+| Batch shape mismatch | For arithmetic, check that corresponding trailing dimensions match or have size one. For `vmap`, check that all mapped axes have equal extents. |
 | Mask used as a condition | Call `.any()` or `.all()`. |
 | Invalid text | Correct the syntax or enable the parser options you intend to accept. |
 | Native conversion out of range | Choose a wider native type or keep the library value. |

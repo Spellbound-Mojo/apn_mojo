@@ -47,8 +47,8 @@ values when the original changes.
 
 Dividing integer batches produces a `Batch[Rational]`. Mixing integer counts
 with rational rates also keeps the result exact. Comparisons return masks,
-and scalar operands broadcast across the batch. Two vectors must have equal
-lengths; higher-rank operations broadcast compatible trailing dimensions.
+and scalar operands broadcast across the batch. A one-element vector of
+rates applies the same rate to every count.
 
 <!-- example: docs/examples/rational_batch_math.mojo -->
 

@@ -81,17 +81,13 @@ lets the plan reuse the source's addressability guarantee.
 ## Operator rules
 
 Elementwise arithmetic, comparisons and updates call scalar kernels through
-`batch/_parallel.mojo`. Two rank-one batches must have equal lengths. Higher-rank
-operations align trailing dimensions, which must be equal or one; broadcasting
-uses views over the input storage.
+`batch/_parallel.mojo`. The arithmetic operators `+`, `-`, `*` and `/` and
+numeric comparisons align trailing dimensions at every rank. Dimensions
+must match or have size one. Broadcasting uses views over the input storage.
+In-place updates preserve the destination shape.
 
-`_prepare_binary_shape` in `batch/value.mojo` checks shaped operands once
-and selects a shared shape or a broadcast target before entering a family
-kernel. It carries
-the result shape through arithmetic and comparison paths. Rank-one operators
-keep their equal-length rule. `lift` uses the same trailing-dimension and
-stride helpers, but permits singleton broadcasting for vectors too; `vmap`
-requires equal mapped extents.
+A direct `lift` call and an elementwise `batch.*` function accept the same
+shapes. Explicit `vmap` pairs entries along mapped axes of equal extent.
 
 Operators choose their result family with `_Sum` and `_Quotient`. Integer
 division produces a Rational. Dot products use the same family rule as
@@ -220,8 +216,10 @@ Ball mode. `exact` affects only Float and Complex results. As with any lifted
 function, callers must justify `associative=True` before allowing regrouping.
 
 Functions with a context parameter receive the appropriate context through an
-adapter; plain functions are wrapped. Bool results become masks. Mask folds use
-the same lane machinery with internal zero and one values.
+adapter. Plain functions are wrapped. Mask folds read Boolean values directly
+from the input tiles. Accumulations write each lane contiguously and use the
+lane plan to pack the prefixes in logical row-major order, even when the
+accumulation axis is in the middle of a shape.
 
 An in-place accumulator such as `lift[update]`, where `update` calls
 `acc.__iadd__(x)`, can reuse Integer storage across steps. It may still need to

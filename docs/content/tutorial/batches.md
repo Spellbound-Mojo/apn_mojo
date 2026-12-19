@@ -9,9 +9,9 @@ floats, complex numbers, or balls at once. Start with a vector of integers:
 `from_iterable(range(4))` consumes a finite iterable.
 
 Integer batches print as lists of decimal values, with `[]` for an empty
-batch. Arithmetic operators work element by element. A scalar such as `3`
-broadcasts in `values + 3`; two one-dimensional batches must have equal
-lengths, even if one has just one element.
+batch. Arithmetic operators work element by element. Both `values + 3` and
+`values + Batch[Integer]([3])` add three to each entry. For two vectors,
+the lengths must match or one of them must be one.
 
 ## Snapshots and slicing
 
@@ -74,9 +74,8 @@ as `batch.exp(xs)`, `batch.atan2(ys, xs)`, `batch.where(xs > 0, xs, zero)`,
 reuse scalar arithmetic: Integer results stay exact, Float results round
 once, and balls enclose their results. Elementwise arguments broadcast over
 matching or size-one trailing dimensions, including one-element vectors.
-A scalar is shared by every element. Unlike these functions, operators on
-two vectors require equal lengths. Scalar functions remain available at the
-package root.
+A scalar is shared by every element. Scalar functions remain available at
+the package root.
 
 <!-- example: docs/examples/batch_functions.mojo -->
 

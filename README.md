@@ -172,12 +172,12 @@ roots: [1.0, 2.0, 3.0, 4.0]
 sum: 10.0
 ```
 
-Each root uses the 256-bit output format; `sum` rounds the exact total of
-the stored roots once. Elementwise `batch.*` calls align trailing dimensions
-and allow size-one dimensions, including singleton vectors. Integer,
-rational, float, and complex batch operators also broadcast across ranks,
-but two vectors must have equal lengths. Comparisons produce masks for
-selecting or updating matching elements.
+Each root uses the 256-bit output format. `sum` rounds the exact total of
+the stored roots once. Arithmetic operators and elementwise `batch.*` calls
+align trailing dimensions. Each pair must match or include a size of one.
+For example, adding a one-element vector to a three-element vector produces
+three sums. Comparisons use the same rule and produce masks for selecting
+or updating matching elements.
 
 Copies and slices keep their values across updates: after
 `var saved = values[:]`, changing `values` leaves `saved` unchanged. To update

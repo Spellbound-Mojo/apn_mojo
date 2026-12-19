@@ -89,10 +89,10 @@ functions with different input and result types.
 
 `vmap` pairs entries along mapped axes, whose extents must match. It does
 not repeat a one-element vector to match a longer mapped axis. Pass a scalar
-to share one value instead. `batch.*` elementwise functions and lifted
-binary calls align trailing dimensions and allow size-one dimensions.
-Batch operators have an additional restriction on two rank-one vectors:
-their lengths must match.
+to share one value instead. Arithmetic operators, elementwise `batch.*`
+functions and lifted binary calls align trailing dimensions and allow
+size-one dimensions. For example, `values + singleton` and
+`batch.add(values, singleton)` produce the same result.
 
 <!-- example: docs/examples/batch_broadcasting.mojo -->
 

@@ -17,7 +17,7 @@ and its [API declaration](../reference/index.md).
 | A native integer calculation overflows before conversion | Convert the native operands to `Integer` before the arithmetic. Converting an already overflowing native result cannot restore it. Arbitrary-width integer literals have their own exact constructor. |
 | A batch comparison cannot be used as a condition | It returns a `Mask`; call `.any()` or `.all()`. |
 | `native < value` fails to compile | Put the library value on the left, or convert the native value to the appropriate library type. |
-| A one-element vector does not broadcast | Operators on two vectors require equal lengths, as do mapped extents in `vmap`. Share a scalar, or use an elementwise `batch.*` function or a lifted broadcasting call. See the [shape comparison](../reference/batch.md#higher-rank-arithmetic). |
+| A one-element vector fails in `vmap` | Mapped axes need equal extents. Pass a scalar to share the value, or use an arithmetic operator, an elementwise `batch.*` function or a lifted call. See the [shape comparison](../reference/batch.md#higher-rank-arithmetic). |
 | Updating a slice variable leaves the original unchanged | Assign through the original batch, such as `values[1:3] = 0`. |
 | JSON input is rejected | Check the exact [schema](../reference/conversion.md#json). Numeric payload fields are canonical strings; field types and required metadata matter. |
 | A conversion limit does not affect later work | Pass `limits=` to each conversion. It does not impose a general arithmetic or process-memory limit. |
@@ -81,8 +81,8 @@ batch methods still raise plain `Error`.
 - `shape_size(shape, expected=len(values)) raises ShapeError -> Int` checks
   a proposed reshape. Omit `expected` to check only the dimension product.
 - `broadcast_shape(left, right) raises ShapeError -> List[Int]` checks both
-  inputs and their common trailing-axis broadcast shape. Operations that
-  require equal vector lengths or equal mask shapes have stricter rules.
+  inputs and their common trailing-axis broadcast shape. Vector dot products,
+  mapped axes in `vmap` and mask selection have stricter rules.
 
 Catch either call with `except failure` and inspect `failure.kind`.
 For `negative_dimension` and `overflow`, `axis` identifies the offending

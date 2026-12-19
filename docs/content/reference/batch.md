@@ -41,11 +41,10 @@ rules:
   a context, as the operators do: `batch.divide` of Integer batches gives
   Rationals.
 - **Broadcasting.** Elementwise arguments align trailing dimensions, which
-  must match or have size one. This includes one-element vectors, unlike
-  operators on two vectors. A scalar argument, including an integer literal
-  of any width, is shared by every element; pass a native `Int` as
-  `Integer(n)`, as for `vmap`. Each
-  elementwise function needs at least one batch argument. `where` broadcasts
+  must match or have size one. This includes one-element vectors. A scalar
+  argument, including an integer literal of any width, is shared by every
+  element. Pass a native `Int` as `Integer(n)`, as for `vmap`. Each elementwise
+  function needs at least one batch argument. `where` broadcasts
   its value arguments to the mask's shape; the mask itself does not broadcast.
 - **Shapes.** Results have the broadcast shape; a function with two results,
   such as `sin_cos`, returns a batch of each.
@@ -85,9 +84,10 @@ scalar arithmetic and broadcast compatible shapes.
 <!-- example: docs/examples/ranked_arithmetic.mojo -->
 
 Broadcasting aligns trailing dimensions, which must match or have size one.
-For example, `[columns]` can broadcast over `[rows, columns]`. Two rank-one
-vectors are a special case: they must have equal lengths, even if one length
-is one. A scalar operand broadcasts over every element.
+For example, `[columns]` can broadcast over `[rows, columns]`. A vector of
+length one broadcasts to the length of the other vector, including zero.
+Two vectors of lengths two and three are incompatible. A scalar operand
+broadcasts over every element.
 
 Result families follow scalar rules. Dividing integer batches gives rationals;
 mixing with floats or complex numbers gives those rounded families. Comparisons
@@ -100,10 +100,11 @@ individual declarations.
 
 | Interface | Two vectors of lengths `n` and `1`, where `n > 1` |
 |---|---|
-| Arithmetic operators | Shape error |
+| `+`, `-`, `*`, `/` and numeric comparisons | Broadcast to length `n` |
 | Elementwise `batch.*`, such as `batch.add` or `batch.atan2` | Broadcast to length `n` |
 | A direct lifted call | Broadcast to length `n` |
-| `vmap` over both vector axes | Extent mismatch; share a scalar instead |
+| `vmap` over both vector axes | Extent mismatch. Pass a scalar to share a value. |
+| Vector dot product | Length mismatch |
 
 The [vectorization tutorial](../tutorial/vectorization.md#keep-the-shape-rules-separate)
 demonstrates these differences.
@@ -361,9 +362,8 @@ JSON preserves both component values, their formats, and container defaults.
 
 ### Function and arithmetic rules
 
-Vectors need equal lengths, scalars broadcast, and higher-rank arrays follow
-the shape rules above. Use family functions for mapping and root functions
-for reductions.
+Complex arithmetic follows the same [broadcasting rules](#higher-rank-arithmetic)
+at every rank. Use family functions for mapping and root functions for reductions.
 
 ## Masks
 

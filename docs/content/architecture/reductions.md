@@ -25,13 +25,21 @@ implemented yet.
 
 ## One driver
 
-`batch/_lanes.mojo` runs lifted folds, built-in sums, exact products and
-extrema, and Integer dot products. It splits a batch
-into lanes: the reduced axes, walked in row-major order, for each position of
-the kept axes. A kernel implements three steps:
+`batch/_lanes.mojo` runs lifted folds, built-in sums, exact products,
+extrema and dot products. A `_LanePlan` separates the reduced axes from
+the kept axes. Each position on the kept axes selects one lane. Within
+that lane, the reduced axes advance in logical row-major order. When
+successive elements are a fixed distance apart, the plan keeps the step
+so the reader can walk a strided run.
 
-- `fold` folds a run of one lane into a partial result;
-- `combine` combines consecutive partial results, in order;
+The plan owns the traversal metadata. Numeric readers retain the source
+storage and borrow values. Mask readers extract Booleans from tiles.
+A dot kernel with its own pair of inputs needs just the positions.
+
+The lane driver calls three kernel methods.
+
+- `fold` folds a run of one lane into a partial result.
+- `combine` combines consecutive partial results in order.
 - `finish` turns the last partial result into the output.
 
 Separate lanes run in parallel. When a reduction is associative and has fewer

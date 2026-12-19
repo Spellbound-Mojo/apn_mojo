@@ -70,8 +70,6 @@ A lifted broadcasting call aligns trailing dimensions and accepts size-one
 dimensions, including a one-element vector. Scalars have shape `[]` and
 broadcast across a batch. In `outer`, a scalar contributes no axes. Two scalar
 inputs produce a rank-zero batch, or a rank-zero mask for a Bool result.
-Batch operators have a stricter
-rule for two rank-one vectors: their lengths must match.
 
 Folds require a `(T, T) -> T` callback; the scalar function's numeric argument
 adapters can stand in for `T`. For example,
