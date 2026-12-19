@@ -21,7 +21,7 @@ from ._values import _Values
 from ._tensor import _Tensor, _TensorSequence, _write_axis
 from ._parallel import _parallel_ready, _map_tensor, _map_values
 from ._digits import _parse_digit_texts
-from ._layout import _Layout, _FlatLayout, _broadcast_shapes, _linear_index
+from ._layout import _Layout, _FlatLayout, _BroadcastPlan, _broadcast_shapes, _linear_index
 from ._array import _ArrayData, _default_format
 from ..integer.value import Integer
 from ..rational.value import Rational
@@ -268,10 +268,10 @@ def _rational_result[
     *, flat: Bool = False,
 ) raises -> Batch[Rational]:
     if not flat and _needs_binary_shape(a, b, not broadcast_b):
-        var plan = _prepare_binary_shape(a, b, operation, broadcast_b)
-        if plan.broadcast:
-            return _shaped_result(_rational_result(_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, fail, broadcast_b, flat=True), plan.shape)
-        return _shaped_result(_rational_result(a, b, operation, fail, broadcast_b, flat=True), plan.shape)
+        var plan = _plan_pair(a, b, operation, broadcast_b)
+        return _shaped_result(_rational_result(
+            _broadcast_operand(a, plan), _broadcast_operand(b, plan, broadcast_b),
+            operation, fail, broadcast_b, flat=True), plan.shape)
     var inputs = _rational_inputs(a, b)
     inputs.broadcast_b |= broadcast_b
     return Batch[Rational](_tensor=_native_rational_arithmetic(inputs, operation, fail), _like=_result_layout(a, b))
@@ -322,20 +322,23 @@ def _exact_comparison[
     rational: Bool, A: ImplicitlyCopyable, B: ImplicitlyCopyable
 ](a: A, b: B, operation: Int, broadcast_b: Bool = False, *, flat: Bool = False) raises -> Mask:
     if not flat and _needs_binary_shape(a, b, not broadcast_b):
-        var plan = _prepare_binary_shape(a, b, -1, broadcast_b)
-        if plan.broadcast:
-            return _exact_comparison[rational](_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, broadcast_b, flat=True).reshape(plan.shape)
-        return _exact_comparison[rational](a, b, operation, broadcast_b, flat=True).reshape(plan.shape)
+        var plan = _plan_pair(a, b, -1, broadcast_b)
+        return _exact_comparison[rational](
+            _broadcast_operand(a, plan), _broadcast_operand(b, plan, broadcast_b),
+            operation, broadcast_b, flat=True).reshape(plan.shape)
     comptime if A == Batch[Complex] or B == Batch[Complex]:
-        return _complex_comparison(a, b, operation)
+        return _complex_comparison(a, b, operation, flat=True)
     elif A == Batch[Float] or B == Batch[Float] or A == Float or B == Float:
-        return _float_comparison(a, b, operation, broadcast_b=broadcast_b)
+        return _float_comparison(a, b, operation, broadcast_b=broadcast_b, flat=True)
     elif rational:
         var inputs = _rational_inputs(a, b)
         inputs.broadcast_b |= broadcast_b
         return _native_rational_comparison(inputs, operation)
     else:
-        return _integer_comparison(a, b, operation)
+        return _native_integer_comparison(
+            _native_integer_inputs(_integer_batch(a), _integer_batch(b), operation, A == Integer, B == Integer, family=4),
+            operation,
+        )
 
 
 def _integer_result[
@@ -343,24 +346,11 @@ def _integer_result[
 ](a: A, b: B, operation: Int, *, flat: Bool = False) raises -> Batch[Integer]:
     comptime assert family == 0 or family == 1
     if not flat and _needs_binary_shape(a, b, family == 0):
-        var plan = _prepare_binary_shape(a, b, operation if family == 0 else 4)
-        if plan.broadcast:
-            return _shaped_result(_integer_result[family, unary](_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, flat=True), plan.shape)
-        return _shaped_result(_integer_result[family, unary](a, b, operation, flat=True), plan.shape)
+        var plan = _plan_pair(a, b, operation if family == 0 else 4)
+        return _shaped_result(_integer_result[family, unary](
+            _broadcast_operand(a, plan), _broadcast_operand(b, plan),
+            operation, flat=True), plan.shape)
     return _native_integer_result(_integer_batch(a), _integer_batch(b), operation, A == Integer, B == Integer, family=family)
-
-
-def _integer_comparison[
-    A: ImplicitlyCopyable, B: ImplicitlyCopyable
-](a: A, b: B, operation: Int, *, flat: Bool = False) raises -> Mask:
-    if not flat and _needs_binary_shape(a, b):
-        var plan = _prepare_binary_shape(a, b, -1)
-        if plan.broadcast:
-            return _integer_comparison(_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, flat=True).reshape(plan.shape)
-        return _integer_comparison(a, b, operation, flat=True).reshape(plan.shape)
-    return _native_integer_comparison(
-        _native_integer_inputs(_integer_batch(a), _integer_batch(b), operation, A == Integer, B == Integer, family=4), operation,
-    )
 
 
 def _integer_division_part[
@@ -436,10 +426,10 @@ def _complex_result[
     flat: Bool = False,
 ) raises -> Batch[Complex]:
     if not flat and _needs_binary_shape(a, b):
-        var plan = _prepare_binary_shape(a, b, operation)
-        if plan.broadcast:
-            return _shaped_result(_complex_result(_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, context, fail, fail_component, flat=True), plan.shape)
-        return _shaped_result(_complex_result(a, b, operation, context, fail, fail_component, flat=True), plan.shape)
+        var plan = _plan_pair(a, b, operation)
+        return _shaped_result(_complex_result(
+            _broadcast_operand(a, plan), _broadcast_operand(b, plan),
+            operation, context, fail, fail_component, flat=True), plan.shape)
     comptime if A == Batch[Complex] and B == Batch[Complex]:
         # Two stored batches: borrow both runs and call the scalar operator,
         # as Float does. On failure the general path raises its error.
@@ -482,10 +472,10 @@ def _complex_comparison[
     A: ImplicitlyCopyable, B: ImplicitlyCopyable
 ](a: A, b: B, operation: Int, *, flat: Bool = False) raises -> Mask:
     if not flat and _needs_binary_shape(a, b):
-        var plan = _prepare_binary_shape(a, b, -1)
-        if plan.broadcast:
-            return _complex_comparison(_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, flat=True).reshape(plan.shape)
-        return _complex_comparison(a, b, operation, flat=True).reshape(plan.shape)
+        var plan = _plan_pair(a, b, -1)
+        return _complex_comparison(
+            _broadcast_operand(a, plan), _broadcast_operand(b, plan),
+            operation, flat=True).reshape(plan.shape)
     var inputs = _ComplexInputs(_complex_operand(a), _complex_operand(b))
     return _native_complex_comparison(inputs, operation)
 
@@ -619,10 +609,10 @@ def _float_result[
     flat: Bool = False,
 ) raises -> Batch[Float]:
     if not flat and _needs_binary_shape(a, b, not broadcast_b):
-        var plan = _prepare_binary_shape(a, b, operation, broadcast_b)
-        if plan.broadcast:
-            return _shaped_result(_float_result(_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, fail, broadcast_b, context, flat=True), plan.shape)
-        return _shaped_result(_float_result(a, b, operation, fail, broadcast_b, context, flat=True), plan.shape)
+        var plan = _plan_pair(a, b, operation, broadcast_b)
+        return _shaped_result(_float_result(
+            _broadcast_operand(a, plan), _broadcast_operand(b, plan, broadcast_b),
+            operation, fail, broadcast_b, context, flat=True), plan.shape)
     var inputs = _FloatInputs(_float_operand(a), _float_operand(b))
     inputs.b.broadcast |= broadcast_b
     inputs.check_shape()
@@ -686,12 +676,12 @@ def _float_comparison[
     *, flat: Bool = False,
 ) raises -> Mask:
     if not flat and _needs_binary_shape(a, b, not broadcast_b):
-        var plan = _prepare_binary_shape(a, b, -1, broadcast_b)
-        if plan.broadcast:
-            return _float_comparison(_broadcast_operand(a, plan.shape), _broadcast_operand(b, plan.shape), operation, broadcast_b, flat=True).reshape(plan.shape)
-        return _float_comparison(a, b, operation, broadcast_b, flat=True).reshape(plan.shape)
+        var plan = _plan_pair(a, b, -1, broadcast_b)
+        return _float_comparison(
+            _broadcast_operand(a, plan), _broadcast_operand(b, plan, broadcast_b),
+            operation, broadcast_b, flat=True).reshape(plan.shape)
     comptime if A == Batch[Complex] or B == Batch[Complex]:
-        return _complex_comparison(a, b, operation)
+        return _complex_comparison(a, b, operation, flat=True)
     return _float_compare(_FloatInputs(_float_operand(a), _float_operand(b)), operation, broadcast_b)
 
 
@@ -854,26 +844,6 @@ def _needs_binary_shape[A: ImplicitlyCopyable, B: ImplicitlyCopyable](
         return False
 
 
-def _same_shape[A: ImplicitlyCopyable, B: ImplicitlyCopyable](
-    a: A, b: B, scalar_b: Bool = False,
-) -> Optional[List[Int]]:
-    """The shared shape when flat kernels apply; None when shapes must broadcast.
-
-    Equal shapes, or a scalar operand, let every vector kernel run unchanged
-    on the row-major data; the result then takes the shared shape.
-    """
-    comptime if conforms_to(A, _BatchShape) and conforms_to(B, _BatchShape):
-        if scalar_b or a.shape() == b.shape():
-            return a.shape()
-        return None
-    elif conforms_to(A, _BatchShape):
-        return a.shape()
-    elif conforms_to(B, _BatchShape):
-        return b.shape()
-    else:
-        return None
-
-
 def _layout_of[A: ImplicitlyCopyable](a: A) -> Optional[ArcPointer[_FlatLayout]]:
     """A batch's layout, of any element family, or None for a scalar."""
     comptime if conforms_to(A, _BatchShape):
@@ -981,12 +951,6 @@ def _shaped_integer[V: ImplicitlyCopyable](value: V) -> Integer:
         comptime assert False, "Use an apn_mojo number or a native integer through 64 bits. Convert text or Bool explicitly."
 
 
-comptime _Broadcast[V: ImplicitlyCopyable] = (
-    Batch[downcast[V, _BatchShape].Element] if conforms_to(V, _BatchShape)
-    else downcast[V, ImplicitlyCopyable & Deinitable]
-)
-
-
 def _shape_of[V: ImplicitlyCopyable](value: V) -> List[Int]:
     """A batch's shape; a scalar broadcasts like a rank-zero batch."""
     comptime if conforms_to(V, _BatchShape):
@@ -995,41 +959,42 @@ def _shape_of[V: ImplicitlyCopyable](value: V) -> List[Int]:
         return List[Int]()
 
 
-def _broadcast_target[A: ImplicitlyCopyable, B: ImplicitlyCopyable](a: A, b: B) raises -> List[Int]:
-    return _broadcast_shapes(_shape_of(a), _shape_of(b))
-
-
-def _broadcast_operand[V: ImplicitlyCopyable](value: V, shape: List[Int]) raises -> _Broadcast[V]:
-    """A zero-copy view of a batch operand at the broadcast shape; scalars pass through.
-
-    Broadcast operands then take the family kernels' equal-shape path, so
-    contexts and diagnostics behave exactly as for vectors.
+def _plan_pair[A: ImplicitlyCopyable, B: ImplicitlyCopyable](
+    a: A, b: B, operation: Optional[Int] = None, scalar_b: Bool = False,
+) raises -> _BroadcastPlan:
+    """Operators supply an operation code (-1 for comparison) and may pack
+    a scalar RHS in a one-element batch. Mapped calls name both shapes on error.
     """
-    comptime if conforms_to(V, _BatchShape):
-        return rebind_var[_Broadcast[V]](_batch_from[V.Element](value._array().broadcast_to(shape.copy())))
+    comptime if conforms_to(A, _BatchShape) and conforms_to(B, _BatchShape):
+        ref left = rebind[Batch[A.Element]](a)._layout[].shape
+        ref right = rebind[Batch[B.Element]](b)._layout[].shape
+        if scalar_b:
+            return _BroadcastPlan(left.copy())
+        if case .some(code) = operation:
+            if left != right:
+                _check_broadcast_operation(code)
+            return _BroadcastPlan(left, right, describe=False)
+        return _BroadcastPlan(left, right)
+    elif conforms_to(A, _BatchShape):
+        return _BroadcastPlan(a.shape())
     else:
-        return rebind[_Broadcast[V]](value)
+        return _BroadcastPlan(_shape_of(b))
 
 
-@fieldwise_init
-struct _BinaryShape(Copyable, Movable):
-    var shape: List[Int]
-    var broadcast: Bool
+comptime _Broadcast[V: ImplicitlyCopyable] = downcast[V, ImplicitlyCopyable & Deinitable]
 
 
-def _prepare_binary_shape[A: ImplicitlyCopyable, B: ImplicitlyCopyable](
-    a: A, b: B, operation: Int, scalar_b: Bool = False,
-) raises -> _BinaryShape:
-    """Plan shaped operands before a family's flat kernel runs.
-
-    A scalar RHS may be represented by a one-element batch. Comparisons
-    pass -1 as the operation code.
-    """
-    var shape = _same_shape(a, b, scalar_b)
-    if shape:
-        return _BinaryShape(shape.take(), False)
-    _check_broadcast_operation(operation)
-    return _BinaryShape(_broadcast_target(a, b), True)
+def _broadcast_operand[V: ImplicitlyCopyable](
+    value: V, plan: _BroadcastPlan, scalar: Bool = False,
+) raises -> _Broadcast[V]:
+    """Share both records for an identity view, or replace only the layout."""
+    comptime if conforms_to(V, _BatchShape):
+        ref source = rebind[Batch[V.Element]](value)
+        if not scalar and source._layout[].shape != plan.shape:
+            var result = source
+            result._layout = ArcPointer(plan.view(source._layout[]))
+            return rebind_var[_Broadcast[V]](result^)
+    return rebind[_Broadcast[V]](value)
 
 
 def _update_source[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable](
@@ -1039,7 +1004,7 @@ def _update_source[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable](
     var target = destination.shape()
     if _broadcast_shapes(target, _shape_of(rhs)) != target:
         raise Error("Compound updates may broadcast their source but cannot expand the destination; use a source whose shape broadcasts to the destination's. The destination is unchanged.")
-    return _broadcast_operand(rhs, target)
+    return _broadcast_operand(rhs, _BroadcastPlan(target^))
 
 
 def _check_update_shape[T: ImplicitlyCopyable & Deinitable, V: AnyType](
@@ -2716,10 +2681,10 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
         fail_after_tile: Int = -1,
     ) raises -> Self:
         if _needs_binary_shape(self, rhs, not broadcast):
-            var plan = _prepare_binary_shape(self, rhs, operation, broadcast)
-            if plan.broadcast:
-                return rebind_var[Self](_exact_result[Self.T](_broadcast_operand(self, plan.shape), _broadcast_operand(rhs, plan.shape), operation))
-            return _shaped_result(self._flat()._binary(rhs._flat(), operation, broadcast, fail_after_tile), plan.shape)
+            var plan = _plan_pair(self, rhs, operation, broadcast)
+            var left = _broadcast_operand(self, plan)
+            var right = _broadcast_operand(rhs, plan, broadcast)
+            return _shaped_result(left._flat()._binary(right._flat(), operation, broadcast, fail_after_tile), plan.shape)
         comptime if Self.T == Complex:
             return rebind_var[Self](
                 _complex_result(
@@ -3242,10 +3207,10 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
         self, rhs: Self, operation: Int, broadcast: Bool = False
     ) raises -> Mask:
         if _needs_binary_shape(self, rhs, not broadcast):
-            var plan = _prepare_binary_shape(self, rhs, -1, broadcast)
-            if plan.broadcast:
-                return _compare_values(_broadcast_operand(self, plan.shape), _broadcast_operand(rhs, plan.shape), operation)
-            return self._flat()._compare(rhs._flat(), operation, broadcast).reshape(plan.shape)
+            var plan = _plan_pair(self, rhs, -1, broadcast)
+            var left = _broadcast_operand(self, plan)
+            var right = _broadcast_operand(rhs, plan, broadcast)
+            return left._flat()._compare(right._flat(), operation, broadcast).reshape(plan.shape)
         comptime if Self.T == Complex:
             return _complex_comparison(self, rhs, operation)
         elif Self.T == Float:

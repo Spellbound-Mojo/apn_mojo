@@ -104,10 +104,11 @@ from ..ball.special import (
     gammainc as _ball_gammainc, gammaincc as _ball_gammaincc, hyp2f1 as _ball_hyp2f1,
     betainc as _ball_betainc,
 )
-from .value import Batch, _BatchShape, _ElementOf, _Sum, _Quotient, _batch_from
+from ._layout import _BroadcastPlan
+from .value import Batch, _BatchShape, _ElementOf, _Sum, _Quotient, _broadcast_operand, _plan_pair, _shape_of
 from .mask import Mask
 from .mapping import vmap, _AxisLevels, _Axes, _Context, _Outputs, _WholeLiteral
-from .lift import _input_layout, _broadcast_shape, _no_context
+from .lift import _no_context
 from .reductions import _uniform_reduction_context, _complex_reduction_context
 
 
@@ -185,48 +186,31 @@ def _ball_context[C: ImplicitlyCopyable](context: C) -> Optional[BallContext]:
 # ------------------------------------------------------------- the mapping
 
 
-struct _Elementwise(Movable):
-    """How a call maps: the result's broadcast shape, and the shape vmap maps,
-    which has an axis even for a rank-zero result."""
-
-    var shape: List[Int]
-    var mapped: List[Int]
-
-    def __init__(out self, var shape: List[Int]):
-        self.mapped = shape.copy() if len(shape) else [1]
-        self.shape = shape^
-
-    def levels(self, arguments: List[Bool]) -> _AxisLevels:
-        """vmap levels mapping axis 0 of each batch argument at every level, so
-        the function meets single elements; scalar arguments are shared."""
-        var levels = _AxisLevels()
-        levels.levels = List[_Axes](capacity=len(self.mapped))
-        for _ in range(len(self.mapped)):
-            var axes = _Axes()
-            axes.uniform = False
-            axes.axis = None
-            for mapped in arguments:
-                axes.values.append(Optional[Int](0) if mapped else None)
-            levels.levels.append(axes^)
-        levels.listed = True
-        return levels^
-
-    def spread[V: _MapArgument & ImplicitlyCopyable & Deinitable](self, value: V) raises -> V:
-        """A batch viewed at the mapped shape, with stride zero along the axes
-        it lacks or has once; a scalar stays as it is."""
-        comptime if _Batched[V]:
-            if value.shape() == self.mapped:
-                return value
-            return rebind_var[V](_batch_from[_ElementOf[V]](value._array().broadcast_to(self.mapped)))
-        else:
-            return value
-
-    def result[R: ImplicitlyCopyable & Deinitable](self, var result: Batch[R]) raises -> Batch[R]:
-        return result^ if len(self.shape) else result.reshape(self.shape)
+def _map_levels(plan: _BroadcastPlan, arguments: List[Bool]) -> _AxisLevels:
+    """Map axis zero of each batch repeatedly. Rank zero needs one temporary axis."""
+    var rank = max(1, len(plan.shape))
+    var levels = _AxisLevels()
+    levels.levels = List[_Axes](capacity=rank)
+    for _ in range(rank):
+        var axes = _Axes()
+        axes.uniform = False
+        axes.axis = None
+        for mapped in arguments:
+            axes.values.append(Optional[Int](0) if mapped else None)
+        levels.levels.append(axes^)
+    levels.listed = True
+    return levels^
 
 
-def _shape[V: _MapArgument & ImplicitlyCopyable & Deinitable](value: V) -> List[Int]:
-    return _input_layout(value).shape.copy()
+def _mapped_operand[V: _MapArgument & ImplicitlyCopyable & Deinitable](value: V, plan: _BroadcastPlan) raises -> V:
+    comptime if _Batched[V]:
+        if not len(plan.shape):
+            return _broadcast_operand(value, _BroadcastPlan([1]))
+    return _broadcast_operand(value, plan)
+
+
+def _mapped_result[R: ImplicitlyCopyable & Deinitable](plan: _BroadcastPlan, var result: Batch[R]) raises -> Batch[R]:
+    return result^ if len(plan.shape) else result.reshape(plan.shape)
 
 
 def _map1[
@@ -234,9 +218,9 @@ def _map1[
     R: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable & Deinitable, //,
     function: def(V, /, *, context: C) raises thin -> R,
 ](values: Batch[E], context: C) raises -> Batch[R] where _Context[C]:
-    var plan = _Elementwise(values.shape())
-    var result = vmap[function](in_axes=plan.levels([True]))(plan.spread(values), context=context)
-    return plan.result(rebind_var[Batch[R]](result^))
+    var plan = _BroadcastPlan(values.shape())
+    var result = vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
+    return _mapped_result(plan, rebind_var[Batch[R]](result^))
 
 
 def _map1_pair[
@@ -245,11 +229,11 @@ def _map1_pair[
     function: def(V, /, *, context: C) raises thin -> R, X: ImplicitlyCopyable & Deinitable,
 ](values: Batch[E], context: C) raises -> Tuple[Batch[X], Batch[X]] where _Context[C]:
     """A function with two results of family X."""
-    var plan = _Elementwise(values.shape())
+    var plan = _BroadcastPlan(values.shape())
     var first, second = rebind_var[Tuple[Batch[X], Batch[X]]](
-        vmap[function](in_axes=plan.levels([True]))(plan.spread(values), context=context)
+        vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
     )
-    return (plan.result(first^), plan.result(second^))
+    return (_mapped_result(plan, first^), _mapped_result(plan, second^))
 
 
 def _map2[
@@ -261,11 +245,11 @@ def _map2[
     comptime assert _Batched[A] or _Batched[B], (
         "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
     )
-    var plan = _Elementwise(_broadcast_shape(_shape(a), _shape(b)))
-    var result = vmap[function](in_axes=plan.levels([_Batched[A], _Batched[B]]))(
-        plan.spread(a), plan.spread(b), context=context,
+    var plan = _plan_pair(a, b)
+    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B]]))(
+        _mapped_operand(a, plan), _mapped_operand(b, plan), context=context,
     )
-    return plan.result(rebind_var[Batch[R]](result^))
+    return _mapped_result(plan, rebind_var[Batch[R]](result^))
 
 
 def _map3[
@@ -278,11 +262,11 @@ def _map3[
     comptime assert _Batched[A] or _Batched[B] or _Batched[D], (
         "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
     )
-    var plan = _Elementwise(_broadcast_shape(_broadcast_shape(_shape(a), _shape(b)), _shape(d)))
-    var result = vmap[function](in_axes=plan.levels([_Batched[A], _Batched[B], _Batched[D]]))(
-        plan.spread(a), plan.spread(b), plan.spread(d), context=context,
+    var plan = _BroadcastPlan(_BroadcastPlan.merge(_shape_of(a), _shape_of(b)), _shape_of(d))
+    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B], _Batched[D]]))(
+        _mapped_operand(a, plan), _mapped_operand(b, plan), _mapped_operand(d, plan), context=context,
     )
-    return plan.result(rebind_var[Batch[R]](result^))
+    return _mapped_result(plan, rebind_var[Batch[R]](result^))
 
 
 def _map4[
@@ -296,13 +280,13 @@ def _map4[
     comptime assert _Batched[A] or _Batched[B] or _Batched[D] or _Batched[E], (
         "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
     )
-    var plan = _Elementwise(_broadcast_shape(
-        _broadcast_shape(_shape(a), _shape(b)), _broadcast_shape(_shape(d), _shape(e)),
-    ))
-    var result = vmap[function](in_axes=plan.levels([_Batched[A], _Batched[B], _Batched[D], _Batched[E]]))(
-        plan.spread(a), plan.spread(b), plan.spread(d), plan.spread(e), context=context,
+    var plan = _BroadcastPlan(
+        _BroadcastPlan.merge(_shape_of(a), _shape_of(b)), _BroadcastPlan.merge(_shape_of(d), _shape_of(e)),
     )
-    return plan.result(rebind_var[Batch[R]](result^))
+    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B], _Batched[D], _Batched[E]]))(
+        _mapped_operand(a, plan), _mapped_operand(b, plan), _mapped_operand(d, plan), _mapped_operand(e, plan), context=context,
+    )
+    return _mapped_result(plan, rebind_var[Batch[R]](result^))
 
 
 # Exact family declarations take no context; these give them the mapped form.
@@ -2346,9 +2330,9 @@ def where[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & I
     comptime assert _Batched[A] or _Batched[B], "where needs a batch for a or b."
     comptime if _Batched[A] and _Batched[B]:
         comptime assert _ElementOf[A] == _ElementOf[B], "where takes batches of one family; convert one first."
-    var plan = _Elementwise(condition.shape())
-    var mask = condition if len(plan.shape) else Mask(condition.to_list(), shape=plan.mapped.copy())
-    var result = vmap[_select[_Chosen[A, B]]](in_axes=plan.levels([True, _Batched[A], _Batched[B]]))(
-        mask, plan.spread(a), plan.spread(b),
+    var plan = _BroadcastPlan(condition.shape())
+    var mask = condition if len(plan.shape) else Mask(condition.to_list(), shape=[1])
+    var result = vmap[_select[_Chosen[A, B]]](in_axes=_map_levels(plan, [True, _Batched[A], _Batched[B]]))(
+        mask, _mapped_operand(a, plan), _mapped_operand(b, plan),
     )
-    return plan.result(rebind_var[Batch[_Chosen[A, B]]](result^))
+    return _mapped_result(plan, rebind_var[Batch[_Chosen[A, B]]](result^))

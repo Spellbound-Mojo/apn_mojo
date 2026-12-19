@@ -376,16 +376,7 @@ struct _FlatLayout(ImplicitlyCopyable):
 
     def broadcast_to(self, shape: List[Int]) raises -> Self:
         """View this layout with NumPy trailing-axis broadcasting."""
-        if len(shape) < len(self.shape):
-            raise Error("Incompatible batch shapes; align trailing axes with equal or singleton dimensions.")
-        var result = Self(shape.copy())
-        result.strides = List[Int](length=len(shape), fill=0)
-        result.offset = self.offset
-        _broadcast_strides(
-            ImmSpan(self.shape), ImmSpan(self.strides), ImmSpan(shape), MutSpan(result.strides),
-        )
-        result.contiguous = result._is_contiguous()
-        return result^
+        return _BroadcastPlan(shape.copy()).view(self)
 
     def progression(self) -> Optional[Int]:
         """The step if row-major order is one arithmetic run from offset.
@@ -420,6 +411,65 @@ def _broadcast_shapes(left: List[Int], right: List[Int]) raises ShapeError -> Li
     var result = List[Int](length=max(len(left), len(right)), fill=1)
     _broadcast_dims(ImmSpan(left), ImmSpan(right), MutSpan(result))
     return result^
+
+
+def _shape_text(shape: List[Int]) -> String:
+    var text = String("[")
+    for i in range(len(shape)):
+        if i:
+            text += ", "
+        text += String(shape[i])
+    return text + "]"
+
+
+struct _BroadcastPlan(Movable):
+    """A checked target shared by all operand views, independent of element family."""
+
+    var shape: List[Int]
+    var size: Int
+
+    def __init__(out self, var shape: List[Int]) raises:
+        var empty = List[Int]()
+        self.size = _row_major(ImmSpan(shape), MutSpan(empty))
+        self.shape = shape^
+
+    def __init__(out self, left: List[Int], right: List[Int], *, describe: Bool = True) raises:
+        self = Self(Self.merge(left, right, describe=describe))
+
+    @staticmethod
+    def merge(left: List[Int], right: List[Int], *, describe: Bool = True) raises -> List[Int]:
+        """Merge axes before checking the final product, which may include a zero."""
+        if not len(left):
+            return right.copy()
+        if not len(right) or left == right:
+            return left.copy()
+        if not describe:
+            return _broadcast_shapes(left, right)
+        try:
+            return _broadcast_shapes(left, right)
+        except:
+            raise Error(String(
+                "Cannot broadcast shapes ", _shape_text(left), " and ", _shape_text(right),
+                "; trailing axes must be equal or 1.",
+            ))
+
+    def view(self, layout: _FlatLayout) raises -> _FlatLayout:
+        """Keep the storage offset and strides of matching axes, zero the rest."""
+        if len(self.shape) < len(layout.shape):
+            raise Error("Incompatible batch shapes; align trailing axes with equal or singleton dimensions.")
+        if not layout.scalar and layout.shape == self.shape:
+            return layout
+        var result = _FlatLayout()
+        result.scalar = False
+        result.shape = self.shape.copy()
+        result.size = self.size
+        result.strides = List[Int](length=len(self.shape), fill=0)
+        result.offset = 0 if layout.scalar else layout.offset
+        _broadcast_strides(
+            ImmSpan(layout.shape), ImmSpan(layout.strides), ImmSpan(self.shape), MutSpan(result.strides),
+        )
+        result.contiguous = result._is_contiguous()
+        return result^
 
 
 struct _Cursor(Movable):

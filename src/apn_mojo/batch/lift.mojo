@@ -24,15 +24,15 @@ from ..float.value import Float
 from ..complex.value import Complex
 from ._lanes import (
     _Fold, _LanePlan, _Lanes, _ReduceAxes,
-    _failure, _reduce_lanes, _run_lanes, _start, _unravel,
+    _failure, _reduce_lanes, _run_lanes, _unravel,
 )
-from ._layout import _FlatLayout, _axis, _broadcast_shapes
+from ._layout import _FlatLayout, _axis, _BroadcastPlan
 from ._parallel import _Slots, _parallel_map, _parallel_ready, _ElementKernel, _ElementErrors, _execute_values
 from ._tensor import _Tensor
 from ._values import _Values
 from ..common._traits import _BatchElement, _MapArgument
 from ..common._sizes import _checked_count
-from .value import Batch, _BatchShape
+from .value import Batch, _BatchShape, _plan_pair
 from .mask import Mask
 from ..float.context import ArithmeticContext, FloatFormat, RoundingMode
 from ..float._format import _merge_float_formats
@@ -779,39 +779,18 @@ def _pairs[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable & Deinitable, A: ImplicitlyCopyable & Deinitable, B: ImplicitlyCopyable & Deinitable, //,
     function: def(T, U, /, *, context: C) raises thin -> R, outer: Bool,
-](job: _PairJob[A, B, C], shape: List[Int]) raises -> _LiftOutput[R]:
-    var count = _FlatLayout(shape.copy()).size
+](job: _PairJob[A, B, C], plan: _BroadcastPlan) raises -> _LiftOutput[R]:
     var values = _execute_values[_PairKernel[T, U, R, C, A, B, function, outer]](
-        job, count, _PairErrors[outer](Pointer(to=shape)),
+        job, plan.size, _PairErrors[outer](Pointer(to=plan.shape)),
     )
-    return _shaped_output[R](_Tensor[R](values^, [count]), shape)
+    return _shaped_output[R](_Tensor[R](values^, [plan.size]), plan.shape)
 
 
-def _shape_text(shape: List[Int]) -> String:
-    var text = String("[")
-    for i in range(len(shape)):
-        if i:
-            text += ", "
-        text += String(shape[i])
-    return text + "]"
-
-
-def _broadcast_shape(a: List[Int], b: List[Int]) raises -> List[Int]:
-    """NumPy broadcasting: align trailing axes; each pair must match or contain 1."""
-    try:
-        return _broadcast_shapes(a, b)
-    except:
-        raise Error(String(
-            "Cannot broadcast shapes ", _shape_text(a), " and ", _shape_text(b),
-            "; trailing axes must be equal or 1.",
-        ))
-
-
-def _broadcast_walk(layout: _FlatLayout, shape: List[Int]) raises -> _FlatLayout:
-    """Use the shared layout rules for broadcast strides and checked sizes."""
-    var result = layout.broadcast_to(shape)
-    result.offset = _start(layout)
-    return result^
+def _pair_view[V: _MapArgument & ImplicitlyCopyable & Deinitable](value: V, plan: _BroadcastPlan) raises -> _FlatLayout:
+    comptime if conforms_to(V, _BatchShape):
+        return plan.view(rebind[Batch[_Element[V]]](value)._layout[])
+    else:
+        return _FlatLayout()
 
 
 # --------------------------------------------------------------- the lift
@@ -863,13 +842,11 @@ struct _Lifted[
         Inputs follow vmap's numeric conversion rules. A scalar has shape []
         and broadcasts over every batch position. Bool results give a Mask.
         """
-        var left = _input_layout(a)
-        var right = _input_layout(b)
-        var shape = _broadcast_shape(left.shape, right.shape)
+        var plan = _plan_pair(a, b)
         var job = _PairJob[A, B, Self.C](
-            a, _broadcast_walk(left, shape), b, _broadcast_walk(right, shape), self._step(context),
+            a, _pair_view(a, plan), b, _pair_view(b, plan), self._step(context),
         )
-        return _pairs[Self.function, False](job, shape)
+        return _pairs[Self.function, False](job, plan)
 
     def outer[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable](
         self, a: A, b: B, *, context: _CallContext[Self.C] = _CallContext[Self.C](),
@@ -882,7 +859,7 @@ struct _Lifted[
         for extent in right.shape:
             shape.append(extent)
         var job = _PairJob[A, B, Self.C](a, left^, b, right^, self._step(context))
-        return _pairs[Self.function, True](job, shape)
+        return _pairs[Self.function, True](job, _BroadcastPlan(shape^))
 
     def _reduce[E: ImplicitlyCopyable & Deinitable](
         self, values: Batch[E], axes: List[Int], every: Bool, keepdims: Bool, initial: Optional[Self.R],

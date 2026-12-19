@@ -14,7 +14,9 @@ from apn_mojo import (
     digamma, erf, erfc, erfi, erfinv, expi, ndtr, log_ndtr, ndtri, sici, shichi, fresnel, lambertw, beta,
     betaln, poch, zeta, polygamma, gammainc, gammaincc, hyp1f1, betainc, hyp2f1, comb,
 )
-from apn_mojo import batch, ball, complex_ball
+from apn_mojo import batch, ball, complex_ball, float, integer, lift
+from apn_mojo.batch._layout import _BroadcastPlan
+from apn_mojo.batch.value import _broadcast_operand
 
 
 def _c() raises -> ArithmeticContext:
@@ -107,6 +109,59 @@ def test_broadcasting() raises:
     assert_equal(_json(lit[1]), _json(atan2(Float(1, context=c), Float(-1, context=c))))
     with assert_raises():
         _ = batch.atan2(ys, _floats([1, 2], [2]))
+
+
+def _check_subtract(left: Batch[Float], right: Batch[Float], shape: List[Int], expected: List[Int]) raises:
+    # An explicit context sends the named function through its vmap adapter.
+    var reference = _floats(expected, shape)
+    var named = batch.subtract(left, right, context=_c())
+    var lifted = lift[float.subtract]()(left, right, context=_c())
+    var difference = left - right
+    for result in [named, lifted, difference]:
+        assert_equal(result.shape(), shape)
+        _agree(result, reference.to_list())
+
+
+def test_shared_broadcast_views() raises:
+    var values = _floats([99, 2, 4, 8], [4])
+    var row = values[1:][::-1]
+    var column = _floats([99, 10, 20], [3, 1]).slice(0, start=2, stop=0, step=-1)
+    _check_subtract(column, row, [2, 3], [12, 16, 18, 2, 6, 8])
+    _check_subtract(row, row, [3], [0, 0, 0])
+    _check_subtract(values[1:2], row, [3], [-6, -2, 0])
+    _check_subtract(row[:0], values[1:2], [0], [])
+    _check_subtract(column, row[:0], [2, 0], [])
+    _check_subtract(row.at(0, 1), values.at(0, 1), [], [2])
+    _check_subtract(row.at(0, 1), row, [3], [-4, 0, 2])
+
+    var plan = _BroadcastPlan(column.shape(), row.shape())
+    var view = _broadcast_operand(row, plan)
+    assert_equal(Int(view._owner.ptr()), Int(row._owner.ptr()))
+    assert_equal(view._layout[].offset, 3)
+    assert_equal(view._layout[].strides, [0, -1])
+    assert_equal(Int(_broadcast_operand(view, plan)._layout.ptr()), Int(view._layout.ptr()))
+    assert_equal((column < row).shape(), [2, 3])
+    assert_equal((values[1:2] == row).to_list(), [False, False, True])
+
+
+def test_broadcast_diagnostics_and_size() raises:
+    var column = Batch[Integer]([2, 4]).reshape([2, 1])
+    var row = Batch[Integer]([1, 0, 3])
+    with assert_raises(contains="call failed at index [0, 1]"):
+        _ = lift[integer.divide]()(column, row)
+    with assert_raises(contains="element 1"):
+        _ = column / row
+    with assert_raises(contains="Cannot broadcast shapes [1, 2] and [3]"):
+        _ = batch.maximum(column.transpose(), row)
+    with assert_raises(contains="Cannot broadcast shapes [1, 2] and [3]"):
+        _ = lift[integer.maximum]()(column.transpose(), row)
+    with assert_raises(contains="Incompatible batch shapes"):
+        _ = column.transpose() + row
+    with assert_raises(contains="broadcast only"):
+        _ = column & row
+    with assert_raises(contains="addressable range"):
+        _ = _BroadcastPlan([Int.max, 1], [2])
+    assert_equal(_BroadcastPlan([Int.max, 1, 0], [2, 1]).size, 0)
 
 
 def test_exact_arithmetic() raises:
