@@ -86,8 +86,17 @@ numeric comparisons align trailing dimensions at every rank. Dimensions
 must match or have size one. Broadcasting uses views over the input storage.
 In-place updates preserve the destination shape.
 
-A direct `lift` call and an elementwise `batch.*` function accept the same
-shapes. Explicit `vmap` pairs entries along mapped axes of equal extent.
+Operators, elementwise `batch.*` functions and direct `lift` calls use
+`_BroadcastPlan` in `batch/_layout.mojo`. The plan checks the final shape
+and element count. Each input view retains its offset and uses a zero
+stride on expanded axes. Equal vectors go straight to the flat kernel.
+A kernel that needs a single strided run can still gather a view whose
+positions do not form an arithmetic progression.
+
+Explicit `vmap` pairs entries along mapped axes of equal extent. For a
+rank-zero result, the elementwise adapter temporarily maps a single
+element and restores the scalar shape. A lifted `outer` call concatenates
+the two shapes and visits every pair.
 
 Operators choose their result family with `_Sum` and `_Quotient`. Integer
 division produces a Rational. Dot products use the same family rule as

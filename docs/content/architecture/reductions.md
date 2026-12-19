@@ -19,9 +19,8 @@ covers their use.
 
 Built-in reductions and `lift.reduce` take an axis or a list of axes and
 `keepdims`; `lift.accumulate` takes one axis and retains each prefix result.
-Empty sums are zero and empty products one; empty extrema raise. For Ball
-reductions, lift a scalar Ball function; built-in Ball reductions are not
-implemented yet.
+Empty sums are zero and empty products one. Empty extrema raise. Ball
+batches support built-in `min` and `max`. Use `lift` for a custom Ball fold.
 
 ## One driver
 
@@ -36,17 +35,21 @@ The plan owns the traversal metadata. Numeric readers retain the source
 storage and borrow values. Mask readers extract Booleans from tiles.
 A dot kernel with its own pair of inputs needs just the positions.
 
-The lane driver calls three kernel methods.
+A `_LaneKernel` computes one complete result with `reduce_lane`.
+Ordered sums implement only this operation, so the scheduler can assign
+different lanes to workers while preserving the grouping inside each lane.
+A `_Fold` also supports processing a lane in parts. It implements three
+methods.
 
 - `fold` folds a run of one lane into a partial result.
 - `combine` combines consecutive partial results in order.
 - `finish` turns the last partial result into the output.
 
-Separate lanes run in parallel. When a reduction is associative and has fewer
-than 64 lanes, each long lane also splits into chunks of at least 64 elements,
-about 256 in all, that fold on separate threads and combine in order. Exact
-accumulation is associative, so a long Float sum splits this way and still
-rounds once.
+When a fold permits regrouping and has fewer than 64 output lanes,
+the scheduler can split lanes of 128 or more elements into chunks.
+Workers fold chunks independently and combine them in order. Exact
+accumulation is associative, so a long Float sum can split this way and
+still round once. With no output lanes the scheduler returns immediately.
 
 Private failure hooks for Integer and Rational folds run these same kernels
 and the same lane scheduler. Checkpoints follow logical elements inside each
@@ -219,8 +222,10 @@ one private executor (`batch/_reduce_exec.mojo`) across all four families.
 
 ### Separation of responsibilities
 
-`batch/_reduce_exec.mojo` imports no numeric type, storage descriptor, context or
-status class. Mojo traits bind an adapter at compile time, without runtime boxing.
+`batch/_reduce_exec.mojo` owns the visit order. A sum reads a lane through
+`_Lanes`. A sequential dot product uses `_DotInputs` to translate each
+logical index through the two original layouts. Mojo traits bind the
+arithmetic adapter at compile time.
 
 | Contract or hook | Responsibility |
 | --- | --- |
@@ -250,10 +255,11 @@ postorder traversal keeps only logarithmic-depth partial results alive.
 Padding-only subtrees return the identity without touching source storage;
 adapters must make identity-plus-identity equivalent in value, flags and traps.
 
-Neither traversal creates a batch-wide product or partial-result list. Numeric
-values themselves and arithmetic scratch can still grow; logarithmic depth is
-not a byte limit. Reversed and strided sources retain their original owners and
-are read only at selected logical indices. No implicit promotion batch is built.
+Whole-batch and axis sums call the same ordered kernel. Each lane supplies
+a base position and its own format and status state. Irregular views use the
+lane plan to locate elements in the retained storage. This avoids creating a
+temporary list and batch for each lane. Numerical values and arithmetic
+scratch space can still grow with the input precision.
 
 ### Errors and publication
 
