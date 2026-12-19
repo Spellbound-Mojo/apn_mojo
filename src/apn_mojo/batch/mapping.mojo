@@ -59,16 +59,12 @@ __extension FloatLiteral(_DecimalLiteral):
     pass
 
 
-# Leaf kinds, known at compile time from argument and result types.
-comptime _NUMBER = 0
-comptime _BATCH = 1
-comptime _BOOL = 2
-comptime _MASK = 3
-
-# Source kinds, known at run time from the inputs.
-comptime _ARRAY_SOURCE = 0
-comptime _MASK_SOURCE = 1
-comptime _VALUE_SOURCE = 2
+enum _LeafKind:
+    """The callback type determines how to read or collect a leaf."""
+    case number
+    case batch
+    case boolean
+    case mask
 
 
 comptime _MappingLeaf[T: ImplicitlyCopyable & Deinitable] = (
@@ -89,21 +85,16 @@ comptime _TupleOutput[T: AnyType] = _LeafOutput[_TupleLeaf[T]]
 comptime _Outputs[R: type_of(Tuple)] = Tuple[*R.Ts.Map[ToTrait=ImplicitlyCopyable & Deinitable, Mapper=_TupleOutput]()]
 
 
-struct _Result[R: ImplicitlyCopyable & Deinitable]:
-    comptime leaf = _MappingLeaf[Self.R]
-    comptime Output = _LeafOutput[Self.R]
-
-
-def _leaf_kind[T: ImplicitlyCopyable & Deinitable]() -> Int:
+def _leaf_kind[T: ImplicitlyCopyable & Deinitable]() -> _LeafKind:
     comptime assert _ArgumentLeaf[T], "vmap leaves must be apn_mojo numbers, numeric batches, Mask or Bool; nested tuple trees remain pending."
     comptime if T == Bool:
-        return _BOOL
+        return _LeafKind.boolean
     elif T == Mask:
-        return _MASK
+        return _LeafKind.mask
     elif conforms_to(T, _BatchShape):
-        return _BATCH
+        return _LeafKind.batch
     else:
-        return _NUMBER
+        return _LeafKind.number
 
 
 # ---------------------------------------------------------------- options
@@ -263,10 +254,6 @@ struct _Level(Copyable):
         return self.out_shapes[result].copy()
 
 
-def _level(var in_axes: _Axes, var out_axes: _Axes, axis_size: Optional[Int], var out_shape: _Shapes) -> _Level:
-    return _Level(in_axes^, out_axes^, axis_size, out_shape)
-
-
 struct _AxisLevels(Copyable, Defaultable):
     """in_axes or out_axes: one setting, or a list with one per level, innermost first."""
     var levels: List[_Axes]
@@ -328,22 +315,27 @@ def _levels(
 
 
 struct _Source(Movable):
-    """One argument leaf: an array, a mask or a value passed through as is."""
-    var kind: Int
-    var array: Optional[_ArrayData]
+    """Traversal metadata only. The argument keeps its own batch or mask storage."""
+    var parameter: _LeafKind
+    var scalar: Bool
     var layout: _FlatLayout
     var steps: List[Int]
 
-    def __init__(out self, kind: Int):
-        self.kind = kind
-        self.array = None
-        self.layout = _FlatLayout()
+    def __init__[V: ImplicitlyCopyable & Deinitable](out self, parameter: _LeafKind, value: V) raises:
+        self.parameter = parameter
+        self.scalar = not conforms_to(V, _BatchShape) and V != Mask
+        comptime if conforms_to(V, _BatchShape):
+            self.layout = rebind[Batch[_Element[V]]](value)._layout[]
+        elif V == Mask:
+            self.layout = _FlatLayout(rebind[Mask](value).shape())
+        else:
+            self.layout = _FlatLayout()
         self.steps = List[Int]()
 
     @no_inline
     def __init__(out self, *, deinit move: Self):
-        self.kind = move.kind
-        self.array = move.array^
+        self.parameter = move.parameter
+        self.scalar = move.scalar
         self.layout = move.layout^
         self.steps = move.steps^
 
@@ -356,26 +348,11 @@ struct _Source(Movable):
         return len(self.layout.shape)
 
 
-def _source_of[V: ImplicitlyCopyable & Deinitable](value: V) raises -> _Source:
-    comptime if conforms_to(V, _BatchShape):
-        var data = value._array()
-        var result = _Source(_ARRAY_SOURCE)
-        result.layout = data.layout
-        result.array = data^
-        return result^
-    elif V == Mask:
-        ref mask = rebind[Mask](value)
-        var result = _Source(_MASK_SOURCE)
-        result.layout = _FlatLayout(mask.shape())
-        return result^
-    else:
-        return _Source(_VALUE_SOURCE)
-
-
 struct _Execution(Movable):
     """The flat loop over every level's mapped axis, outermost first."""
     var counts: List[Int]
     var sources: List[_Source]
+    var collectors: List[_Collector]
     var index: List[Int]
     var offsets: List[Int]
     var total: Int
@@ -383,6 +360,7 @@ struct _Execution(Movable):
     def __init__(out self, var sources: List[_Source]):
         self.counts = List[Int]()
         self.sources = sources^
+        self.collectors = List[_Collector]()
         self.index = List[Int]()
         self.offsets = List[Int]()
         self.total = 1
@@ -391,6 +369,7 @@ struct _Execution(Movable):
     def __init__(out self, *, deinit move: Self):
         self.counts = move.counts^
         self.sources = move.sources^
+        self.collectors = move.collectors^
         self.index = move.index^
         self.offsets = move.offsets^
         self.total = move.total
@@ -450,7 +429,7 @@ def _settle(mut layout: _FlatLayout):
     layout.contiguous = layout._is_contiguous()
 
 
-def _prepare(var sources: List[_Source], levels: List[_Level], kinds: List[Int]) raises -> _Execution:
+def _prepare(var sources: List[_Source], levels: List[_Level]) raises -> _Execution:
     """Split every source along its mapped axes; axes are checked before lengths."""
     var execution = _Execution(sources^)
     for level in levels:
@@ -463,7 +442,7 @@ def _prepare(var sources: List[_Source], levels: List[_Level], kinds: List[Int])
         for i in range(count):
             if not axes[i]:
                 continue
-            if execution.sources[i].kind == _VALUE_SOURCE:
+            if execution.sources[i].scalar:
                 # A shared axis applies to batches; scalars are always shared.
                 if level.in_axes.uniform:
                     continue
@@ -472,7 +451,7 @@ def _prepare(var sources: List[_Source], levels: List[_Level], kinds: List[Int])
             lengths[i] = execution.sources[i].layout.shape[selected[i]]
         execution.counts.append(_flat_count(lengths, level.axis_size))
         for i in range(count):
-            if execution.sources[i].kind == _VALUE_SOURCE:
+            if execution.sources[i].scalar:
                 continue
             if selected[i] < 0:
                 execution.sources[i].steps.append(0)
@@ -482,15 +461,17 @@ def _prepare(var sources: List[_Source], levels: List[_Level], kinds: List[Int])
             _ = execution.sources[i].layout.shape.pop(a)
             _ = execution.sources[i].layout.strides.pop(a)
     for i in range(len(execution.sources)):
-        if kinds[i] == _NUMBER and execution.sources[i].kind != _VALUE_SOURCE and execution.sources[i].rank() != 0:
-            raise Error("A mapped argument must have one fewer axis than its input; change the function argument rank or use in_axes=None.")
-        if kinds[i] == _BOOL and execution.sources[i].kind == _MASK_SOURCE and execution.sources[i].rank() != 0:
-            raise Error("A Bool argument maps a vector mask; nest vmap to map additional axes, or use a Mask argument.")
-        if execution.sources[i].kind != _VALUE_SOURCE:
-            _settle(execution.sources[i].layout)
-            execution.offsets.append(execution.sources[i].layout.offset)
-        else:
+        ref source = execution.sources[i]
+        if source.scalar:
             execution.offsets.append(0)
+            continue
+        if source.rank() != 0:
+            if source.parameter == .number:
+                raise Error("A mapped argument must have one fewer axis than its input; change the function argument rank or use in_axes=None.")
+            if source.parameter == .boolean:
+                raise Error("A Bool argument maps a vector mask; nest vmap to map additional axes, or use a Mask argument.")
+        _settle(source.layout)
+        execution.offsets.append(source.layout.offset)
     for count in execution.counts:
         execution.total *= count
         execution.index.append(0)
@@ -502,27 +483,30 @@ def _argument[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinit
 ) raises -> T:
     """Materialize one callback argument; only this adapter is typed per leaf."""
     comptime kind = _leaf_kind[T]()
-    comptime if kind == _NUMBER:
+    comptime if kind == _LeafKind.number:
         comptime if conforms_to(V, _BatchShape):
+            ref batch = rebind[Batch[_Element[V]]](value)
             comptime if V.Element == T:
-                return source.array.value().owner[T]()[][offset]
+                return rebind[T](batch._owner[][offset])
             else:
                 # Elements convert exactly, as unmapped scalars do.
                 comptime assert V.Element != Complex or T == _ComplexArgument, (
                     "A real function cannot take Complex elements; map the"
                     " Complex function instead, for example apn_mojo.complex.sqrt."
                 )
-                return _scalar_argument[T](source.array.value().owner[V.Element]()[][offset])
+                return _scalar_argument[T](batch._owner[][offset])
         else:
             return _scalar_argument[T](value)
-    elif kind == _BATCH:
+    elif kind == _LeafKind.batch:
         comptime assert conforms_to(V, _BatchShape), "A batch argument needs a batch input."
         comptime assert _Element[V] == _Element[T], "vmap argument and input must have the same numeric element type."
         var layout = source.layout
         layout.offset = offset
-        var data = source.array.value().with_layout(layout^)
-        return rebind_var[T](_batch_from[_Element[T]](data))
-    elif kind == _BOOL:
+        ref batch = rebind[Batch[_Element[T]]](value)
+        var view = Batch[_Element[T]](_owner=batch._owner, _layout=layout^)
+        _set_formats(view, batch._real_format, batch._imag_format)
+        return rebind_var[T](view^)
+    elif kind == _LeafKind.boolean:
         comptime if V == Bool:
             return rebind[T](value)
         else:
@@ -558,12 +542,12 @@ struct _Reader[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deini
     var elements: Optional[ArcPointer[_Values[_Element[Self.V]]]]
     var held: List[Self.T]
 
-    def __init__(out self, source: _Source, value: Self.V) raises:
+    def __init__(out self, value: Self.V) raises:
         self.elements = None
         self.held = List[Self.T](capacity=1)
-        comptime if _leaf_kind[Self.T]() == _NUMBER:
+        comptime if _leaf_kind[Self.T]() == _LeafKind.number:
             comptime if conforms_to(Self.V, _BatchShape):
-                self.elements = source.array.value().owner[_Element[Self.V]]()
+                self.elements = rebind[Batch[_Element[Self.V]]](value)._owner
             else:
                 self._hold(_scalar_argument[Self.T](value))
 
@@ -579,22 +563,22 @@ struct _Reader[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deini
         return _borrow_values[origin_of(self)](self.held)[0]
 
     @always_inline
-    def read(mut self, source: _Source, offset: Int, value: Self.V) raises -> ref[ImmOrigin(origin_of(self))] Self.T:
+    def read[i: Int](mut self, run: _Execution, value: Self.V) raises -> ref[ImmOrigin(origin_of(self))] Self.T:
         # The reader owns its storage and outlives the callback invocation, so
         # each borrow is tied to the reader itself (as _Tensor._read does).
-        comptime if _leaf_kind[Self.T]() == _NUMBER and not conforms_to(Self.V, _BatchShape):
+        comptime if _leaf_kind[Self.T]() == _LeafKind.number and not conforms_to(Self.V, _BatchShape):
             return self._held()
-        elif _leaf_kind[Self.T]() == _NUMBER and _Element[Self.V] == Self.T:
-            return rebind[Self.T](_borrow_values[ImmOrigin(origin_of(self))](self.elements.value()[].list)[offset])
-        elif _leaf_kind[Self.T]() == _NUMBER:
+        elif _leaf_kind[Self.T]() == _LeafKind.number and _Element[Self.V] == Self.T:
+            return rebind[Self.T](_borrow_values[ImmOrigin(origin_of(self))](self.elements.value()[].list)[run.offsets[i]])
+        elif _leaf_kind[Self.T]() == _LeafKind.number:
             comptime assert _Element[Self.V] != Complex or Self.T == _ComplexArgument, (
                 "A real function cannot take Complex elements; map the"
                 " Complex function instead, for example apn_mojo.complex.sqrt."
             )
-            self._hold(_scalar_argument[Self.T](self.elements.value()[].list[offset]))
+            self._hold(_scalar_argument[Self.T](self.elements.value()[].list[run.offsets[i]]))
             return self._held()
         else:
-            self._hold(_argument[Self.T](source, offset, value))
+            self._hold(_argument[Self.T](run.sources[i], run.offsets[i], value))
             return self._held()
 
 
@@ -635,20 +619,20 @@ def _scalar_argument[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable &
 
 struct _Collector(Movable):
     """Stack one result leaf across every mapped index."""
-    var kind: Int
+    var kind: _LeafKind
     var builder: Optional[_ArrayBuilder]
     var bits: List[Bool]
     var shape: Optional[List[Int]]
     var formats: Bool
 
-    def __init__(out self, kind: Int, family: Int):
+    def __init__(out self, kind: _LeafKind, family: Int):
         self.kind = kind
         self.builder = None
-        if kind == _NUMBER or kind == _BATCH:
+        if kind == _LeafKind.number or kind == _LeafKind.batch:
             self.builder = _ArrayBuilder(family)
         self.bits = List[Bool]()
         self.shape = None
-        if kind == _NUMBER or kind == _BOOL:
+        if kind == _LeafKind.number or kind == _LeafKind.boolean:
             self.shape = List[Int]()
         self.formats = False
 
@@ -668,7 +652,7 @@ struct _Collector(Movable):
     def check_shape(mut self, shape: List[Int]) raises:
         if self.shape:
             if self.shape.value() != shape:
-                if self.kind == _MASK:
+                if self.kind == _LeafKind.mask:
                     raise Error("Mapped function returned inconsistent mask shapes; return the same shape at every mapped index.")
                 raise Error("Mapped function returned inconsistent shapes; return the same tensor shape at every mapped index.")
         else:
@@ -685,7 +669,7 @@ struct _Collector(Movable):
 
 def _collector[R: ImplicitlyCopyable & Deinitable]() -> _Collector:
     comptime kind = _leaf_kind[R]()
-    comptime if kind == _NUMBER or kind == _BATCH:
+    comptime if kind == _LeafKind.number or kind == _LeafKind.batch:
         return _Collector(kind, _family_of[_Element[R]]())
     else:
         return _Collector(kind, 0)
@@ -741,7 +725,7 @@ def _apply_hints(mut collector: _Collector, levels: List[_Level], counts: List[I
 def _stacked_layout(collector: _Collector, levels: List[_Level], counts: List[Int], result: Int, results: Int) raises -> Tuple[List[Int], List[Int]]:
     """The stacked shape (levels outermost first) and the out_axes permutation."""
     if not collector.shape:
-        if collector.kind == _MASK:
+        if collector.kind == _LeafKind.mask:
             raise Error("Empty mask mapping needs out_shape; provide the returned mask's dimensions.")
         raise Error("Empty tensor mapping needs out_shape; provide the returned tensor's dimensions.")
     var leaf = collector.shape.value().copy()
@@ -768,9 +752,9 @@ def _check_outputs(mut collectors: List[_Collector], levels: List[_Level], count
         _apply_hints(collectors[j], levels, counts, j, len(collectors))
         if collectors[j].shape:
             _ = _stacked_layout(collectors[j], levels, counts, j, len(collectors))
-        if collectors[j].kind == _NUMBER:
+        if collectors[j].kind == _LeafKind.number:
             collectors[j].builder.value().reserve(total)
-        elif collectors[j].kind == _BOOL:
+        elif collectors[j].kind == _LeafKind.boolean:
             _ = _checked_count(total, 1)
             collectors[j].bits.reserve(total)
 
@@ -785,7 +769,7 @@ def _finish[R: ImplicitlyCopyable & Deinitable](
     for i in range(len(axes)):
         ordered = ordered and axes[i] == i
     comptime kind = _leaf_kind[R]()
-    comptime if kind == _BOOL or kind == _MASK:
+    comptime if kind == _LeafKind.boolean or kind == _LeafKind.mask:
         var mask = Mask(collector.bits, shape=shape)
         if ordered:
             return rebind_var[_LeafOutput[R]](mask^)
@@ -799,6 +783,7 @@ def _finish[R: ImplicitlyCopyable & Deinitable](
 
 
 def _check_leaves[Rs: type_of(Tuple)]():
+    comptime assert Rs.Ts.length <= 8, "vmap collects at most eight tuple results."
     comptime for j in range(Rs.Ts.length):
         comptime assert _MappingLeaf[_TupleLeaf[Rs.Ts[j]]], "Tuple results must contain apn_mojo numbers, numeric batches, Mask or Bool; nested tuple trees remain pending."
 
@@ -818,104 +803,43 @@ def _collect_tuple[Rs: type_of(Tuple)](
         _collect(collectors[j], rebind[_TupleLeaf[Rs.Ts[j]]](leaves[j]))
 
 
-struct _CollectedLeaves(Movable):
-    """The general path's collectors, finished one tuple field at a time."""
-    var collectors: List[_Collector]
-    var levels: List[_Level]
-    var counts: List[Int]
+def _assemble[Ts: type_of(Tuple), F: def[i: Int]() raises -> _TupleLeaf[Ts.Ts[i]]](
+    field: F,
+) raises -> _Leaves[Ts]:
+    """Build in order so a raising field drops exactly the completed prefix.
 
-    def __init__(out self, var collectors: List[_Collector], levels: List[_Level], counts: List[Int]):
-        self.collectors = collectors^
-        self.levels = levels.copy()
-        self.counts = counts.copy()
-
-    def leaf[R: ImplicitlyCopyable & Deinitable, j: Int, n: Int](mut self) raises -> _LeafOutput[R]:
-        # Fields finish left to right, so the next collector is always field j.
-        return _finish[R](self.collectors.pop(0), self.levels, self.counts, j, n)
-
-
-def _tuple_leaf[Rs: type_of(Tuple), j: Int, S: Movable](mut source: S) raises -> _TupleOutput[Rs.Ts[j]]:
-    """Field j of a tuple result, from collectors or from a flat run."""
-    comptime R = _TupleLeaf[Rs.Ts[j]]
-    comptime if S == _CollectedLeaves:
-        ref collected = rebind[_CollectedLeaves](source)
-        return rebind_var[_TupleOutput[Rs.Ts[j]]](collected.leaf[R, j, Rs.Ts.length]())
-    else:
-        ref flat = rebind[_FlatLeaves[Rs]](source)
-        return rebind_var[_TupleOutput[Rs.Ts[j]]](flat.leaf[R, j]())
-
-
-def _tuple_outputs[Rs: type_of(Tuple), S: Movable](mut source: S) raises -> _Outputs[Rs]:
-    comptime n = Rs.Ts.length
-    comptime assert n <= 8, "vmap collects at most eight tuple results."
-    # Fields finish left to right; each arity builds the tuple directly.
+    Tuple(init_with=...) requires a nonraising initializer on Mojo 1.3.
+    Both input and output adapters use these owned tuple expressions.
+    """
+    comptime n = Ts.Ts.length
+    comptime assert n <= 8
     comptime if n == 0:
-        return rebind_var[_Outputs[Rs]](Tuple())
+        return rebind_var[_Leaves[Ts]](Tuple())
     elif n == 1:
-        return rebind_var[_Outputs[Rs]](Tuple(_tuple_leaf[Rs, 0](source)))
+        return rebind_var[_Leaves[Ts]](Tuple(field[0]()))
     elif n == 2:
-        return rebind_var[_Outputs[Rs]]((
-            _tuple_leaf[Rs, 0](source),
-            _tuple_leaf[Rs, 1](source),
-        ))
+        return rebind_var[_Leaves[Ts]]((field[0](), field[1]()))
     elif n == 3:
-        return rebind_var[_Outputs[Rs]]((
-            _tuple_leaf[Rs, 0](source),
-            _tuple_leaf[Rs, 1](source),
-            _tuple_leaf[Rs, 2](source),
-        ))
+        return rebind_var[_Leaves[Ts]]((field[0](), field[1](), field[2]()))
     elif n == 4:
-        return rebind_var[_Outputs[Rs]]((
-            _tuple_leaf[Rs, 0](source),
-            _tuple_leaf[Rs, 1](source),
-            _tuple_leaf[Rs, 2](source),
-            _tuple_leaf[Rs, 3](source),
-        ))
+        return rebind_var[_Leaves[Ts]]((field[0](), field[1](), field[2](), field[3]()))
     elif n == 5:
-        return rebind_var[_Outputs[Rs]]((
-            _tuple_leaf[Rs, 0](source),
-            _tuple_leaf[Rs, 1](source),
-            _tuple_leaf[Rs, 2](source),
-            _tuple_leaf[Rs, 3](source),
-            _tuple_leaf[Rs, 4](source),
-        ))
+        return rebind_var[_Leaves[Ts]]((field[0](), field[1](), field[2](), field[3](), field[4]()))
     elif n == 6:
-        return rebind_var[_Outputs[Rs]]((
-            _tuple_leaf[Rs, 0](source),
-            _tuple_leaf[Rs, 1](source),
-            _tuple_leaf[Rs, 2](source),
-            _tuple_leaf[Rs, 3](source),
-            _tuple_leaf[Rs, 4](source),
-            _tuple_leaf[Rs, 5](source),
+        return rebind_var[_Leaves[Ts]]((
+            field[0](), field[1](), field[2](), field[3](),
+            field[4](), field[5](),
         ))
     elif n == 7:
-        return rebind_var[_Outputs[Rs]]((
-            _tuple_leaf[Rs, 0](source),
-            _tuple_leaf[Rs, 1](source),
-            _tuple_leaf[Rs, 2](source),
-            _tuple_leaf[Rs, 3](source),
-            _tuple_leaf[Rs, 4](source),
-            _tuple_leaf[Rs, 5](source),
-            _tuple_leaf[Rs, 6](source),
+        return rebind_var[_Leaves[Ts]]((
+            field[0](), field[1](), field[2](), field[3](),
+            field[4](), field[5](), field[6](),
         ))
     else:
-        return rebind_var[_Outputs[Rs]]((
-            _tuple_leaf[Rs, 0](source),
-            _tuple_leaf[Rs, 1](source),
-            _tuple_leaf[Rs, 2](source),
-            _tuple_leaf[Rs, 3](source),
-            _tuple_leaf[Rs, 4](source),
-            _tuple_leaf[Rs, 5](source),
-            _tuple_leaf[Rs, 6](source),
-            _tuple_leaf[Rs, 7](source),
+        return rebind_var[_Leaves[Ts]]((
+            field[0](), field[1](), field[2](), field[3](),
+            field[4](), field[5](), field[6](), field[7](),
         ))
-
-
-def _finish_tuple[Rs: type_of(Tuple)](
-    var collectors: List[_Collector], levels: List[_Level], counts: List[Int],
-) raises -> _Outputs[Rs]:
-    var source = _CollectedLeaves(collectors^, levels, counts)
-    return _tuple_outputs[Rs](source)
 
 
 trait _MappingResults:
@@ -936,7 +860,7 @@ trait _MappingResults:
     def collect(mut collectors: List[_Collector], var value: Self.Value) raises: ...
 
     @staticmethod
-    def finish(var collectors: List[_Collector], levels: List[_Level], counts: List[Int]) raises -> Self.Output: ...
+    def finish(mut collectors: List[_Collector], levels: List[_Level], counts: List[Int]) raises -> Self.Output: ...
 
     @staticmethod
     def finish_flat(var values: _Values[Self.Value], like: Optional[ArcPointer[_FlatLayout]], plan: _FlatPlan) raises -> Self.Output: ...
@@ -957,7 +881,7 @@ struct _LeafResults[R: ImplicitlyCopyable & Deinitable](_MappingResults):
         _collect(collectors[0], value^)
 
     @staticmethod
-    def finish(var collectors: List[_Collector], levels: List[_Level], counts: List[Int]) raises -> Self.Output:
+    def finish(mut collectors: List[_Collector], levels: List[_Level], counts: List[Int]) raises -> Self.Output:
         return _finish[Self.R](collectors.pop(0), levels, counts, 0, 1)
 
     @staticmethod
@@ -980,13 +904,25 @@ struct _TupleResults[Rs: type_of(Tuple)](_MappingResults):
         _collect_tuple[Self.Rs](collectors, value)
 
     @staticmethod
-    def finish(var collectors: List[_Collector], levels: List[_Level], counts: List[Int]) raises -> Self.Output:
-        return _finish_tuple[Self.Rs](collectors^, levels, counts)
+    def finish(mut collectors: List[_Collector], levels: List[_Level], counts: List[Int]) raises -> Self.Output:
+        comptime Outputs = Self.Output
+
+        def field[i: Int]() raises {mut collectors, levels, counts} -> _TupleLeaf[Outputs.Ts[i]]:
+            # Fields finish left to right, so the next collector is always field i.
+            var result = _finish[_TupleLeaf[Self.Rs.Ts[i]]](collectors.pop(0), levels, counts, i, Self.Rs.Ts.length)
+            return rebind_var[_TupleLeaf[Outputs.Ts[i]]](result^)
+
+        return rebind_var[Outputs](_assemble[Outputs](field))
 
     @staticmethod
     def finish_flat(var values: _Values[Self.Value], like: Optional[ArcPointer[_FlatLayout]], plan: _FlatPlan) raises -> Self.Output:
         var leaves = _FlatLeaves[Self.Rs](values^, like, plan)
-        return _tuple_outputs[Self.Rs](leaves)
+        comptime Outputs = Self.Output
+
+        def field[i: Int]() raises {mut leaves} -> _TupleLeaf[Outputs.Ts[i]]:
+            return rebind_var[_TupleLeaf[Outputs.Ts[i]]](leaves.leaf[_TupleLeaf[Self.Rs.Ts[i]], i]())
+
+        return rebind_var[Outputs](_assemble[Outputs](field))
 
 
 def _tuple_arguments[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
@@ -995,115 +931,11 @@ def _tuple_arguments[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
     comptime n = As.Ts.length
     comptime assert len(Vs) == n, "Pass one tuple input per function argument leaf."
     comptime assert n <= 8, "vmap maps at most eight tuple argument leaves."
-    ref s = execution.sources
-    ref o = execution.offsets
-    # Common arities build the argument tuple directly.
-    comptime if n == 0:
-        return rebind_var[_Leaves[As]](Tuple())
-    elif n == 1:
-        return rebind_var[_Leaves[As]](Tuple(_argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0])))
-    elif n == 2:
-        return rebind_var[_Leaves[As]]((
-            _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
-            _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
-        ))
-    elif n == 3:
-        return rebind_var[_Leaves[As]]((
-            _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
-            _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
-            _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
-        ))
-    elif n == 4:
-        return rebind_var[_Leaves[As]]((
-            _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
-            _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
-            _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
-            _argument[_TupleLeaf[As.Ts[3]]](s[3], o[3], values[3]),
-        ))
-    elif n == 5:
-        return rebind_var[_Leaves[As]]((
-            _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
-            _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
-            _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
-            _argument[_TupleLeaf[As.Ts[3]]](s[3], o[3], values[3]),
-            _argument[_TupleLeaf[As.Ts[4]]](s[4], o[4], values[4]),
-        ))
-    elif n == 6:
-        return rebind_var[_Leaves[As]]((
-            _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
-            _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
-            _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
-            _argument[_TupleLeaf[As.Ts[3]]](s[3], o[3], values[3]),
-            _argument[_TupleLeaf[As.Ts[4]]](s[4], o[4], values[4]),
-            _argument[_TupleLeaf[As.Ts[5]]](s[5], o[5], values[5]),
-        ))
-    elif n == 7:
-        return rebind_var[_Leaves[As]]((
-            _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
-            _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
-            _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
-            _argument[_TupleLeaf[As.Ts[3]]](s[3], o[3], values[3]),
-            _argument[_TupleLeaf[As.Ts[4]]](s[4], o[4], values[4]),
-            _argument[_TupleLeaf[As.Ts[5]]](s[5], o[5], values[5]),
-            _argument[_TupleLeaf[As.Ts[6]]](s[6], o[6], values[6]),
-        ))
-    else:
-        return rebind_var[_Leaves[As]]((
-            _argument[_TupleLeaf[As.Ts[0]]](s[0], o[0], values[0]),
-            _argument[_TupleLeaf[As.Ts[1]]](s[1], o[1], values[1]),
-            _argument[_TupleLeaf[As.Ts[2]]](s[2], o[2], values[2]),
-            _argument[_TupleLeaf[As.Ts[3]]](s[3], o[3], values[3]),
-            _argument[_TupleLeaf[As.Ts[4]]](s[4], o[4], values[4]),
-            _argument[_TupleLeaf[As.Ts[5]]](s[5], o[5], values[5]),
-            _argument[_TupleLeaf[As.Ts[6]]](s[6], o[6], values[6]),
-            _argument[_TupleLeaf[As.Ts[7]]](s[7], o[7], values[7]),
-        ))
 
+    def field[i: Int]() raises {execution, values} -> _TupleLeaf[As.Ts[i]]:
+        return _argument[_TupleLeaf[As.Ts[i]]](execution.sources[i], execution.offsets[i], values[i])
 
-def _tuple_sources[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
-    values: Tuple[*Vs], mut kinds: List[Int],
-) raises -> List[_Source]:
-    comptime n = As.Ts.length
-    comptime assert len(Vs) == n, "Pass one tuple input per function argument leaf."
-    var sources = List[_Source](capacity=n)
-    comptime for i in range(n):
-        sources.append(_source_of(values[i]))
-        kinds.append(_leaf_kind[_TupleLeaf[As.Ts[i]]]())
-    return sources^
-
-
-def _single_source[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable](
-    value: V, mut kinds: List[Int],
-) raises -> List[_Source]:
-    var sources = List[_Source](capacity=1)
-    sources.append(_source_of(value))
-    kinds.append(_leaf_kind[T]())
-    return sources^
-
-
-def _pair_sources[T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable](
-    first: V, second: W, mut kinds: List[Int],
-) raises -> List[_Source]:
-    var sources = List[_Source](capacity=2)
-    sources.append(_source_of(first))
-    sources.append(_source_of(second))
-    kinds.append(_leaf_kind[T]())
-    kinds.append(_leaf_kind[U]())
-    return sources^
-
-
-def _triple_sources[
-    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
-    A: ImplicitlyCopyable & Deinitable, B: ImplicitlyCopyable & Deinitable, D: ImplicitlyCopyable & Deinitable,
-](first: A, second: B, third: D, mut kinds: List[Int]) raises -> List[_Source]:
-    var sources = List[_Source](capacity=3)
-    sources.append(_source_of(first))
-    sources.append(_source_of(second))
-    sources.append(_source_of(third))
-    kinds.append(_leaf_kind[T]())
-    kinds.append(_leaf_kind[U]())
-    kinds.append(_leaf_kind[W]())
-    return sources^
+    return _assemble[As](field)
 
 
 # ---------------------------------------------------------------- flat fast path
@@ -1386,11 +1218,11 @@ def _plan(
 def _flat_argument[T: ImplicitlyCopyable & Deinitable]() -> Bool:
     """Whether a flat run can pass this parameter: a number, or a batch view."""
     comptime kind = _leaf_kind[T]()
-    return kind == _NUMBER or kind == _BATCH
+    return kind == _LeafKind.number or kind == _LeafKind.batch
 
 
 def _batch_parameter[T: ImplicitlyCopyable & Deinitable]() -> Int:
-    return 1 if _leaf_kind[T]() == _BATCH else 0
+    return 1 if _leaf_kind[T]() == _LeafKind.batch else 0
 
 
 @fieldwise_init
@@ -1455,14 +1287,14 @@ struct _FlatInput[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & De
             ref batch = rebind[Batch[_Element[Self.V]]](value)
             self.elements = batch._owner
         else:
-            comptime assert _leaf_kind[Self.T]() != _BATCH, "A batch argument needs a batch input."
+            comptime assert _leaf_kind[Self.T]() != _LeafKind.batch, "A batch argument needs a batch input."
             self.held.append(_scalar_argument[Self.T](value))
 
     def __init__(out self, value: Self.V, plan: _FlatPlan, argument: Int) raises:
         self = Self(value)
         comptime if conforms_to(Self.V, _BatchShape):
             ref batch = rebind[Batch[_Element[Self.V]]](value)
-            comptime if _leaf_kind[Self.T]() == _BATCH:
+            comptime if _leaf_kind[Self.T]() == _LeafKind.batch:
                 comptime assert _Element[Self.V] == _Element[Self.T], "vmap argument and input must have the same numeric element type."
                 # The axes the levels did not map, as the general path keeps them.
                 var layout = batch._layout[]
@@ -1535,7 +1367,7 @@ struct _FlatInput[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & De
         itself, a converted copy, or for a batch parameter a view starting there."""
         comptime if not conforms_to(Self.V, _BatchShape):
             return _borrow_values[ImmOrigin(origin_of(self))](self.held)[0]
-        elif _leaf_kind[Self.T]() == _BATCH:
+        elif _leaf_kind[Self.T]() == _LeafKind.batch:
             ref view = self.view[0]
             var layout = view.layout
             layout.offset = position
@@ -1605,100 +1437,105 @@ def _nest_levels(
     return outer^
 
 
+def _general_plan[As: type_of(Tuple), Results: _MappingResults, *Vs: ImplicitlyCopyable & Deinitable](
+    levels: List[_Level], *values: *Vs,
+) raises -> _Execution:
+    """Plan and check the outputs before converting any scalar arguments."""
+    comptime assert len(Vs) == As.Ts.length, "Pass one tuple input per function argument leaf."
+    var sources = List[_Source](capacity=len(Vs))
+    comptime for i in range(len(Vs)):
+        sources.append(_Source(_leaf_kind[_TupleLeaf[As.Ts[i]]](), values[i]))
+    return _checked_plan[Results](levels, sources^)
+
+
+def _checked_plan[Results: _MappingResults](levels: List[_Level], var sources: List[_Source]) raises -> _Execution:
+    var execution = _prepare(sources^, levels)
+    execution.collectors = Results.collectors()
+    _check_outputs(execution.collectors, levels, execution.counts)
+    return execution^
+
+
+def _execute[Results: _MappingResults, F: def(_Execution) raises -> Results.Value](
+    levels: List[_Level], mut execution: _Execution, invoke: F,
+) raises -> Results.Output:
+    """The readers live in the caller. Only the current result changes hands."""
+    for _ in range(execution.total):
+        try:
+            var value = invoke(execution)
+            Results.collect(execution.collectors, value^)
+        except error:
+            raise execution.failure(error)
+        execution.advance()
+    return Results.finish(execution.collectors, levels, execution.counts)
+
+
 def _run_map1[
     T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, Results: _MappingResults, V: _MapArgument & ImplicitlyCopyable & Deinitable,
     function: def(T, /, *, context: C) raises thin -> Results.Value,
 ](levels: List[_Level], value: V, context: C) raises -> Results.Output:
-    comptime if _flat_argument[T]() and Results.flat:
-        var plan = _flat_plan1[T, V](levels, value, Results.count)
+    comptime As = Tuple[T]
+    comptime if _flat_arguments[As]() and Results.flat:
+        var plan = _flat_plan[As](levels, Results.count, value)
         if plan.count >= 0:
             return _flat_run1[T, C, Results, V, function](value, plan, context)
-    var kinds = List[Int]()
-    var execution = _prepare(_single_source[T](value, kinds), levels, kinds)
-    var collectors = Results.collectors()
-    _check_outputs(collectors, levels, execution.counts)
-    var a = _Reader[T, V](execution.sources[0], value)
-    for _ in range(execution.total):
-        try:
-            Results.collect(collectors, function(
-                a.read(execution.sources[0], execution.offsets[0], value), context=context,
-            ))
-        except error:
-            raise execution.failure(error)
-        execution.advance()
-    return Results.finish(collectors^, levels, execution.counts)
+    var execution = _general_plan[As, Results](levels, value)
+    var a = _Reader[T, V](value)
+
+    def invoke(run: _Execution) raises {mut a, value, context} -> Results.Value:
+        return function(
+            a.read[0](run, value),
+            context=context,
+        )
+
+    return _execute[Results](levels, execution, invoke)
 
 
 def _run_map2[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, Results: _MappingResults, V: _MapArgument & ImplicitlyCopyable & Deinitable, W: _MapArgument & ImplicitlyCopyable & Deinitable,
     function: def(T, U, /, *, context: C) raises thin -> Results.Value,
 ](levels: List[_Level], first: V, second: W, context: C) raises -> Results.Output:
-    comptime if _flat_argument[T]() and _flat_argument[U]() and Results.flat:
-        var plan = _flat_plan2[T, U](levels, first, second, Results.count)
+    comptime As = Tuple[T, U]
+    comptime if _flat_arguments[As]() and Results.flat:
+        var plan = _flat_plan[As](levels, Results.count, first, second)
         if plan.count >= 0:
             return _flat_run2[T, U, C, Results, V, W, function](first, second, plan, context)
-    var kinds = List[Int]()
-    var execution = _prepare(_pair_sources[T, U](first, second, kinds), levels, kinds)
-    var collectors = Results.collectors()
-    _check_outputs(collectors, levels, execution.counts)
-    var a = _Reader[T, V](execution.sources[0], first)
-    var b = _Reader[U, W](execution.sources[1], second)
-    for _ in range(execution.total):
-        try:
-            Results.collect(collectors, function(
-                a.read(execution.sources[0], execution.offsets[0], first),
-                b.read(execution.sources[1], execution.offsets[1], second),
-                context=context,
-            ))
-        except error:
-            raise execution.failure(error)
-        execution.advance()
-    return Results.finish(collectors^, levels, execution.counts)
+    var execution = _general_plan[As, Results](levels, first, second)
+    var a = _Reader[T, V](first)
+    var b = _Reader[U, W](second)
+
+    def invoke(run: _Execution) raises {mut a, mut b, first, second, context} -> Results.Value:
+        return function(
+            a.read[0](run, first),
+            b.read[1](run, second),
+            context=context,
+        )
+
+    return _execute[Results](levels, execution, invoke)
 
 
 def _run_map3[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, Results: _MappingResults, A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable,
     function: def(T, U, W, /, *, context: C) raises thin -> Results.Value,
 ](levels: List[_Level], first: A, second: B, third: D, context: C) raises -> Results.Output:
-    comptime if _flat_argument[T]() and _flat_argument[U]() and _flat_argument[W]() and Results.flat:
-        var plan = _flat_plan3[T, U, W](levels, first, second, third, Results.count)
+    comptime As = Tuple[T, U, W]
+    comptime if _flat_arguments[As]() and Results.flat:
+        var plan = _flat_plan[As](levels, Results.count, first, second, third)
         if plan.count >= 0:
             return _flat_run3[T, U, W, C, Results, A, B, D, function](first, second, third, plan, context)
-    var kinds = List[Int]()
-    var execution = _prepare(_triple_sources[T, U, W](first, second, third, kinds), levels, kinds)
-    var collectors = Results.collectors()
-    _check_outputs(collectors, levels, execution.counts)
-    var a = _Reader[T, A](execution.sources[0], first)
-    var b = _Reader[U, B](execution.sources[1], second)
-    var c = _Reader[W, D](execution.sources[2], third)
-    for _ in range(execution.total):
-        try:
-            Results.collect(collectors, function(
-                a.read(execution.sources[0], execution.offsets[0], first),
-                b.read(execution.sources[1], execution.offsets[1], second),
-                c.read(execution.sources[2], execution.offsets[2], third),
-                context=context,
-            ))
-        except error:
-            raise execution.failure(error)
-        execution.advance()
-    return Results.finish(collectors^, levels, execution.counts)
+    var execution = _general_plan[As, Results](levels, first, second, third)
+    var a = _Reader[T, A](first)
+    var b = _Reader[U, B](second)
+    var c = _Reader[W, D](third)
 
+    def invoke(run: _Execution) raises {mut a, mut b, mut c, first, second, third, context} -> Results.Value:
+        return function(
+            a.read[0](run, first),
+            b.read[1](run, second),
+            c.read[2](run, third),
+            context=context,
+        )
 
-def _quad_sources[
-    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
-    A: ImplicitlyCopyable & Deinitable, B: ImplicitlyCopyable & Deinitable, D: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable & Deinitable,
-](first: A, second: B, third: D, fourth: E, mut kinds: List[Int]) raises -> List[_Source]:
-    var sources = List[_Source](capacity=4)
-    sources.append(_source_of(first))
-    sources.append(_source_of(second))
-    sources.append(_source_of(third))
-    sources.append(_source_of(fourth))
-    kinds.append(_leaf_kind[T]())
-    kinds.append(_leaf_kind[U]())
-    kinds.append(_leaf_kind[W]())
-    kinds.append(_leaf_kind[X]())
-    return sources^
+    return _execute[Results](levels, execution, invoke)
 
 
 def _run_map4[
@@ -1709,27 +1546,22 @@ def _run_map4[
 ](levels: List[_Level], first: A, second: B, third: D, fourth: E, context: C) raises -> Results.Output:
     """Four arguments take the general path only: such functions, like
     hyp2f1, cost far more per call than the flat loops save."""
-    var kinds = List[Int]()
-    var execution = _prepare(_quad_sources[T, U, W, X](first, second, third, fourth, kinds), levels, kinds)
-    var collectors = Results.collectors()
-    _check_outputs(collectors, levels, execution.counts)
-    var a = _Reader[T, A](execution.sources[0], first)
-    var b = _Reader[U, B](execution.sources[1], second)
-    var c = _Reader[W, D](execution.sources[2], third)
-    var d = _Reader[X, E](execution.sources[3], fourth)
-    for _ in range(execution.total):
-        try:
-            Results.collect(collectors, function(
-                a.read(execution.sources[0], execution.offsets[0], first),
-                b.read(execution.sources[1], execution.offsets[1], second),
-                c.read(execution.sources[2], execution.offsets[2], third),
-                d.read(execution.sources[3], execution.offsets[3], fourth),
-                context=context,
-            ))
-        except error:
-            raise execution.failure(error)
-        execution.advance()
-    return Results.finish(collectors^, levels, execution.counts)
+    var execution = _general_plan[Tuple[T, U, W, X], Results](levels, first, second, third, fourth)
+    var a = _Reader[T, A](first)
+    var b = _Reader[U, B](second)
+    var c = _Reader[W, D](third)
+    var d = _Reader[X, E](fourth)
+
+    def invoke(run: _Execution) raises {mut a, mut b, mut c, mut d, first, second, third, fourth, context} -> Results.Value:
+        return function(
+            a.read[0](run, first),
+            b.read[1](run, second),
+            c.read[2](run, third),
+            d.read[3](run, fourth),
+            context=context,
+        )
+
+    return _execute[Results](levels, execution, invoke)
 
 
 def _run_tuple_map[
@@ -1737,150 +1569,127 @@ def _run_tuple_map[
     function: def(T, /, *, context: Bool) raises thin -> Results.Value, *Vs: ImplicitlyCopyable & Deinitable,
 ](levels: List[_Level], values: Tuple[*Vs]) raises -> Results.Output:
     comptime n = As.Ts.length
-    comptime if len(Vs) == n and _flat_tuple_leaves[As]() and Results.flat:
+    comptime if len(Vs) == n and _flat_arguments[As]() and Results.flat:
         comptime A = _TupleLeaf[As.Ts[0]]
         comptime if n == 1:
-            var plan = _flat_plan1[A, Vs[0]](levels, values[0], Results.count)
+            var plan = _flat_plan[As](levels, Results.count, values[0])
             if plan.count >= 0:
                 return _flat_run1[A, Bool, Results, Vs[0], _untuple1[T, A, Results.Value, function]](values[0], plan, False)
         elif n == 2:
             comptime B = _TupleLeaf[As.Ts[1]]
-            var plan = _flat_plan2[A, B](levels, values[0], values[1], Results.count)
+            var plan = _flat_plan[As](levels, Results.count, values[0], values[1])
             if plan.count >= 0:
                 return _flat_run2[A, B, Bool, Results, Vs[0], Vs[1], _untuple2[T, A, B, Results.Value, function]](values[0], values[1], plan, False)
         else:
             comptime B = _TupleLeaf[As.Ts[1]]
             comptime C = _TupleLeaf[As.Ts[2]]
-            var plan = _flat_plan3[A, B, C](levels, values[0], values[1], values[2], Results.count)
+            var plan = _flat_plan[As](levels, Results.count, values[0], values[1], values[2])
             if plan.count >= 0:
                 return _flat_run3[A, B, C, Bool, Results, Vs[0], Vs[1], Vs[2], _untuple3[T, A, B, C, Results.Value, function]](values[0], values[1], values[2], plan, False)
-    var kinds = List[Int]()
-    var execution = _prepare(_tuple_sources[As](values, kinds), levels, kinds)
-    var collectors = Results.collectors()
-    _check_outputs(collectors, levels, execution.counts)
-    for _ in range(execution.total):
-        try:
-            Results.collect(collectors, function(rebind_var[T](_tuple_arguments[As](execution, values)), context=False))
-        except error:
-            raise execution.failure(error)
-        execution.advance()
-    return Results.finish(collectors^, levels, execution.counts)
+    comptime assert len(Vs) == n, "Pass one tuple input per function argument leaf."
+    var sources = List[_Source](capacity=n)
+    comptime for i in range(n):
+        sources.append(_Source(_leaf_kind[_TupleLeaf[As.Ts[i]]](), values[i]))
+    var execution = _checked_plan[Results](levels, sources^)
+
+    def invoke(run: _Execution) raises {values} -> Results.Value:
+        return function(rebind_var[T](_tuple_arguments[As](run, values)), context=False)
+
+    return _execute[Results](levels, execution, invoke)
 
 
 # ---------------------------------------------------------------- mappings
 # One struct per callback signature and result form; nesting adds levels.
 
 
-struct _Map[
-    T: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
-    function: def(T) raises thin -> R,
-](Copyable, Movable):
-    """A one-argument callback returning one leaf."""
-    comptime Output = _LeafOutput[Self.R]
-    var levels: List[_Level]
-
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
+trait _Mapping(Copyable, Movable):
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]: ...
 
     def vmap(
         var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
         axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
     ) -> Self:
         """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
+        ref levels = self._levels_ref()
+        levels = _nest_levels(levels, in_axes^, out_axes^, axis_size, out_shape^)
         return self^
+
+
+@fieldwise_init
+struct _Map[
+    T: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
+    function: def(T) raises thin -> R,
+](_Mapping):
+    """A one-argument callback returning one leaf."""
+    comptime Output = _LeafOutput[Self.R]
+    var levels: List[_Level]
+
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[V: _MapArgument & ImplicitlyCopyable & Deinitable](self, value: V) raises -> Self.Output:
         return _run_map1[Self.T, Bool, _LeafResults[Self.R], V, _without_context[Self.T, Self.R, Self.function]](self.levels, value, False)
 
 
+@fieldwise_init
 struct _TupleResultMap[
     T: ImplicitlyCopyable & Deinitable, R: type_of(Tuple),
     function: def(T) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A one-argument callback returning a tuple of leaves."""
     comptime Output = _Outputs[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[V: _MapArgument & ImplicitlyCopyable & Deinitable](self, value: V) raises -> Self.Output:
         return _run_map1[Self.T, Bool, _TupleResults[Self.R], V, _tuple_without_context[Self.T, Self.R, Self.function]](self.levels, value, False)
 
 
+@fieldwise_init
 struct _TupleArgumentMap[
     T: _TupleArgument & ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
     function: def(T) raises thin -> R, As: type_of(Tuple),
-](Copyable, Movable):
+](_Mapping):
     """A callback taking a flat tuple (leaves As) and returning one leaf."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[*Vs: ImplicitlyCopyable & Deinitable](self, values: Tuple[*Vs]) raises -> Self.Output:
         return _run_tuple_map[Self.T, _LeafResults[Self.R], Self.As, _without_context[Self.T, Self.R, Self.function]](self.levels, values)
 
 
+@fieldwise_init
 struct _TupleArgumentResultMap[
     T: _TupleArgument & ImplicitlyCopyable & Deinitable, R: type_of(Tuple),
     function: def(T) raises thin -> R, As: type_of(Tuple),
-](Copyable, Movable):
+](_Mapping):
     """A callback taking a flat tuple (leaves As) and returning a tuple of leaves."""
     comptime Output = _Outputs[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[*Vs: ImplicitlyCopyable & Deinitable](self, values: Tuple[*Vs]) raises -> Self.Output:
         return _run_tuple_map[Self.T, _TupleResults[Self.R], Self.As, _tuple_without_context[Self.T, Self.R, Self.function]](self.levels, values)
 
 
+@fieldwise_init
 struct _Map2[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable,
     R: ImplicitlyCopyable & Deinitable, function: def(T, U) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A two-argument callback returning one leaf; each argument may be mapped or shared."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[V: _MapArgument & ImplicitlyCopyable & Deinitable, W: _MapArgument & ImplicitlyCopyable & Deinitable](
         self, first: V, second: W,
@@ -1888,24 +1697,17 @@ struct _Map2[
         return _run_map2[Self.T, Self.U, Bool, _LeafResults[Self.R], V, W, _without_context2[Self.T, Self.U, Self.R, Self.function]](self.levels, first, second, False)
 
 
+@fieldwise_init
 struct _TupleResultMap2[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable,
     R: type_of(Tuple), function: def(T, U) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A two-argument callback returning a tuple of leaves."""
     comptime Output = _Outputs[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[V: _MapArgument & ImplicitlyCopyable & Deinitable, W: _MapArgument & ImplicitlyCopyable & Deinitable](
         self, first: V, second: W,
@@ -1913,24 +1715,17 @@ struct _TupleResultMap2[
         return _run_map2[Self.T, Self.U, Bool, _TupleResults[Self.R], V, W, _tuple_without_context2[Self.T, Self.U, Self.R, Self.function]](self.levels, first, second, False)
 
 
+@fieldwise_init
 struct _MapC[
     T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
     R: ImplicitlyCopyable & Deinitable, function: def(T, /, *, context: C) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A one-argument callback with a context keyword, passed on every call."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[V: _MapArgument & ImplicitlyCopyable & Deinitable](
         self, value: V, *, context: Self.C = Self.C(),
@@ -1938,24 +1733,17 @@ struct _MapC[
         return _run_map1[Self.T, Self.C, _LeafResults[Self.R], V, Self.function](self.levels, value, context)
 
 
+@fieldwise_init
 struct _TupleResultMapC[
     T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
     R: type_of(Tuple), function: def(T, /, *, context: C) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A one-argument callback with a context keyword that returns a tuple of leaves."""
     comptime Output = _Outputs[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[V: _MapArgument & ImplicitlyCopyable & Deinitable](
         self, value: V, *, context: Self.C = Self.C(),
@@ -1963,25 +1751,18 @@ struct _TupleResultMapC[
         return _run_map1[Self.T, Self.C, _TupleResults[Self.R], V, Self.function](self.levels, value, context)
 
 
+@fieldwise_init
 struct _Map2C[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
     function: def(T, U, /, *, context: C) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A two-argument callback with a context keyword, passed on every call."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[V: _MapArgument & ImplicitlyCopyable & Deinitable, W: _MapArgument & ImplicitlyCopyable & Deinitable](
         self, first: V, second: W, *, context: Self.C = Self.C(),
@@ -1989,24 +1770,17 @@ struct _Map2C[
         return _run_map2[Self.T, Self.U, Self.C, _LeafResults[Self.R], V, W, Self.function](self.levels, first, second, context)
 
 
+@fieldwise_init
 struct _Map3[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
     R: ImplicitlyCopyable & Deinitable, function: def(T, U, W, /) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A three-argument callback returning one leaf."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[
         A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
@@ -2015,25 +1789,18 @@ struct _Map3[
         return _run_map3[Self.T, Self.U, Self.W, Bool, _LeafResults[Self.R], A, B, D, _without_context3[Self.T, Self.U, Self.W, Self.R, Self.function]](self.levels, first, second, third, False)
 
 
+@fieldwise_init
 struct _Map3C[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
     function: def(T, U, W, /, *, context: C) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A three-argument callback with a context keyword, passed on every call."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[
         A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
@@ -2042,24 +1809,17 @@ struct _Map3C[
         return _run_map3[Self.T, Self.U, Self.W, Self.C, _LeafResults[Self.R], A, B, D, Self.function](self.levels, first, second, third, context)
 
 
+@fieldwise_init
 struct _Map4[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
     X: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable, function: def(T, U, W, X, /) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A four-argument callback returning one leaf."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[
         A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
@@ -2068,25 +1828,18 @@ struct _Map4[
         return _run_map4[Self.T, Self.U, Self.W, Self.X, Bool, _LeafResults[Self.R], A, B, D, E, _without_context4[Self.T, Self.U, Self.W, Self.X, Self.R, Self.function]](self.levels, first, second, third, fourth, False)
 
 
+@fieldwise_init
 struct _Map4C[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
     X: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
     function: def(T, U, W, X, /, *, context: C) raises thin -> R,
-](Copyable, Movable):
+](_Mapping):
     """A four-argument callback with a context keyword, passed on every call."""
     comptime Output = _LeafOutput[Self.R]
     var levels: List[_Level]
 
-    def __init__(out self, var levels: List[_Level]):
-        self.levels = levels^
-
-    def vmap(
-        var self, *, var in_axes: _AxisLevels = {}, var out_axes: _AxisLevels = {},
-        axis_size: Optional[Int] = None, var out_shape: _Shapes = {},
-    ) -> Self:
-        """Map this mapped function over one more outer axis (or several, listed innermost first)."""
-        self.levels = _nest_levels(self.levels, in_axes^, out_axes^, axis_size, out_shape^)
-        return self^
+    def _levels_ref[o: MutOrigin, //](ref[o] self) -> ref[o] List[_Level]:
+        return self.levels
 
     def __call__[
         A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
@@ -2229,69 +1982,21 @@ struct _FlatErrors[origin: Origin[mut=False]](_ElementErrors):
         ))
 
 
-def _flat_plan1[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable](
-    levels: List[_Level], first: V, results: Int = 1,
+def _flat_plan[As: type_of(Tuple), *Vs: ImplicitlyCopyable & Deinitable](
+    levels: List[_Level], results: Int, *values: *Vs,
 ) raises -> _FlatPlan:
-    var plan = _plan(levels, [_layout_of(first)], results, _batch_parameter[T]())
+    comptime assert len(Vs) == As.Ts.length
+    var layouts = List[Optional[ArcPointer[_FlatLayout]]](capacity=len(Vs))
+    var batches = 0
+    comptime for i in range(len(Vs)):
+        layouts.append(_layout_of(values[i]))
+        batches |= _batch_parameter[_TupleLeaf[As.Ts[i]]]() << i
+    var plan = _plan(levels, layouts, results, batches)
     if plan.count >= 0:
-        # Scalar arguments convert once, before any call, as before.
-        _ = _FlatInput[T, V](first, plan, 0)
+        # Validate conversions in argument order, even for an empty run.
+        comptime for i in range(len(Vs)):
+            _ = _FlatInput[_TupleLeaf[As.Ts[i]], Vs[i]](values[i], plan, i)
     return plan^
-
-
-def _flat_plan2[
-    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable,
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
-](levels: List[_Level], first: V, second: W, results: Int = 1) raises -> _FlatPlan:
-    var plan = _plan(levels, [_layout_of(first), _layout_of(second)], results, _batch_parameter[T]() | _batch_parameter[U]() << 1)
-    if plan.count >= 0:
-        _ = _FlatInput[T, V](first, plan, 0)
-        _ = _FlatInput[U, W](second, plan, 1)
-    return plan^
-
-
-def _flat_plan3[
-    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
-    V: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable,
-](levels: List[_Level], first: V, second: X, third: Y, results: Int = 1) raises -> _FlatPlan:
-    var batches = _batch_parameter[T]() | _batch_parameter[U]() << 1 | _batch_parameter[W]() << 2
-    var plan = _plan(levels, [_layout_of(first), _layout_of(second), _layout_of(third)], results, batches)
-    if plan.count >= 0:
-        _ = _FlatInput[T, V](first, plan, 0)
-        _ = _FlatInput[U, X](second, plan, 1)
-        _ = _FlatInput[W, Y](third, plan, 2)
-    return plan^
-
-
-def _flat_values1[
-    T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable,
-    function: def(T, /, *, context: C) raises thin -> R,
-](first: V, plan: _FlatPlan, context: C) raises -> _Values[R]:
-    """Every call's result in order, or the error the sequential loop raises first."""
-    return _execute_values[_FlatKernel1[T, C, R, V, function]](
-        _ParallelArgs[V, Bool, Bool, C](first, False, False, context, plan.copy()),
-        plan.count, _FlatErrors(Pointer(to=plan)), probe=True,
-    )
-
-
-def _flat_values2[
-    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
-    function: def(T, U, /, *, context: C) raises thin -> R,
-](first: V, second: W, plan: _FlatPlan, context: C) raises -> _Values[R]:
-    return _execute_values[_FlatKernel2[T, U, C, R, V, W, function]](
-        _ParallelArgs[V, W, Bool, C](first, second, False, context, plan.copy()),
-        plan.count, _FlatErrors(Pointer(to=plan)), probe=True,
-    )
-
-
-def _flat_values3[
-    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable,
-    function: def(T, U, W, /, *, context: C) raises thin -> R,
-](first: V, second: X, third: Y, plan: _FlatPlan, context: C) raises -> _Values[R]:
-    return _execute_values[_FlatKernel3[T, U, W, C, R, V, X, Y, function]](
-        _ParallelArgs[V, X, Y, C](first, second, third, context, plan.copy()),
-        plan.count, _FlatErrors(Pointer(to=plan)), probe=True,
-    )
 
 
 def _flat_leaf[R: ImplicitlyCopyable & Deinitable](
@@ -2320,14 +2025,21 @@ def _flat_run1[
     T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, Results: _MappingResults, V: ImplicitlyCopyable & Deinitable,
     function: def(T, /, *, context: C) raises thin -> Results.Value,
 ](first: V, plan: _FlatPlan, context: C) raises -> Results.Output:
-    return Results.finish_flat(_flat_values1[T, C, Results.Value, V, function](first, plan, context), _layout_of(first), plan)
+    var values = _execute_values[_FlatKernel1[T, C, Results.Value, V, function]](
+        _ParallelArgs[V, Bool, Bool, C](first, False, False, context, plan.copy()),
+        plan.count, _FlatErrors(Pointer(to=plan)), probe=True,
+    )
+    return Results.finish_flat(values^, _layout_of(first), plan)
 
 
 def _flat_run2[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, Results: _MappingResults, V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
     function: def(T, U, /, *, context: C) raises thin -> Results.Value,
 ](first: V, second: W, plan: _FlatPlan, context: C) raises -> Results.Output:
-    var values = _flat_values2[T, U, C, Results.Value, V, W, function](first, second, plan, context)
+    var values = _execute_values[_FlatKernel2[T, U, C, Results.Value, V, W, function]](
+        _ParallelArgs[V, W, Bool, C](first, second, False, context, plan.copy()),
+        plan.count, _FlatErrors(Pointer(to=plan)), probe=True,
+    )
     return Results.finish_flat(values^, _result_layout(first, second), plan)
 
 
@@ -2335,7 +2047,10 @@ def _flat_run3[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, Results: _MappingResults, V: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable,
     function: def(T, U, W, /, *, context: C) raises thin -> Results.Value,
 ](first: V, second: X, third: Y, plan: _FlatPlan, context: C) raises -> Results.Output:
-    var values = _flat_values3[T, U, W, C, Results.Value, V, X, Y, function](first, second, third, plan, context)
+    var values = _execute_values[_FlatKernel3[T, U, W, C, Results.Value, V, X, Y, function]](
+        _ParallelArgs[V, X, Y, C](first, second, third, context, plan.copy()),
+        plan.count, _FlatErrors(Pointer(to=plan)), probe=True,
+    )
     return Results.finish_flat(values^, _result_layout(first, second) or _layout_of(third), plan)
 
 
@@ -2346,7 +2061,7 @@ comptime _Leaves[Rs: type_of(Tuple)] = downcast[Rs, ImplicitlyCopyable & Deinita
 
 def _flat_result[R: ImplicitlyCopyable & Deinitable]() -> Bool:
     """Whether a flat run can collect a result: a number, or a Bool into a Mask."""
-    return _leaf_kind[R]() == _NUMBER or R == Bool
+    return _leaf_kind[R]() == _LeafKind.number or R == Bool
 
 
 def _flat_results[Rs: type_of(Tuple)]() -> Bool:
@@ -2354,7 +2069,7 @@ def _flat_results[Rs: type_of(Tuple)]() -> Bool:
     comptime if Rs.Ts.length == 0:
         return False
     comptime for j in range(Rs.Ts.length):
-        comptime if _leaf_kind[_TupleLeaf[Rs.Ts[j]]]() != _NUMBER and _TupleLeaf[Rs.Ts[j]] != Bool:
+        comptime if _leaf_kind[_TupleLeaf[Rs.Ts[j]]]() != _LeafKind.number and _TupleLeaf[Rs.Ts[j]] != Bool:
             return False
     return True
 
@@ -2438,8 +2153,8 @@ struct _FlatLeaves[Rs: type_of(Tuple)](Movable):
 # its leaves; each call rebuilds the tuple from copies, as _tuple_arguments does.
 
 
-def _flat_tuple_leaves[As: type_of(Tuple)]() -> Bool:
-    """Whether a tuple argument's leaves can run flat: one to three numbers or batches."""
+def _flat_arguments[As: type_of(Tuple)]() -> Bool:
+    """Flat kernels accept one to three numbers or batches."""
     comptime n = As.Ts.length
     comptime if n == 0 or n > 3:
         return False

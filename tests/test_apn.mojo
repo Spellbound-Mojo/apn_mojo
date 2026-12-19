@@ -29,7 +29,7 @@ from apn_mojo.integer.math import _math_scalar
 from apn_mojo.integer.number_theory import _sqrt_rem
 from apn_mojo.integer.compound import _axpy
 from apn_mojo.batch.reductions import _reduce, _dot
-from apn_mojo.batch.mapping import _Result
+from apn_mojo.batch.mapping import _LeafOutput, _MappingLeaf
 from apn_mojo.float.status import NumericStatus
 from apn_mojo.float._arithmetic import _float_operation, _float_sum
 from apn_mojo.float._accumulator import _ExactAccumulator
@@ -1838,7 +1838,7 @@ def _tensor_family_product[T: ImplicitlyCopyable & Deinitable](x: T, y: T) raise
 
 def _check_tensor_family[T: ImplicitlyCopyable & Deinitable & Equatable & Writable](values: List[T]) raises:
     comptime assert T == Integer or T == Rational or T == Float or T == Complex
-    comptime assert _Result[T].Output == Batch[T]
+    comptime assert _LeafOutput[T] == Batch[T]
     var tensor = _Tensor[T](values.copy(), [len(values)])
     var result = _tensor_map[_tensor_family_product[T]](tensor, tensor)
     def square_value(x: T) raises -> T:
@@ -2526,7 +2526,7 @@ def test_public_tensor_vmap_axes_shapes_and_snapshots() raises:
     assert_equal(empty_result.reshape([0])._float_input().default_format(), FloatFormat(128))
 
 
-def _check_structured_vmap_family[T: ImplicitlyCopyable & Deinitable](values: List[T]) raises where (_Result[T].leaf):
+def _check_structured_vmap_family[T: ImplicitlyCopyable & Deinitable](values: List[T]) raises where (_MappingLeaf[T]):
     var source = Batch[T](values)
     def identity(x: T) raises -> T:
         return x

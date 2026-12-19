@@ -1,7 +1,7 @@
 """Result collection preserves borrowing, cleanup and family-independent mapping."""
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_raises
-from apn_mojo import Batch, Integer, Ball, Mask, vmap
+from apn_mojo import ArithmeticContext, Batch, Integer, Ball, Mask, vmap
 
 
 def _owners(x: Integer) -> Tuple[Integer, Bool]:
@@ -160,6 +160,103 @@ def test_unmapped_masks_reuse_storage() raises:
     var repeated = vmap[_shared_storage](in_axes=(None, None), axis_size=2)(mask, mask)
     assert_equal(repeated.to_list(), [True, True])
     assert_equal(mask._storage.count(), owners)
+
+
+def _four(a: Integer, b: Integer, c: Integer, d: Integer) raises -> Integer:
+    if a == d:
+        raise Error("fourth argument matched")
+    return a - b + c - d
+
+
+def _four_context(
+    a: Integer, b: Integer, c: Integer, d: Integer, *, context: Optional[ArithmeticContext] = None,
+) raises -> Integer:
+    return _four(a, b, c, d) if context else d
+
+
+def _three_context(a: Integer, b: Integer, c: Integer, *, context: Optional[ArithmeticContext] = None) raises -> Integer:
+    return a + b - c if context else c
+
+
+def _two_context(a: Integer, b: Integer, *, context: Optional[ArithmeticContext] = None) -> Integer:
+    return a if context else b
+
+
+def _context_pair(a: Integer, *, context: Optional[ArithmeticContext] = None) -> Tuple[Integer, Bool]:
+    return (a, Bool(context))
+
+
+def _maybe(a: Integer, b: Integer) -> Optional[Integer]:
+    if a > b:
+        return a
+    return None
+
+
+def test_context_and_optional_adapters_preserve_argument_order() raises:
+    var xs = Batch[Integer]([1, 2, 3])
+    var ctx = ArithmeticContext()
+    for forced in [False, True]:
+        var size: Optional[Int] = 3 if forced else None
+        var pair = vmap[_context_pair](axis_size=size)(xs[::-1], context=ctx)
+        assert_equal(pair[0].to_list(), xs[::-1].to_list())
+        assert_true(pair[1].all())
+        assert_equal(vmap[_two_context](axis_size=size)(xs, 7, context=ctx).to_list(), xs.to_list())
+        var three = vmap[_three_context](axis_size=size)(xs, 7, xs[::-1], context=ctx)
+        assert_equal(three.to_list(), [Integer(5), Integer(7), Integer(9)])
+        var maybe = vmap[_maybe](axis_size=size)(xs, 2)
+        assert_equal(maybe[0].to_list(), [Integer(0), Integer(0), Integer(3)])
+        assert_equal(maybe[1].to_list(), [False, False, True])
+    var matrix = xs.reshape([1, 3])
+    var four = vmap[_four_context]().vmap(in_axes=-1)
+    assert_equal(four(matrix, 1, 3, 7)[2, 0], 7)
+    assert_equal(four(matrix, 1, 3, 7, context=ctx)[2, 0], -2)
+    assert_equal(four(matrix.slice(1, stop=0), 1, 3, 7, context=ctx).shape(), [0, 1])
+    with assert_raises(contains="vmap failed at mapped index 1: vmap failed at mapped index 0: fourth argument matched"):
+        _ = vmap[_four]().vmap(in_axes=-1)(matrix, 1, 3, 2)
+
+
+comptime _Eight = Tuple[Integer, Bool, Integer, Bool, Integer, Bool, Integer, Bool]
+
+
+def _reverse_pairs(x: _Eight) -> _Eight:
+    return (x[6], x[7], x[4], x[5], x[2], x[3], x[0], x[1])
+
+
+def _triple_sum(x: Tuple[Integer, Integer, Integer]) raises -> Integer:
+    return x[0] + x[1] + x[2]
+
+
+def test_tuple_inputs_and_outputs_at_arity_limits() raises:
+    var xs = Batch[Integer]([1, 2, 3])
+    var marks = Mask([True, False, False])
+    var result = vmap[_reverse_pairs]()((xs, marks, xs, marks, xs, marks, xs[::-1], ~marks))
+    assert_equal(result[0].to_list(), xs[::-1].to_list())
+    assert_equal(result[1].to_list(), (~marks).to_list())
+    assert_equal(result[6].to_list(), xs.to_list())
+    assert_equal(result[7].to_list(), marks.to_list())
+    for forced in [False, True]:
+        var size: Optional[Int] = 3 if forced else None
+        var total = vmap[_triple_sum](axis_size=size)((xs, xs[::-1], Integer(5)))
+        assert_equal(total.to_list(), [Integer(9), Integer(9), Integer(9)])
+
+
+def _row_pair(row: Batch[Integer]) raises -> Tuple[Batch[Integer], Mask]:
+    return (row[::-1], row > 0)
+
+
+def test_strided_batch_views_and_failure_finishing_second_field() raises:
+    var matrix = Batch[Integer]([1, -2, 3, -4, 5, -6]).reshape([2, 3])
+    var owners = matrix._owner.count()
+    var result = vmap[_row_pair](in_axes=-1)(matrix)
+    assert_equal(result[0].to_list(), [Integer(-4), Integer(1), Integer(5), Integer(-2), Integer(-6), Integer(3)])
+    assert_equal(result[1].to_list(), [True, False, False, True, True, False])
+    var empty = matrix.slice(0, stop=0)
+    with assert_raises(contains="Empty mask mapping needs out_shape"):
+        result = vmap[_row_pair](out_shape=([3], None))(empty)
+    assert_equal(result[0].shape(), [3, 2])
+    assert_equal(result[1].shape(), [3, 2])
+    _ = empty^
+    assert_equal(matrix._owner.count(), owners)
 
 
 def main() raises:
