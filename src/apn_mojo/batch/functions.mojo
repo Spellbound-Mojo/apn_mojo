@@ -120,21 +120,18 @@ comptime _Batched[V: AnyType] = conforms_to(V, _BatchShape)
 comptime _Exact[T: ImplicitlyCopyable & Deinitable] = T == Integer or T == Rational
 comptime _Real[T: ImplicitlyCopyable & Deinitable] = _Exact[T] or T == Float
 comptime _Balls[T: ImplicitlyCopyable & Deinitable] = T == Ball or T == ComplexBall
-# What a function of these elements returns: balls and Complex numbers keep
-# their family, and exact values give correctly rounded Floats.
-comptime _Mapped[T: ImplicitlyCopyable & Deinitable] = (
-    Ball if T == Ball else ComplexBall if T == ComplexBall else Complex if T == Complex else Float
-)
 # The context that family's functions take.
 comptime _ContextOf[T: ImplicitlyCopyable & Deinitable] = (
     Optional[BallContext] if _Balls[T] else _ComplexContextArgument if T == Complex else Optional[ArithmeticContext]
 )
-# The mapped family of two values together, as the scalar adapters join them.
+# Rounded functions start at Float. A ball needs an enclosure, and a
+# complex operand needs both components, even if the other operand is real.
 comptime _Joint[A: ImplicitlyCopyable & Deinitable, B: ImplicitlyCopyable & Deinitable] = (
     ComplexBall if A == ComplexBall or B == ComplexBall or (
         (A == Ball or B == Ball) and (A == Complex or B == Complex)
     ) else Ball if A == Ball or B == Ball else Complex if A == Complex or B == Complex else Float
 )
+comptime _Mapped[T: ImplicitlyCopyable & Deinitable] = _Joint[T, Float]
 comptime _Pair[A: ImplicitlyCopyable & Deinitable, B: ImplicitlyCopyable & Deinitable] = _Joint[
     _FamilyOf[A], _FamilyOf[B]
 ]
@@ -157,11 +154,10 @@ comptime _Arithmetic[A: ImplicitlyCopyable & Deinitable, B: ImplicitlyCopyable &
 )
 comptime _BallContextType[C: AnyType] = C == BallContext or C == Optional[BallContext]
 comptime _ComplexContextType[C: AnyType] = C == ComplexContext or C == Optional[ComplexContext] or C == _ComplexContextArgument
-# The family of values F under an explicit context of type C.
-comptime _WithContext[F: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable] = (
-    (ComplexBall if F == Complex or F == ComplexBall else Ball) if _BallContextType[C] else
-    Complex if F == Complex or _ComplexContextType[C] else Float
-)
+# An explicit context contributes its family to the same rounded join.
+comptime _WithContext[F: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable] = _Joint[
+    F, Ball if _BallContextType[C] else Complex if _ComplexContextType[C] else Float
+]
 # Magnitudes and angles: Complex gives Float, balls give Ball, others keep their family.
 comptime _Magnitude[T: ImplicitlyCopyable & Deinitable] = Ball if _Balls[T] else Float if T == Complex else T
 
