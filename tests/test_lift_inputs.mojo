@@ -3,6 +3,7 @@
 from std.testing import TestSuite, assert_equal, assert_true, assert_raises
 from apn_mojo import Batch, Integer, Rational, Float, Complex, Ball, ComplexBall, BallContext, ArithmeticContext, ComplexContext, FloatFormat, lift, vmap
 from apn_mojo import integer, rational, float, complex, ball, complex_ball
+from apn_mojo.batch._lanes import _CHUNK
 
 
 def test_calls_share_exact_adapters_and_scalar_broadcasting() raises:
@@ -140,10 +141,77 @@ def test_mixed_fold_axes_and_ordered_rounding() raises:
     assert_equal(lift[rational.add](associative=True).reduce(long, axis=None), Rational(expected))
 
 
+def test_mixed_fold_rounds_emitted_values_but_keeps_the_working_value() raises:
+    var c = ArithmeticContext(format=FloatFormat(8))
+    var xs = Batch[Integer]([257, 0, -256])
+    var identity = Float(257)
+    var exact = lift[float.add](identity=identity)
+    var ordered = lift[float.add](identity=identity, exact=False)
+    assert_equal(exact.reduce(xs[:0], axis=None, context=c).to_json(), identity.to_json())
+    assert_equal(exact.reduce(xs[:0], axis=None, initial=identity, context=c).to_json(), Float(256, context=c).to_json())
+    assert_equal(ordered.reduce(xs[:0], axis=None, initial=identity, context=c).to_json(), identity.to_json())
+    assert_equal(exact.accumulate(xs, context=c).to_list(), [Float(256), Float(256), Float(1)])
+    assert_equal(ordered.accumulate(xs, context=c).to_list(), [Float(256), Float(256), Float(0)])
+    assert_equal(ordered.accumulate(xs[::2], context=c)[1], Float(1))
+
+    # Full chunks followed by a singleton exercise both kinds of right operand.
+    var chunks = Batch[Integer]([Integer(0) for _ in range(_CHUNK * _CHUNK + 1)])
+    chunks[0] = 257
+    chunks[_CHUNK] = -512
+    chunks[-1] = 257
+    assert_equal(lift[float.add](associative=True).reduce(chunks, axis=None, context=c), Float(2))
+
+
+def test_mixed_complex_fold_merges_component_formats_in_input_order() raises:
+    var low = ArithmeticContext(format=FloatFormat(8))
+    var mid = ArithmeticContext(format=FloatFormat(12))
+    var high = ArithmeticContext(format=FloatFormat(17))
+    var z = Complex(1, 2, context=ComplexContext(real=low, imag=high))
+    var xs = Batch[Float]([Float(257, context=mid), Float(-256, context=low)])
+    var f = lift[complex.add]()
+    var singleton = f.reduce(xs[:1], axis=None)
+    assert_equal(singleton.real_format(), mid.format())
+    assert_equal(singleton.imag_format(), mid.format())
+    var result = f.reduce(xs, axis=None, initial=z)
+    assert_equal(result, Complex(2, 2))
+    assert_equal(result.real_format(), mid.format())
+    assert_equal(result.imag_format(), high.format())
+    xs[1] = Float(1, context=ArithmeticContext(format=FloatFormat(12, emin=-8, emax=8)))
+    with assert_raises(contains="reduce failed at index [1]: FormatMismatch"):
+        _ = f.reduce(xs, axis=None, initial=z)
+
+
 def _fail(x: Rational, y: Rational) raises -> Rational:
     if y == Rational(13):
         raise Error("unlucky")
     return x + y
+
+
+def test_mixed_chunk_failures_report_first_step_or_combine() raises:
+    comptime last = _CHUNK * _CHUNK
+    comptime first = last // 2 + 1
+    var xs = Batch[Integer]([Integer(0) for _ in range(last + 1)])
+    var wide = Integer(1) << 600
+    xs[0] = wide
+    var count = wide._storage[Integer._Shared].count()
+    var f = lift[_fail](associative=True)
+    var destination = Rational(99)
+    xs[first] = 13
+    xs[last - 1] = 13
+    with assert_raises(contains=String("reduce failed at index [", first, "]: unlucky")):
+        destination = f.reduce(xs, axis=None)
+    assert_equal(destination, Rational(99))
+    assert_equal(wide._storage[Integer._Shared].count(), count)
+    # Only combine sees the final singleton as a right operand.
+    xs[first] = 0
+    xs[last - 1] = 0
+    xs[last] = 13
+    with assert_raises(contains=String("reduce failed at index [", last, "]: unlucky")):
+        destination = f.reduce(xs, axis=None)
+    assert_equal(destination, Rational(99))
+    assert_equal(wide._storage[Integer._Shared].count(), count)
+    # Keep the batch owner live through the count above.
+    assert_equal(xs[0], wide)
 
 
 def test_mixed_failures_report_coordinates_and_keep_inputs() raises:

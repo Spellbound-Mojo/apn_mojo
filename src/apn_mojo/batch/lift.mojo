@@ -360,20 +360,25 @@ struct _ExactFold[
 # --------------------------------------------------------- mixed-input folds
 
 
+union _InputState[E: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable](ImplicitlyCopyable):
+    """A seed keeps its input type until the first call, even across chunks."""
+
+    case empty()
+    case seed(Self.E)
+    case accumulated(Self.R)
+    case identity(Self.R)
+
+
 @fieldwise_init
 struct _InputPart[E: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable](ImplicitlyCopyable):
-    """Keep an uncombined first operand exact, even across reduction chunks."""
+    """The current operand and the formats read so far."""
 
-    var seed: Optional[Self.E]
-    var value: Optional[Self.R]
+    var state: _InputState[Self.E, Self.R]
     var formats: _Formats
-    var identity: Bool
 
     def __init__(out self):
-        self.seed = None
-        self.value = None
+        self.state = .empty()
         self.formats = _Formats()
-        self.identity = False
 
 
 def _input_formats[R: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable & Deinitable](
@@ -403,9 +408,13 @@ def _working_argument[T: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable 
 def _part_argument[T: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable, exact: Bool](
     part: _InputPart[E, R],
 ) raises -> T:
-    if part.value:
-        return _working_argument[T, R, exact](part.value.value())
-    return _working_argument[T, E, exact](part.seed.value())
+    match part.state:
+        case .seed(seed):
+            return _working_argument[T, E, exact](seed)
+        case .accumulated(value):
+            return _working_argument[T, R, exact](value)
+        case .empty() | .identity(_):
+            raise Error("Only nonempty reduction chunks can be combined.")
 
 
 def _input_step[
@@ -415,29 +424,48 @@ def _input_step[
 ](mut part: _InputPart[E, R], value: E, context: C) raises:
     comptime if exact:
         _input_formats[R](part.formats, value)
-    if not part.value and not part.seed:
-        part.seed = value
-    else:
-        part.value = function(_part_argument[T, E, R, exact](part), _working_argument[U, E, exact](value), context=context)
-        part.seed = None
+    var left: T
+    match part.state:
+        case .empty():
+            part.state = .seed(value)
+            return
+        case .seed(seed):
+            left = _working_argument[T, E, exact](seed)
+        case .accumulated(result):
+            left = _working_argument[T, R, exact](result)
+        case .identity(_):
+            raise Error("An empty reduction's identity cannot start a fold.")
+    part.state = .accumulated(function(left, _working_argument[U, E, exact](value), context=context))
 
 
 def _input_finish[E: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, exact: Bool](
     part: _InputPart[E, R], context: _CallContext[C],
 ) raises -> R:
-    if part.value:
-        comptime if exact:
-            if not part.identity:
-                return _rounded_once(part.value.value(), part.formats, rebind[_ComplexContextArgument](context))
-        return part.value.value()
+    match part.state:
+        case .empty():
+            raise Error("Cannot reduce an empty selection: the lifted function has no identity. Lift it with identity= or pass initial=.")
+        case .identity(value):
+            return value
+        case .accumulated(value):
+            comptime if exact:
+                return _rounded_once(value, part.formats, rebind[_ComplexContextArgument](context))
+            else:
+                return value
+        case .seed(seed):
+            return _finish_seed[E, R, C](seed, context)
+
+
+def _finish_seed[E: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable](
+    seed: E, context: _CallContext[C],
+) raises -> R:
     # No callback runs for a singleton. Convert only the emitted result; a
     # running fold retains its exact seed for the next call.
     comptime if R == Float:
-        var arg = _scalar_argument[_FloatArgument](part.seed.value())
+        var arg = _scalar_argument[_FloatArgument](seed)
         var target = _uniform(rebind[_ComplexContextArgument](context)) if context else ArithmeticContext(format=_merge_float_formats(arg.format, None))
         return rebind[R](Float(_rounded=Float._rounded_input(arg.value, target)))
     elif R == Complex:
-        var arg = _scalar_argument[_ComplexArgument](part.seed.value())
+        var arg = _scalar_argument[_ComplexArgument](seed)
         if context:
             return rebind[R](Complex(arg.real, arg.imag, context=rebind[_ComplexContextArgument](context)))
         var real = _merge_float_formats(arg.real.format, arg.imag.format)
@@ -446,13 +474,13 @@ def _input_finish[E: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & De
             real=ArithmeticContext(format=real), imag=ArithmeticContext(format=imag),
         )))
     elif R == Ball:
-        var arg = _scalar_argument[_BallArgument](part.seed.value())
+        var arg = _scalar_argument[_BallArgument](seed)
         comptime if C == Optional[BallContext]:
             return rebind[R](_rounded_ball(arg, _ball_precision(rebind[Optional[BallContext]](context), arg.precision)))
         else:
             return rebind[R](_rounded_ball(arg, _ball_precision(None, arg.precision)))
     else:
-        return _scalar_argument[R](part.seed.value())
+        return _scalar_argument[R](seed)
 
 
 @fieldwise_init
@@ -471,15 +499,14 @@ struct _InputFold[
 
     def fold(self, lanes: _Lanes[Self.E], j: Int, start: Int, end: Int, opening: Bool) raises -> Self.Partial:
         var part = Self.Partial()
-        if opening and self.initial:
-            part.value = self.initial
-            comptime if Self.exact:
-                part.formats.take(self.initial.value())
-        elif start == end:
-            if not self.identity:
-                raise Error("Cannot reduce an empty selection: the lifted function has no identity. Lift it with identity= or pass initial=.")
-            part.value = self.identity
-            part.identity = True
+        if opening:
+            if case .some(initial) = self.initial:
+                part.state = .accumulated(initial)
+                comptime if Self.exact:
+                    part.formats.take(initial)
+            elif start == end:
+                if case .some(identity) = self.identity:
+                    part.state = .identity(identity)
         var base = lanes.base(j)
         var k = start
         try:
@@ -495,10 +522,10 @@ struct _InputFold[
         try:
             part.formats = left.formats
             part.formats.take(right.formats)
-            part.value = Self.function(
+            part.state = .accumulated(Self.function(
                 _part_argument[Self.T, Self.E, Self.R, Self.exact](left),
                 _part_argument[Self.U, Self.E, Self.R, Self.exact](right), context=self.step,
-            )
+            ))
         except error:
             raise _failure("reduce", lanes.coordinates(j, k), error)
         return part^
