@@ -83,10 +83,9 @@ def _add(x: Integer, y: Integer) raises -> Integer:
 def test_operators_mapping_and_lifting_keep_their_shape_rules() raises:
     var vector = Batch[Integer]([1, 2, 3])
     var singleton = Batch[Integer]([10])
-    with assert_raises():
-        _ = vector + singleton
-    with assert_raises():
-        _ = vmap[_add]()(vector, singleton)
+    assert_equal((vector + singleton).to_list(), [Integer(11), Integer(12), Integer(13)])
+    with assert_raises(contains="Mapped axes have different lengths"):
+        _ = vmap[_add](in_axes=(0, 0))(vector, singleton)
     assert_equal(lift[_add]()(vector, singleton).to_list(), [Integer(11), Integer(12), Integer(13)])
     var column = vector.reshape([3, 1])
     var row = Batch[Integer]([10, 20]).reshape([1, 2])

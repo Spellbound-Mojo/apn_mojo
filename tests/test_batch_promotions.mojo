@@ -2,7 +2,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from apn_mojo import (
-    Batch, Integer, Rational, Float, Complex, Ball, ComplexBall,
+    Batch, Mask, Integer, Rational, Float, Complex, Ball, ComplexBall,
     ArithmeticContext, FloatFormat, ComplexContext, BallContext,
     batch, ball, complex_ball, sum_sequential, sum_tree, dot_sequential,
 )
@@ -28,6 +28,20 @@ def _check_pair[
     assert_equal(multiplied.shape(), [2, 2])
     assert_equal(divided.shape(), [2, 2])
 
+    # The same operands as vectors, including a singleton at a nonzero offset.
+    var x = a.reshape([2])
+    var y = b.reshape([2])
+    assert_equal((x + y[1:]).to_json(), added.at(1, 1).to_json())
+    assert_equal((x[1:] - y).to_json(), subtracted.at(0, 1).to_json())
+    assert_equal((x * y[:1]).to_json(), multiplied.at(1, 0).to_json())
+    assert_equal((x[:1] / y).to_json(), divided.at(0, 0).to_json())
+    assert_equal((x[:1] == y).to_list(), [True, False])
+    assert_equal((x != y[1:]).to_list(), [True, False])
+    assert_equal((x[:0] + y[:1]).shape(), [0])
+    assert_equal((x[:1] / y[:0]).shape(), [0])
+    assert_equal((x[:1] == y[:0]).shape(), [0])
+    assert_equal((x[:0] != y[:1]).shape(), [0])
+
 
 def test_batch_operators_and_dot_choose_result_families() raises:
     var integers = Batch[Integer]([2, 3]).reshape([2, 1])
@@ -50,6 +64,81 @@ def test_batch_operators_and_dot_choose_result_families() raises:
     _check_pair[Complex, Rational, Complex, Complex](complex, rationals.transpose())
     _check_pair[Float, Complex, Complex, Complex](floats, complex.transpose())
     _check_pair[Complex, Float, Complex, Complex](complex, floats.transpose())
+
+
+def test_singleton_order_and_precision() raises:
+    var c = ArithmeticContext(format=FloatFormat(256))
+    var x = Batch[Float]([Float(3, context=c), Float(2), Float(1)])[::-1]
+    var two = Batch[Rational]([Rational(2)])
+    assert_equal((x < two).to_list(), [True, False, False])
+    assert_equal((two <= x).to_list(), [False, True, True])
+    assert_equal((x > two).to_list(), [False, False, True])
+    assert_equal((two >= x).to_list(), [True, True, False])
+    var one = Batch[Float]([Float(1, context=ArithmeticContext(format=FloatFormat(160)))])
+    var difference = one - x
+    for i in range(len(x)):
+        assert_equal(difference[i].to_json(), (one[0] - x[i]).to_json())
+    var snapshot = x
+    x *= one
+    assert_equal(x.to_json(), snapshot.to_json())
+    var narrow = ArithmeticContext(format=FloatFormat(24, emin=-50, emax=50))
+    var incompatible = Batch[Float]([Float(1, context=narrow), Float(1)])[::-1]
+    with assert_raises(contains="element 1"):
+        _ = incompatible + one
+
+
+def test_vector_updates_keep_the_destination() raises:
+    var values = Batch[Integer]([2, 4, 6])[::-1]
+    var snapshot = values
+    values -= values[1:2]
+    assert_equal(values.to_list(), [Integer(2), Integer(0), Integer(-2)])
+    assert_equal(snapshot.to_list(), [Integer(6), Integer(4), Integer(2)])
+    var ratios = snapshot / 1
+    ratios /= snapshot[1:2]
+    assert_equal(ratios.to_list(), [Rational(3, 2), Rational(1), Rational(1, 2)])
+    var saved = ratios.to_json()
+    with assert_raises(contains="element 0"):
+        ratios /= values[1:2]
+    assert_equal(ratios.to_json(), saved)
+    with assert_raises(contains="element 1"):
+        _ = snapshot[:1] / values
+    var z = Batch[Complex]([Complex(1, 2), Complex(3, 4)])
+    z += Batch[Float]([Float(2)])
+    assert_equal(z.to_list(), [Complex(3, 2), Complex(5, 4)])
+    var empty = ratios[:0]
+    empty /= values[1:2]
+    assert_equal(empty.shape(), [0])
+    var single = values[:1]
+    for rhs in [values, values[:0]]:
+        with assert_raises(contains="cannot expand the destination"):
+            single += rhs
+        assert_equal(single.to_list(), [Integer(2)])
+
+
+def test_vector_length_checks_outside_broadcasting() raises:
+    var x = Batch[Integer]([2, 3, 4])
+    var y = x[:1]
+    with assert_raises():
+        _ = x + x[:2]
+    with assert_raises():
+        _ = x[:0] == x
+    with assert_raises():
+        _ = batch.dot(x, y)
+    with assert_raises():
+        _ = x[Mask([True])]
+    with assert_raises():
+        x[x > 1] = y
+    with assert_raises():
+        _ = x // y
+    with assert_raises():
+        _ = y % x
+    with assert_raises():
+        _ = x ** y
+    with assert_raises():
+        _ = x & y
+    with assert_raises():
+        x <<= y
+    assert_equal(x.to_list(), [Integer(2), Integer(3), Integer(4)])
 
 
 def test_mapped_and_context_promotions() raises:

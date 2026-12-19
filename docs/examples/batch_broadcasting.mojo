@@ -6,10 +6,7 @@ from apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, batch, inte
 def main() raises:
     var values = Batch[Integer]([1, 2, 3])
     var singleton = Batch[Integer]([10])
-    try:
-        _ = values + singleton
-    except:
-        print("operator: vector lengths must match")
+    print("operator:", values + singleton)
     print("batch.add:", batch.add(values, singleton))
     try:
         _ = vmap[integer.add]()(values, singleton)

@@ -4,7 +4,7 @@
       "stdout": "length bounds: 2.875 3.125\narea midpoint and radius: 9.0 0.765625\narea contains both endpoints: True True\narea compared with 8: BallOrder.greater\noverlapping measurements: BallOrder.overlap\ncombined length bounds: 2.875 4.125\nx - x is exact: False\ndivision across zero: True\ncertified sqrt(2): 1.4142135623730951\n"
     },
     "docs/examples/batch_broadcasting.mojo": {
-      "stdout": "operator: vector lengths must match\nbatch.add: [11, 12, 13]\nvmap: mapped extents must match\nlift: [11, 12, 13]\nbatch.add with context: [11.0, 12.0, 13.0]\nbatch.atan2 shape: [3]\n"
+      "stdout": "operator: [11, 12, 13]\nbatch.add: [11, 12, 13]\nvmap: mapped extents must match\nlift: [11, 12, 13]\nbatch.add with context: [11.0, 12.0, 13.0]\nbatch.atan2 shape: [3]\n"
     },
     "docs/examples/batch_functions.mojo": {
       "stdout": "grid + row: [[10, 21, 32], [13, 24, 35]]\nhalves: [[0, 1/2, 1], [3/2, 2, 5/2]]\nlarge kept: [[0, 0, 0], [3, 4, 5]]\nrunning sums: [[0, 1, 3], [3, 7, 12]]\nstacked shape: [2, 2, 3]\nxs: [0.0, 0.25, 0.5, 0.75, 1.0]\nexp: [1.0, 1.2840254166877414, 1.6487212707001282, 2.117000016612675, 2.718281828459045]\natan2(1, xs): [1.5707963267948966, 1.3258176636680326, 1.1071487177940904, 0.9272952180016122, 0.7853981633974483]\nexp(5), rounded once: 148.4131591025766\n"

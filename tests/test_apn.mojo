@@ -1247,9 +1247,12 @@ def batch_contract[T: ImplicitlyCopyable & Deinitable & Writable & Equatable]() 
     assert_equal(values[2], scalar[T](7))
     assert_equal(snapshot[0], scalar[T](1))
     assert_equal(snapshot[2], scalar[T](3))
+    values += Batch[T]([scalar[T](1)])
+    assert_equal(values[0], scalar[T](8))
+    assert_equal(values[1], scalar[T](2))
     var before = values.to_json()
     with assert_raises():
-        values += Batch[T]([scalar[T](1)])
+        values += snapshot[:2]
     assert_equal(values.to_json(), before)
 
 
@@ -2141,9 +2144,7 @@ def test_ranked_arithmetic_formats_errors_and_publication() raises:
         assert_true(String(error).__contains__("Incompatible batch shapes"))
         assert_true(not String(error).__contains__("element"))
     assert_equal((a / Batch[Integer]([2]))[0, 0], Rational(1, 2))
-    # Vector-only length-one sequences keep their existing no-broadcast rule.
-    with assert_raises():
-        _ = a.reshape([4]) + Batch[Integer]([1])
+    assert_equal((a.reshape([4]) + Batch[Integer]([1])).to_list(), (a + 1).to_list())
     var mismatch = Batch[Float]([Float(1), Float(1, context=context)], shape=[1, 2])
     try:
         _ = mismatch + Batch[Float]([Float(1), Float(1)])
@@ -2273,8 +2274,8 @@ def test_selections_share_values_and_scalars_fill() raises:
     assert_equal(columns.to_list(), [Integer(0), Integer(3), Integer(1), Integer(4), Integer(2), Integer(5)])
     assert_equal(matrix.to_list(), [Integer(0), Integer(1), Integer(2), Integer(-1), Integer(-1), Integer(-1)])
 
-    # A scalar converts to a rank-zero batch: it fills a selection and
-    # broadcasts in arithmetic; a one-element vector is a sequence.
+    # A rank-zero batch fills a selection. A one-element vector is still a
+    # sequence for selection assignment.
     var rank_zero: Batch[Integer] = Integer(5)
     assert_equal(rank_zero.ndim(), 0)
     assert_equal((rank_zero + Batch[Integer]([1, 2])).to_list(), [Integer(6), Integer(7)])
@@ -3380,10 +3381,8 @@ def test_native_float_integer_results_and_masks() raises:
     assert_true((native > Float64(1.5)).all())
     assert_true(_float_comparison(Float64(1.5), native, 2).all())
     assert_true(_float_comparison(native, Batch[Float]([Float(1)]), 4, broadcast_b=True).all())
-    with assert_raises():
-        _ = native < Batch[Float]([Float(1)])
-    with assert_raises():
-        _ = Batch[Float]() == Batch[Float]([Float.nan()])
+    assert_equal((native < Batch[Float]([Float(1)])).to_list(), [False, False])
+    assert_equal((Batch[Float]() == Batch[Float]([Float.nan()])).shape(), [0])
 
     var oversized = ldexp(Float(1), Integer(_MAX_RESULT_BITS))
     var failures = Batch[Float]([Float(2), Float(Rational(-7, 2)), Float.infinity(), oversized, Float.nan()])
@@ -3693,8 +3692,7 @@ def test_native_integer_storage_transfers_and_compatibility() raises:
             assert_equal(result[i], x + x if operation == 0 else x - x if operation == 1 else x * x)
     assert_equal((source[::-1] - wide)[1], 7 - wide)
     assert_equal((wide - source[::2])[1], wide)
-    with assert_raises():
-        _ = source[:] + Batch[Integer]([Integer(1)])
+    assert_equal((source[:] + Batch[Integer]([Integer(1)])).to_list(), (source + 1).to_list())
     for count in [0, 1, 8, 9]:
         var values = Batch[Integer].from_native([i for i in range(count)])
         var json = values.to_json()
@@ -4400,9 +4398,8 @@ def test_native_complex_execution_and_transactionality() raises:
     assert_equal((empty_owner + 1)._complex_input().real.default_format(), FloatFormat(23))
     assert_equal((empty_owner ** huge)._complex_input().imag.default_format(), FloatFormat(37))
     assert_equal(empty_owner.real()._float_input().default_format(), FloatFormat(23))
-    with assert_raises():
-        _ = a + Batch[Complex]([Complex(1)])
-    with assert_raises():
+    assert_equal((a + Batch[Complex]([Complex(1)])).to_json(), (a + Complex(1)).to_json())
+    with assert_raises(contains="no ordinary ordering"):
         _ = _complex_comparison(a, b[:1], 2)
     var incompatible = b
     incompatible[8] = Complex(1, context=ArithmeticContext(format=FloatFormat(17, emin=-100, emax=100)))
@@ -4554,7 +4551,7 @@ def test_native_rational_execution_and_transactionality() raises:
         message = String(error)
     assert_true("negative power at element 2" in message)
     with assert_raises():
-        a += Batch[Rational]([Rational(1)])
+        a += b[:2]
     with assert_raises():
         a **= Batch[Integer]([Integer(1)])
     assert_equal(a.to_json(), before)

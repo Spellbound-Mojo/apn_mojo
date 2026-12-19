@@ -455,35 +455,26 @@ def _operator[
         return _operator[operation, R](a._exact(), b)
     elif conforms_to(B, _WholeLiteral):
         return _operator[operation, R](a, b._exact())
-    var left = a
-    var right = b
-    comptime if _Batched[A] and _Batched[B]:
-        # Operators keep two vectors to equal lengths; NumPy broadcasts a length of one.
-        var shapes = (_shape(a), _shape(b))
-        if len(shapes[0]) == 1 and len(shapes[1]) == 1 and shapes[0] != shapes[1]:
-            var plan = _Elementwise(_broadcast_shape(shapes[0], shapes[1]))
-            left = plan.spread(a)
-            right = plan.spread(b)
     comptime if _Batched[A]:
-        ref x = rebind[Batch[_ElementOf[A]]](left)
+        ref x = rebind[Batch[_ElementOf[A]]](a)
         comptime if operation == _ADD:
-            return rebind_var[Batch[R]](x + right)
+            return rebind_var[Batch[R]](x + b)
         elif operation == _SUBTRACT:
-            return rebind_var[Batch[R]](x - right)
+            return rebind_var[Batch[R]](x - b)
         elif operation == _MULTIPLY:
-            return rebind_var[Batch[R]](x * right)
+            return rebind_var[Batch[R]](x * b)
         else:
-            return rebind_var[Batch[R]](x / right)
+            return rebind_var[Batch[R]](x / b)
     else:
-        ref y = rebind[Batch[_ElementOf[B]]](right)
+        ref y = rebind[Batch[_ElementOf[B]]](b)
         comptime if operation == _ADD:
-            return rebind_var[Batch[R]](y.__radd__(left))
+            return rebind_var[Batch[R]](y.__radd__(a))
         elif operation == _SUBTRACT:
-            return rebind_var[Batch[R]](y.__rsub__(left))
+            return rebind_var[Batch[R]](y.__rsub__(a))
         elif operation == _MULTIPLY:
-            return rebind_var[Batch[R]](y.__rmul__(left))
+            return rebind_var[Batch[R]](y.__rmul__(a))
         else:
-            return rebind_var[Batch[R]](y.__rtruediv__(left))
+            return rebind_var[Batch[R]](y.__rtruediv__(a))
 
 
 def _arithmetic[
