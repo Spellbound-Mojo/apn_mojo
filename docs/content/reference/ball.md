@@ -47,8 +47,9 @@ functions produce a value batch and a mask showing which results exist.
 
 ## Comparisons and sets
 
-Balls have no ordinary `<` or `==`. `compare` returns one of five
-`BallOrder` values: `less`, `equal`, `greater`, `overlap`, or `undefined`.
+Balls have no ordinary `<` or `==`. `compare` returns a case of the
+[`BallOrder`](#BallOrder) enum. You can match on all five cases or test
+for a particular result with `compare(a, b) == BallOrder.less`.
 The `certainly_*` predicates are true only when the relation holds for every
 point in the intervals. Overlap alone does not establish equality.
 

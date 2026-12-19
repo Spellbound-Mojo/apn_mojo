@@ -176,7 +176,6 @@ def _parse_float(
     underscores: Bool,
     mut budget: _ConversionBudget,
 ) raises -> _RoundedBinary:
-    context.rounding()._validate()
     budget.input(text.byte_length())
     budget.values(1)
     var form = _float_text(text, whitespace, underscores, budget)

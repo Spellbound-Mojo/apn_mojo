@@ -231,7 +231,6 @@ def _binary_product(
     context: ArithmeticContext, fail: Bool, *, path: Int = 0,
 ) raises -> _RoundedBinary:
     # Short significands multiply natively here; the rest in _binary_product_general.
-    context.rounding()._validate()
     if (
         path == 0 and context.format().precision() <= 63 and not context.format()._is_exact()
         and left._storage.isa[Int64]() and right._storage.isa[Int64]()
@@ -259,7 +258,6 @@ def _binary_product_general(
 ) raises -> _RoundedBinary:
     # Both magnitudes are nonzero, with denominator one. Removing whole zero
     # limbs is exact and leaves the original values and their lifetimes intact.
-    context.rounding()._validate()
     var small_a = left._inline_words()
     var small_b = right._inline_words()
     var a = left._words_span(small_a)

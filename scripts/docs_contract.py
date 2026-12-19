@@ -102,6 +102,8 @@ def api_problems(package, api):
             continue
         if not entry['summary']:
             problems.append(f'{name}: summary')
+        if entry['kind'] == 'enum':
+            problems += [f'{name}.{c["name"]}: case description' for c in entry['cases'] if not c['description']]
         problems += [f'{name}: parameter {p["name"]}' for p in entry['parameters'] if not p['description']]
         for method, overloads in entry.get('methods', {}).items():
             check(f'{name}.{method}', overloads)
@@ -133,6 +135,10 @@ def audit_docs():
     assert sorted(modules) == sorted(PUBLIC_PACKAGES), 'API package pages differ from the public packages'
     api = data('api.json')
     assert set(api['entries']) == set(exports['exports']), 'docs/api.json is stale; run python scripts/api_docs.py'
+    for full, item in exports['exports'].items():
+        entry = api['entries'][full]
+        cases = [case['name'] for case in entry['cases']] if entry['kind'] == 'enum' else None
+        assert cases == item.get('cases'), f'Stale enum cases for {full} in docs/api.json'
     for package in modules:
         problems = api_problems(package, api)
         assert not problems, f'Undocumented API in {package}:\n  ' + '\n  '.join(problems)

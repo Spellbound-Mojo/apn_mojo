@@ -55,7 +55,7 @@ def _source_signatures(path, owner, name):
     lines = path.read_text().splitlines()
     current, result = None, []
     for i, line in enumerate(lines):
-        found = re.match(r'^(struct|trait) (\w+)', line)
+        found = re.match(r'^(struct|enum|trait) (\w+)', line)
         if found:
             current = found[2]
         elif re.match(r'^(?:def|comptime|@)', line):
@@ -71,7 +71,7 @@ def _source_signatures(path, owner, name):
 
 def _type_signature(path, name):
     lines = path.read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if re.match(r'^(?:struct|trait|comptime) ' + re.escape(name) + r'\b', line))
+    start = next(i for i, line in enumerate(lines) if re.match(r'^(?:struct|enum|trait|comptime) ' + re.escape(name) + r'\b', line))
     if lines[start].startswith('comptime '):
         text = []
         balance = 0
@@ -128,7 +128,7 @@ def _without_default(kind):
 
 def parse_signature(text):
     """Parameters, arguments, result and error of a declaration header, as written."""
-    name = re.match(r'(def|struct|trait|comptime)\s+`?\w+`?', text)
+    name = re.match(r'(def|struct|enum|trait|comptime)\s+`?\w+`?', text)
     rest = text[name.end():]
     callable_ = name[1] == 'def'
     parameters, arguments, inferred = [], [], True
@@ -241,7 +241,7 @@ def extract():
             entry.update(kind=dict(structs='struct', traits='trait', aliases='alias')[kind], signature=_type_signature(path, node['name']),
                          parameters=_type_parameters(node, path),
                          traits=[t['name'] for t in node.get('parentTraits', [])
-                                 if t['name'] not in ('AnyType', 'Deinitable', 'Movable')])
+                                 if t['name'] not in ('AnyType', 'Deinitable', 'Movable', '__Enum')])
             public = set(item.get('methods', {}))
             methods = {}
             for method in node.get('functions', []):
@@ -254,6 +254,13 @@ def extract():
                                for f in node.get('fields', []) if not f['name'].startswith('_')]
             entry['aliases'] = [dict(name=a['name'], description=(a.get('summary', '') + ' ' + a.get('description', '')).strip())
                                 for a in node.get('aliases', []) if not a['name'].startswith('_')]
+            # Mojo 1.3 documents enums as structs and their cases as aliases.
+            # Use the reviewed names, independent of the compiler's tag values.
+            if entry['signature'].startswith('enum '):
+                entry['kind'] = 'enum'
+                aliases = {a['name']: a for a in entry['aliases']}
+                entry['cases'] = [aliases.pop(name) for name in item['cases']]
+                entry['aliases'] = list(aliases.values())
         entries[full] = entry
     return dict(version=1, packages=packages, entries=entries)
 

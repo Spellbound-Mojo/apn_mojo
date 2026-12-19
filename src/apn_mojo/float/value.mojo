@@ -356,7 +356,6 @@ struct Float(
             When the base, notation or options are invalid, or the output
             exceeds `limits`.
         """
-        rounding._validate()
         var exact = notation == "hexadecimal" or base != 10
         if exact:
             if notation != "hexadecimal" and notation != "auto":
@@ -956,7 +955,7 @@ struct Float(
             A new Float in `format`.
 
         Raises:
-            Only on an invalid rounding mode.
+            If rounding requires more storage than the implementation allows.
         """
         return Self(
             self, context=ArithmeticContext(format=format, rounding=rounding)

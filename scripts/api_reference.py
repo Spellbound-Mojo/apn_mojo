@@ -2,7 +2,7 @@
 
 Each public name gets one entry: its signature, a short description, any
 limitations, then Parameters (compile-time), Arguments, Returns and Raises, and
-for types their fields, associated aliases and methods. Every documented
+for types their cases, fields, associated aliases and methods. Every documented
 overload gets its own block; the others are listed in a collapsed block.
 """
 import html
@@ -11,7 +11,7 @@ import textwrap
 
 from api_docs import balanced_end, split_items
 
-KINDS = (('function', 'Functions'), ('struct', 'Structs'), ('trait', 'Traits'), ('alias', 'Aliases'))
+KINDS = (('function', 'Functions'), ('struct', 'Structs'), ('enum', 'Enums'), ('trait', 'Traits'), ('alias', 'Aliases'))
 _BOUND = re.compile(r'\s*:\s*(?:Movable & Deinitable|Deinitable & Movable)(?=\s*[,\]])')
 _PRIVATE = re.compile(r'(?<![\w.])_[A-Za-z]\w*')
 WIDTH = 80
@@ -52,7 +52,7 @@ def display_signature(text):
     text = plain(_BOUND.sub('', text))
     if len(text) <= WIDTH:
         return text
-    head = re.match(r'(?:def|struct|trait)\s+\w+', text)
+    head = re.match(r'(?:def|struct|enum|trait)\s+\w+', text)
     if not head:
         return text
     name, rest = text[:head.end()], text[head.end():]
@@ -177,6 +177,7 @@ def type_markdown(name, entry, anchor, source=''):
     out += _list('Parameters', entry['parameters'], _parameter)
     if entry.get('traits'):
         out += ['**Implements**', '', ', '.join(f'`{t}`' for t in entry['traits']), '']
+    out += _list('Cases', entry.get('cases'), lambda c: _item(f'{name}.{c["name"]}', '', c['description']))
     out += _list('Fields', entry.get('fields'), lambda f: _item(f['name'], public_type(f['type']), f['description']))
     out += _list('Associated aliases' if entry['kind'] == 'trait' else 'Aliases', entry.get('aliases'),
                  lambda a: _item(a['name'], '', a['description']))

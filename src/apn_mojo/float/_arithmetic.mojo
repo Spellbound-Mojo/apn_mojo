@@ -222,7 +222,6 @@ def _binary_quotient(
     context: ArithmeticContext, fail: Bool,
 ) raises -> _RoundedBinary:
     """Round (dividend / divisor) * 2**scale once, for nonzero significands."""
-    context.rounding()._validate()
     var format = context.format()
     if (
         format.precision() <= 63 and not format._is_exact()
@@ -444,7 +443,6 @@ def _binary_float_sum(
     _other_float_sum, a call apart. Inlined, every alternative's setup was
     computed ahead of the one-limb branch (the compiler hoists it), and a
     53-bit sum ran more instructions than through 128-bit native integers."""
-    context.rounding()._validate()
     var format = context.format()
     if (
         format.precision() <= 63 and not format._is_exact()
@@ -645,7 +643,6 @@ def _binary_float_sum_general(
     Both magnitudes are nonzero and borrowed, as the binary significands of
     finite Floats are; only the result is allocated.
     """
-    context.rounding()._validate()
     var small_left = left._inline_words()
     var small_right = right._inline_words()
     # Significands are padded to their precision: trailing zero words only

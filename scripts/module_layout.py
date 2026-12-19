@@ -30,7 +30,7 @@ if _stray := _appledouble_files(ROOT):
 TOP = 'apn_mojo'
 PUBLIC_PACKAGES = (TOP, 'integer', 'rational', 'float', 'complex', 'exact_complex', 'ball', 'complex_ball', 'batch', 'common')
 _IMPORT = re.compile(r'^from (\.[\w.]*) import (\([^)]*\)|[^\n]*)', re.M)
-_DECLARATION = r'^(?:def|struct|trait|comptime) `?{}\b'
+_DECLARATION = r'^(?:def|struct|enum|trait|comptime) `?{}\b'
 
 
 def _module_path(init, relative):

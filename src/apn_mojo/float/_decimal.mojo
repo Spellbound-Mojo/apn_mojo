@@ -106,7 +106,6 @@ def _format_float_decimal(
             "Cannot format Float with fewer than one significant digit; choose"
             " digits >= 1. The destination is unchanged."
         )
-    rounding._validate()
     budget.values(1)
     if value.kind >= 2:
         var count = 3 + Int(value.negative and value.kind != 3)

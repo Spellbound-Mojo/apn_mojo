@@ -13,8 +13,8 @@ def export_inventory():
     types = public_types()
     providers = public_names()
     exports = {}
-    for name, headers in types.items():
-        exports[name] = dict(kind='type', declarations=headers)
+    for name, declaration in types.items():
+        exports[name] = dict(kind='type', **declaration)
     for name, overloads in operations.items():
         package, rest = name.split('.', 1)
         if '.' not in rest:
@@ -34,7 +34,7 @@ def audit_exports():
     """Fail on any difference from the reviewed inventory."""
     expected = json.loads(INVENTORY.read_text())
     if expected != export_inventory():
-        raise ValueError('Unreviewed public export, provider or signature change; review '
+        raise ValueError('Unreviewed public export, enum case, provider or signature change; review '
                          'export_contract.export_inventory() and update docs/public-exports.json')
     return dict(exports=len(expected['exports']),
                 sha256=hashlib.sha256(INVENTORY.read_bytes()).hexdigest())

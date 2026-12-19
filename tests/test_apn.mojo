@@ -4593,11 +4593,15 @@ def test_binary_float_sum_matches_general_path() raises:
     # 3n/3 take the general exact path. Both must round identically.
     var seed = UInt64(0x9E3779B97F4A7C15)
     var precisions: List[Int] = [2, 3, 24, 53, 64, 113, 128, 200, 1024]
+    var modes = [
+        RoundingMode.nearest_even, RoundingMode.toward_zero, RoundingMode.toward_positive,
+        RoundingMode.toward_negative, RoundingMode.away_from_zero,
+    ]
     for _ in range(1500):
         seed = seed * 6364136223846793005 + 1442695040888963407
         var draw = Int(seed >> 33)
         var p = precisions[draw % len(precisions)]
-        var mode = RoundingMode(_code=(draw // 16) % 5)
+        var mode = modes[(draw // 16) % len(modes)]
         var narrow = (draw // 128) % 4 == 0
         var format = FloatFormat(p, emin=-40, emax=40) if narrow else FloatFormat(p)
         var context = ArithmeticContext(format=format, rounding=mode)

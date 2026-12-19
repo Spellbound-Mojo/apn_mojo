@@ -106,9 +106,10 @@ the default; a tie halfway between zero and that smallest value goes to zero.
 
 <!-- example: docs/examples/float_formats.mojo -->
 
-The five modes are `nearest_even`, `toward_zero`, `toward_positive`,
-`toward_negative`, and `away_from_zero`. The last always rounds an inexact
-magnitude upward; it is not a ties-away nearest mode.
+The [`RoundingMode`](#RoundingMode) enum has five cases. Use the qualified
+name in code, such as `RoundingMode.toward_zero`. Printing a mode gives
+the bare name, such as `toward_zero`. The `away_from_zero` mode rounds
+every inexact magnitude upward, even when the nearer value is smaller.
 
 `FloatFormat.binary32()` and `.binary64()` use the corresponding native
 normal ranges and precisions, but still have no subnormals. `nextafter`,

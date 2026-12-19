@@ -47,7 +47,6 @@ def _float_native[
         "Float.to_native supports Float16, BFloat16, Float32 and Float64; use"
         " to_native_exact for a checked integral conversion"
     )
-    rounding._validate()
     comptime fraction_bits = 52 if dtype == DType.float64 else 23 if dtype == DType.float32 else 10 if dtype == DType.float16 else 7
     comptime exponent_bits = bit_width_of[dtype]() - fraction_bits - 1
     comptime exponent_mask = (1 << exponent_bits) - 1

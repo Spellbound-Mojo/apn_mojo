@@ -4,54 +4,41 @@ from ..integer._limits import _MAX_RESULT_BITS
 from .status import NumericStatus
 
 
-struct RoundingMode(Equatable, ImplicitlyCopyable, Writable):
-    """How an inexact result rounds: one of five named constants.
+enum RoundingMode(Writable):
+    """How an inexact result rounds.
 
-    `nearest_even` (the default) rounds to the nearest value, and a tie to the even
-    one; `toward_zero`, `toward_positive`, `toward_negative` and `away_from_zero`
-    are directed. At the boundary between zero and the smallest value, a tie
-    chooses zero.
+    The default is `nearest_even`. A tie between zero and the smallest
+    positive value rounds to zero in that mode.
     """
 
-    var _code: Int
-
-    def __init__(out self, *, _code: Int):
-        self._code = _code
-
-    comptime nearest_even = Self(_code=0)
-    comptime toward_zero = Self(_code=1)
-    comptime toward_positive = Self(_code=2)
-    comptime toward_negative = Self(_code=3)
-    comptime away_from_zero = Self(_code=4)
-
-    def __eq__(self, other: Self) -> Bool:
-        return self._code == other._code
-
-    def _validate(self) raises:
-        if self._code < 0 or self._code > 4:
-            raise Error(
-                "Invalid rounding mode; use a named RoundingMode constant. The"
-                " destination is unchanged."
-            )
+    case nearest_even
+    """Round to the nearest value, breaking ties toward even."""
+    case toward_zero
+    """Round toward zero."""
+    case toward_positive
+    """Round toward positive infinity."""
+    case toward_negative
+    """Round toward negative infinity."""
+    case away_from_zero
+    """Round away from zero."""
 
     def write_to(self, mut writer: Some[Writer]):
-        """Write the constant's name, such as `nearest_even`.
+        """Write the bare case name, such as `nearest_even`.
 
         Args:
             writer: The destination.
         """
-        if self._code == 0:
-            writer.write("nearest_even")
-        elif self._code == 1:
-            writer.write("toward_zero")
-        elif self._code == 2:
-            writer.write("toward_positive")
-        elif self._code == 3:
-            writer.write("toward_negative")
-        elif self._code == 4:
-            writer.write("away_from_zero")
-        else:
-            writer.write("invalid_rounding_mode")
+        match self:
+            case .nearest_even:
+                writer.write("nearest_even")
+            case .toward_zero:
+                writer.write("toward_zero")
+            case .toward_positive:
+                writer.write("toward_positive")
+            case .toward_negative:
+                writer.write("toward_negative")
+            case .away_from_zero:
+                writer.write("away_from_zero")
 
 
 struct FloatFormat(Equatable, ImplicitlyCopyable, Writable):
@@ -68,10 +55,9 @@ struct FloatFormat(Equatable, ImplicitlyCopyable, Writable):
     var _precision: Int
     var _emin: Int
     var _emax: Int
-    # Internal exact formats: 0 for an ordinary format; otherwise results keep
-    # every bit, and the value is 1 + the rounding mode applied at the end
-    # (it decides the sign of zeros from exact cancellation).
-    var _exact: Int
+    # Only exact working formats carry the final rounding mode. It decides
+    # the sign of zero on cancellation while arithmetic keeps every bit.
+    var _exact: Optional[RoundingMode]
 
     def __init__(
         out self,
@@ -116,7 +102,7 @@ struct FloatFormat(Equatable, ImplicitlyCopyable, Writable):
         self._precision = precision
         self._emin = emin
         self._emax = emax
-        self._exact = 0
+        self._exact = None
 
     @staticmethod
     def binary64() raises -> Self:
@@ -161,21 +147,18 @@ struct FloatFormat(Equatable, ImplicitlyCopyable, Writable):
         self._precision = _validated[0]
         self._emin = _validated[1]
         self._emax = _validated[2]
-        self._exact = 0
+        self._exact = None
 
     @staticmethod
     def _exact_format(rounding: RoundingMode, precision: Int = 1) -> Self:
         """An exact working format: arithmetic keeps every bit of each result
         and raises when a result is not a finite binary fraction."""
         var result = Self(_validated=(precision, Self.DEFAULT_EMIN, Self.DEFAULT_EMAX))
-        result._exact = rounding._code + 1
+        result._exact = rounding
         return result
 
     def _is_exact(self) -> Bool:
-        return self._exact != 0
-
-    def _exact_rounding(self) -> RoundingMode:
-        return RoundingMode(_code=self._exact - 1)
+        return Bool(self._exact)
 
     def _with_precision(self, precision: Int) -> Self:
         var result = self
@@ -253,12 +236,10 @@ struct ArithmeticContext(ImplicitlyCopyable, Writable):
         self._max_precision = None
 
     def __init__(out self, *, _format_of: FloatFormat):
-        # `ArithmeticContext(format=f)` for a valid f, such as an operand's:
-        # the same context without the Optional argument and the checks of
-        # rounding and max_precision, which cost a function called without a
-        # context about 100 instructions.
+        # Use an operand's format without wrapping it in an Optional or
+        # checking a precision budget.
         self._format = _format_of
-        self._rounding = _format_of._exact_rounding() if _format_of._is_exact() else RoundingMode.nearest_even
+        self._rounding = _format_of._exact.or_else(.nearest_even)
         self._traps = 0
         self._max_precision = None
 
@@ -289,10 +270,8 @@ struct ArithmeticContext(ImplicitlyCopyable, Writable):
                 `max(8 * p, p + 4096)` for an output precision `p`.
 
         Raises:
-            When `rounding` is not one of the named constants, or
-            `max_precision` is below 1.
+            When `max_precision` is below 1.
         """
-        rounding._validate()
         if max_precision and max_precision.value() < 1:
             raise Error(
                 "Cannot create ArithmeticContext with max_precision below 1;"
@@ -301,7 +280,7 @@ struct ArithmeticContext(ImplicitlyCopyable, Writable):
         self._max_precision = max_precision
         self._format = format.value() if format else FloatFormat()
         # An exact working format carries the rounding mode of its final result.
-        self._rounding = self._format._exact_rounding() if self._format._is_exact() else rounding
+        self._rounding = self._format._exact.or_else(rounding)
         self._traps = (
             Int(trap_inexact)
             | (Int(trap_underflow) << 1)

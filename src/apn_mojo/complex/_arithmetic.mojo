@@ -321,8 +321,6 @@ def _native_quotients(
     256-bit native integers, each component rounded once. Kind -1 asks for the
     general path: a format past 128 bits or exact, terms more than 127 bits
     apart, or a result outside the exponent range."""
-    real_context.rounding()._validate()
-    imag_context.rounding()._validate()
     var unavailable = _RoundedBinary(-1, False, Integer(), 0, real_context.format(), NumericStatus())
     var real_format = real_context.format()
     var imag_format = imag_context.format()

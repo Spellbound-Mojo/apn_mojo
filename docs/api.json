@@ -9944,31 +9944,32 @@
    ]
   },
   "ball.BallOrder": {
-   "aliases": [
+   "aliases": [],
+   "cases": [
     {
-     "description": "",
+     "description": "Every point of the first ball is below every point of the second.",
      "name": "less"
     },
     {
-     "description": "",
+     "description": "Both balls are exact and equal.",
      "name": "equal"
     },
     {
-     "description": "",
+     "description": "Every point of the first ball is above every point of the second.",
      "name": "greater"
     },
     {
-     "description": "",
+     "description": "The balls intersect and do not represent a single common point exactly.",
      "name": "overlap"
     },
     {
-     "description": "",
+     "description": "At least one ball is indeterminate.",
      "name": "undefined"
     }
    ],
-   "description": "`less` and `greater` hold for every pair of points of the two balls,\n`equal` only for two exact, equal balls, `overlap` when no order is\ncertain, and `undefined` when either ball is indeterminate.",
+   "description": "",
    "fields": [],
-   "kind": "struct",
+   "kind": "enum",
    "methods": {
     "write_to": [
      {
@@ -9988,18 +9989,22 @@
       "raises_doc": "",
       "returns": null,
       "signature": "def write_to(self, mut writer: Some[Writer])",
-      "summary": "Write the name, as `print` does."
+      "summary": "Write the qualified case name, such as `BallOrder.less`."
      }
     ]
    },
    "parameters": [],
    "provider": "ball/value",
-   "signature": "struct BallOrder(Equatable, ImplicitlyCopyable, Writable)",
-   "summary": "How two balls compare: one of five named constants.",
+   "signature": "enum BallOrder(Writable)",
+   "summary": "How two balls compare.",
    "traits": [
     "Copyable",
+    "EnumLike",
     "Equatable",
+    "Hashable",
     "ImplicitlyCopyable",
+    "RegisterPassable",
+    "TrivialRegisterPassable",
     "Writable"
    ]
   },
@@ -25600,7 +25605,7 @@
       "error": "Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "When `rounding` is not one of the named constants, or\n`max_precision` is below 1.",
+      "raises_doc": "When `max_precision` is below 1.",
       "returns": null,
       "signature": "def __init__(out self, *, format: Optional[FloatFormat] = None, rounding: RoundingMode = RoundingMode.nearest_even, trap_inexact: Bool = False, trap_underflow: Bool = False, trap_overflow: Bool = False, trap_divide_by_zero: Bool = False, trap_invalid: Bool = False, max_precision: Optional[Int] = None,) raises",
       "summary": "A context; every argument is optional."
@@ -26460,7 +26465,7 @@
       "error": "Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "Only on an invalid rounding mode.",
+      "raises_doc": "If rounding requires more storage than the implementation allows.",
       "returns": {
        "doc": "A new Float in `format`.",
        "type": "Self"
@@ -26911,31 +26916,32 @@
    ]
   },
   "float.RoundingMode": {
-   "aliases": [
+   "aliases": [],
+   "cases": [
     {
-     "description": "",
+     "description": "Round to the nearest value, breaking ties toward even.",
      "name": "nearest_even"
     },
     {
-     "description": "",
+     "description": "Round toward zero.",
      "name": "toward_zero"
     },
     {
-     "description": "",
+     "description": "Round toward positive infinity.",
      "name": "toward_positive"
     },
     {
-     "description": "",
+     "description": "Round toward negative infinity.",
      "name": "toward_negative"
     },
     {
-     "description": "",
+     "description": "Round away from zero.",
      "name": "away_from_zero"
     }
    ],
-   "description": "`nearest_even` (the default) rounds to the nearest value, and a tie to the even\none; `toward_zero`, `toward_positive`, `toward_negative` and `away_from_zero`\nare directed. At the boundary between zero and the smallest value, a tie\nchooses zero.",
+   "description": "The default is `nearest_even`. A tie between zero and the smallest\npositive value rounds to zero in that mode.",
    "fields": [],
-   "kind": "struct",
+   "kind": "enum",
    "methods": {
     "write_to": [
      {
@@ -26955,18 +26961,22 @@
       "raises_doc": "",
       "returns": null,
       "signature": "def write_to(self, mut writer: Some[Writer])",
-      "summary": "Write the constant's name, such as `nearest_even`."
+      "summary": "Write the bare case name, such as `nearest_even`."
      }
     ]
    },
    "parameters": [],
    "provider": "float/context",
-   "signature": "struct RoundingMode(Equatable, ImplicitlyCopyable, Writable)",
-   "summary": "How an inexact result rounds: one of five named constants.",
+   "signature": "enum RoundingMode(Writable)",
+   "summary": "How an inexact result rounds.",
    "traits": [
     "Copyable",
+    "EnumLike",
     "Equatable",
+    "Hashable",
     "ImplicitlyCopyable",
+    "RegisterPassable",
+    "TrivialRegisterPassable",
     "Writable"
    ]
   },

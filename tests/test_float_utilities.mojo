@@ -54,6 +54,22 @@ def test_formats() raises:
     assert_equal(single.emax(), 128)
 
 
+def test_rounding_modes() raises:
+    assert_equal(ArithmeticContext().rounding(), RoundingMode.nearest_even)
+    for name in ["nearest_even", "toward_zero", "toward_positive", "toward_negative", "away_from_zero"]:
+        var mode = _mode(String(name))
+        assert_equal(String(mode), String(name))
+        var ordinary = FloatFormat(1)
+        assert_equal(ArithmeticContext(format=ordinary, rounding=mode).rounding(), mode)
+        var exact = FloatFormat._exact_format(mode)
+        assert_true(exact != ordinary and exact._is_exact())
+        assert_equal(ArithmeticContext(format=exact).rounding(), mode)
+        var one = Float(1)._exactly(mode)
+        var zero = one - one
+        assert_true(zero.is_zero())
+        assert_equal(zero.signbit(), mode == RoundingMode.toward_negative)
+
+
 def test_rational_conversion() raises:
     var tenth = Float("0.1", context=_binary64())
     assert_equal(tenth.to_rational_exact(), Rational(3602879701896397, Integer(1) << 55))

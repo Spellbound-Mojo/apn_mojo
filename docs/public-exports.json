@@ -1810,7 +1810,14 @@
     "ball.BallOrder": {
       "kind": "type",
       "declarations": [
-        "struct BallOrder(Equatable, ImplicitlyCopyable, Writable):"
+        "enum BallOrder(Writable):"
+      ],
+      "cases": [
+        "less",
+        "equal",
+        "greater",
+        "overlap",
+        "undefined"
       ],
       "methods": {
         "write_to": [
@@ -5620,7 +5627,14 @@
     "float.RoundingMode": {
       "kind": "type",
       "declarations": [
-        "struct RoundingMode(Equatable, ImplicitlyCopyable, Writable):"
+        "enum RoundingMode(Writable):"
+      ],
+      "cases": [
+        "nearest_even",
+        "toward_zero",
+        "toward_positive",
+        "toward_negative",
+        "away_from_zero"
       ],
       "methods": {
         "write_to": [

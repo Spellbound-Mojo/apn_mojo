@@ -1,4 +1,4 @@
-"""Reviewed public declarations: functions, types, their methods and constructors."""
+"""Reviewed public declarations, including methods, constructors and enum cases."""
 import hashlib
 import re
 
@@ -33,7 +33,7 @@ def declaration_sites():
         lines = (SRC / f'{module}.mojo').read_text().splitlines()
         owner = None
         for i, line in enumerate(lines):
-            found = re.match(r'^(?:struct|trait) (\w+)', line)
+            found = re.match(r'^(?:struct|enum|trait) (\w+)', line)
             if found:
                 owner = found[1]
                 continue
@@ -59,11 +59,28 @@ def declarations():
 
 
 def public_types():
-    """{package.Name: [declaration line]} for the public structs and traits."""
+    """Public type declarations and the names of enum cases in source order."""
     result = {}
     for full, module in public_names().items():
         name = full.split('.', 1)[1]
-        for line in (SRC / f'{module}.mojo').read_text().splitlines():
-            if re.match(r'^(?:struct|trait) ' + re.escape(name) + r'\b', line):
-                result.setdefault(full, []).append(line.strip())
+        lines = (SRC / f'{module}.mojo').read_text().splitlines()
+        for i, line in enumerate(lines):
+            if not re.match(r'^(?:struct|enum|trait) ' + re.escape(name) + r'\b', line):
+                continue
+            item = result.setdefault(full, dict(declarations=[]))
+            item['declarations'].append(line.strip())
+            if line.startswith('enum '):
+                item['cases'] = _enum_cases(lines[i + 1:])
     return result
+
+
+def _enum_cases(lines):
+    """Only direct enum members, excluding private names and nested match arms."""
+    cases = []
+    for line in lines:
+        if line and not line[0].isspace() and not line.startswith('#'):
+            break
+        case = re.match(r'^    case\s+`?(\w+)\b', line)
+        if case and not case[1].startswith('_'):
+            cases.append(case[1])
+    return cases

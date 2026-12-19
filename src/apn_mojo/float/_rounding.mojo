@@ -450,7 +450,6 @@ def _round_ratio(
     fail: Bool = False,
 ) raises -> _RoundedBinary:
     """Round (numerator/denominator)*2**scale directly to the final format."""
-    context.rounding()._validate()
     if not denominator:
         raise Error(
             "Cannot round an exact fraction with a zero denominator; supply a"

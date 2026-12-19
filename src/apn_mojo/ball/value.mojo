@@ -21,39 +21,37 @@ comptime _UNBOUNDED = 1
 comptime _INDETERMINATE = 2
 
 
-struct BallOrder(Equatable, ImplicitlyCopyable, Writable):
-    """How two balls compare: one of five named constants.
+enum BallOrder(Writable):
+    """How two balls compare."""
 
-    `less` and `greater` hold for every pair of points of the two balls,
-    `equal` only for two exact, equal balls, `overlap` when no order is
-    certain, and `undefined` when either ball is indeterminate.
-    """
-
-    var _code: Int
-
-    def __init__(out self, *, _code: Int):
-        self._code = _code
-
-    comptime less = Self(_code=0)
-    comptime equal = Self(_code=1)
-    comptime greater = Self(_code=2)
-    comptime overlap = Self(_code=3)
-    comptime undefined = Self(_code=4)
-
-    def __eq__(self, other: Self) -> Bool:
-        return self._code == other._code
-
-    def __ne__(self, other: Self) -> Bool:
-        return self._code != other._code
+    case less
+    """Every point of the first ball is below every point of the second."""
+    case equal
+    """Both balls are exact and equal."""
+    case greater
+    """Every point of the first ball is above every point of the second."""
+    case overlap
+    """The balls intersect and do not represent a single common point exactly."""
+    case undefined
+    """At least one ball is indeterminate."""
 
     def write_to(self, mut writer: Some[Writer]):
-        """Write the name, as `print` does.
+        """Write the qualified case name, such as `BallOrder.less`.
 
         Args:
             writer: The destination.
         """
-        var names: List[StaticString] = ["less", "equal", "greater", "overlap", "undefined"]
-        writer.write("BallOrder.", names[self._code])
+        match self:
+            case .less:
+                writer.write("BallOrder.less")
+            case .equal:
+                writer.write("BallOrder.equal")
+            case .greater:
+                writer.write("BallOrder.greater")
+            case .overlap:
+                writer.write("BallOrder.overlap")
+            case .undefined:
+                writer.write("BallOrder.undefined")
 
 
 struct Ball(ImplicitlyCopyable, Writable, _BatchElement):

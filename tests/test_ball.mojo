@@ -188,6 +188,12 @@ def test_kinds_and_domains() raises:
 
 
 def test_comparisons() raises:
+    assert_equal(String(BallOrder.less), "BallOrder.less")
+    assert_equal(String(BallOrder.equal), "BallOrder.equal")
+    assert_equal(String(BallOrder.greater), "BallOrder.greater")
+    assert_equal(String(BallOrder.overlap), "BallOrder.overlap")
+    assert_equal(String(BallOrder.undefined), "BallOrder.undefined")
+    assert_true(BallOrder.overlap != BallOrder.undefined)
     var low = Ball(1, Rational(1, 2))
     var high = Ball(3, Rational(1, 2))
     assert_true(compare(low, high) == BallOrder.less and compare(high, low) == BallOrder.greater)
