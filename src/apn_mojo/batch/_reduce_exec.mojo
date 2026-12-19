@@ -57,15 +57,22 @@ def _reduction_tree[
     start: Int128,
     width: Int128,
 ) raises -> O.Value:
-    # Whole padding subtrees are identities. Adapters must make identity plus
-    # identity observationally identical to identity, including status/traps.
-    if start >= Int128(inputs.length()):
-        return operation.identity()
-    if width == 1:
-        return operation.element(inputs, base, Int(start))
+    # Only nonempty subtrees of width >= 2 reach here. Read leaf pairs
+    # directly and replace an entirely padded right subtree by the identity.
     var half = width // 2
-    var left = _reduction_tree(operation, inputs, base, start, half)
-    var right = _reduction_tree(operation, inputs, base, start + half, half)
+    var middle = start + half
+    var left: O.Value
+    var right: O.Value
+    if half == 1:
+        left = operation.element(inputs, base, Int(start))
+    else:
+        left = _reduction_tree(operation, inputs, base, start, half)
+    if middle >= Int128(inputs.length()):
+        right = operation.identity()
+    elif half == 1:
+        right = operation.element(inputs, base, Int(middle))
+    else:
+        right = _reduction_tree(operation, inputs, base, middle, half)
     return operation.combine(
         left,
         right,
