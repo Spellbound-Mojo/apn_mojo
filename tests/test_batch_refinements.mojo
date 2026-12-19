@@ -124,15 +124,30 @@ def test_formatted_envelopes_keep_limits_and_failure_atomicity() raises:
     _check_envelope(Batch[Complex]([Complex(1, -2), Complex(3, 4)]).reshape([2, 1]))
 
 
+def test_strided_view_coordinates_and_display_after_transpose() raises:
+    var view = Batch[Integer]([Integer(i) for i in range(24)], shape=[2, 3, 4]).slice(2, step=-2)
+    var transposed = view.transpose([-1, 0, 1])
+    _ = view^
+    assert_equal(transposed.shape(), [2, 2, 3])
+    assert_equal(transposed[-1, 0, -2], Integer(5))
+    assert_equal(transposed[0, -1, 2], Integer(23))
+    assert_equal(
+        String(transposed),
+        "[[[3, 7, 11], [15, 19, 23]], [[1, 5, 9], [13, 17, 21]]]",
+    )
+
+
 def test_storage_borrows_do_not_retain_elements() raises:
     var wide = (Integer(1) << 200) + 3
     var owner = ArcPointer(_Values([wide]))
     var owners = wide._storage[Integer._Shared].count()
     ref stored = owner[][0]
+    comptime assert not origin_of(stored).mut
     assert_equal(stored._storage[Integer._Shared].count(), owners)
     var tensor = _Tensor[Integer]([wide], [1])
     owners = wide._storage[Integer._Shared].count()
     ref element = tensor._read(0)
+    comptime assert not origin_of(element).mut
     assert_equal(element._storage[Integer._Shared].count(), owners)
     var lanes = _Lanes(Batch[Integer]([wide, wide + 1])[::-1], List[Int](), [0])
     owners = wide._storage[Integer._Shared].count()

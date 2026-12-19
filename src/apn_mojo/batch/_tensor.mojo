@@ -5,8 +5,8 @@ from std.collections import Array
 from std.memory import ArcPointer
 from std.sys import size_of
 from ..common._sizes import _checked_count
-from ._layout import _Layout, _Ints, _index
-from ._values import _Values, _borrow_values
+from ._layout import _Layout, _index
+from ._values import _Values
 
 
 trait _TensorSequence(ImplicitlyCopyable):
@@ -48,7 +48,7 @@ struct _Tensor[T: ImplicitlyCopyable & Deinitable](ImplicitlyCopyable):
 
     @always_inline
     def _read(self, logical: Int) -> ref[self] Self.T:
-        return _borrow_values[origin_of(self)](self._owner[].list)[self._layout.position(logical)]
+        return self._owner[][self._layout.position(logical)]
 
     def item(self, logical: Int) raises -> Self.T:
         return self._read(_index(logical, self._layout.size))
@@ -67,7 +67,7 @@ struct _Tensor[T: ImplicitlyCopyable & Deinitable](ImplicitlyCopyable):
 
 
 def _write_axis[T: ImplicitlyCopyable & Deinitable](
-    owner: ArcPointer[_Values[T]], shape: _Ints, strides: _Ints,
+    owner: ArcPointer[_Values[T]], shape: ImmSpan[Int, _], strides: ImmSpan[Int, _],
     axis: Int, position: Int, mut writer: Some[Writer],
 ) where conforms_to(T, Writable):
     if axis == len(shape):

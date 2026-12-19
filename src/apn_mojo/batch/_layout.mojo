@@ -22,33 +22,8 @@ def _index(index: Int, length: Int) raises -> Int:
     return index + length if index < 0 else index
 
 
-comptime _Ints = Span[Int, ImmAnyOrigin]
-comptime _MutInts = Span[Int, MutAnyOrigin]
-
-
-# Rank-erased views over fixed or growable integer lists for the helpers below.
-@always_inline
-def _ints[n: Int](ref values: Array[Int, n]) -> _Ints:
-    return _Ints(unsafe_ptr=values.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=n)
-
-
-@always_inline
-def _mut_ints[n: Int](mut values: Array[Int, n]) -> _MutInts:
-    return _MutInts(unsafe_ptr=values.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](), length=n)
-
-
-@always_inline
-def _list_ints(ref values: List[Int]) -> _Ints:
-    return _Ints(unsafe_ptr=values.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=len(values))
-
-
-@always_inline
-def _list_mut_ints(mut values: List[Int]) -> _MutInts:
-    return _MutInts(unsafe_ptr=values.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](), length=len(values))
-
-
 def _row_major(
-    shape: _Ints, strides: _MutInts, *,
+    shape: ImmSpan[Int, _], strides: MutSpan[Int, _], *,
     negative: StaticString = "Batch dimensions must be nonnegative; use zero for an empty axis.",
     overflow: StaticString = "Batch shape exceeds the addressable range; use smaller dimensions.",
 ) raises -> Int:
@@ -72,7 +47,7 @@ def _row_major(
     return size
 
 
-def _is_contiguous(shape: _Ints, strides: _Ints, size: Int) -> Bool:
+def _is_contiguous(shape: ImmSpan[Int, _], strides: ImmSpan[Int, _], size: Int) -> Bool:
     if size == 0:
         return True
     var stride = 1
@@ -84,7 +59,7 @@ def _is_contiguous(shape: _Ints, strides: _Ints, size: Int) -> Bool:
     return True
 
 
-def _linear_index(shape: _Ints, indices: _Ints, size: Int) raises -> Int:
+def _linear_index(shape: ImmSpan[Int, _], indices: ImmSpan[Int, _], size: Int) raises -> Int:
     if not size:
         raise Error("Cannot index an empty batch; select coordinates in a nonempty batch.")
     var result = 0
@@ -96,8 +71,8 @@ def _linear_index(shape: _Ints, indices: _Ints, size: Int) raises -> Int:
 
 
 def _transpose_into(
-    shape: _Ints, strides: _Ints, axes: _Ints,
-    result_shape: _MutInts, result_strides: _MutInts, *,
+    shape: ImmSpan[Int, _], strides: ImmSpan[Int, _], axes: ImmSpan[Int, _],
+    result_shape: MutSpan[Int, _], result_strides: MutSpan[Int, _], *,
     repeated: StaticString = "Cannot repeat a transpose axis; supply a permutation of all axes.",
 ) raises:
     for i in range(len(axes)):
@@ -120,7 +95,7 @@ struct _AxisSelection(Movable):
         return self.shape^
 
 
-def _select_axis(shape: _Ints, axis: Int, index: Int) raises -> _AxisSelection:
+def _select_axis(shape: ImmSpan[Int, _], axis: Int, index: Int) raises -> _AxisSelection:
     """Drop one axis from a validated shape; an empty axis cannot be indexed."""
     var selected = _axis(axis, len(shape))
     var position = _index(index, shape[selected])
@@ -137,7 +112,10 @@ def _select_axis(shape: _Ints, axis: Int, index: Int) raises -> _AxisSelection:
     return _AxisSelection(selected, position, result^, size)
 
 
-def _broadcast_strides(shape: _Ints, strides: _Ints, target: _Ints, result: _MutInts) raises:
+def _broadcast_strides(
+    shape: ImmSpan[Int, _], strides: ImmSpan[Int, _],
+    target: ImmSpan[Int, _], result: MutSpan[Int, _],
+) raises:
     """Fill zeroed result strides for broadcasting shape onto target."""
     for i in range(len(shape)):
         var dest = len(target) - len(shape) + i
@@ -147,7 +125,7 @@ def _broadcast_strides(shape: _Ints, strides: _Ints, target: _Ints, result: _Mut
             result[dest] = strides[i]
 
 
-def _broadcast_dims(left: _Ints, right: _Ints, result: _MutInts) raises:
+def _broadcast_dims(left: ImmSpan[Int, _], right: ImmSpan[Int, _], result: MutSpan[Int, _]) raises:
     var rank = len(result)
     for i in range(rank):
         var a = left[i - (rank - len(left))] if i >= rank - len(left) else 1
@@ -161,7 +139,9 @@ def _broadcast_dims(left: _Ints, right: _Ints, result: _MutInts) raises:
 
 
 @always_inline
-def _span_position(shape: _Ints, strides: _Ints, offset: Int, var logical: Int) -> Int:
+def _span_position(
+    shape: ImmSpan[Int, _], strides: ImmSpan[Int, _], offset: Int, var logical: Int,
+) -> Int:
     # Internal traversal only: 0 <= logical < size, so no empty-axis divide.
     var result = offset
     for j in range(len(shape)):
@@ -188,7 +168,7 @@ struct _Layout(ImplicitlyCopyable):
         self.shape = shape.copy()
         self.strides = Array[Int, 1](fill=0)
         self.offset = 0
-        self.size = _row_major(_ints(self.shape), _mut_ints(self.strides))
+        self.size = _row_major(ImmSpan(self.shape), MutSpan(self.strides))
 
     def __init__(out self, *, _size: Int, _offset: Int, _step: Int):
         self.shape = Array[Int, 1](fill=_size)
@@ -249,7 +229,7 @@ struct _FlatLayout(ImplicitlyCopyable):
         self.strides = List[Int](length=len(shape), fill=0)
         self.shape = shape^
         self.contiguous = True
-        self.size = _row_major(_list_ints(self.shape), _list_mut_ints(self.strides))
+        self.size = _row_major(ImmSpan(self.shape), MutSpan(self.strides))
 
     def permuted(self, axes: List[Int]) -> Self:
         """Reorder axes; callers pass a valid permutation."""
@@ -294,7 +274,7 @@ struct _FlatLayout(ImplicitlyCopyable):
             return self.offset + index
         if len(self.shape) == 1:
             return self.offset + index * self.strides[0]
-        return _span_position(_list_ints(self.shape), _list_ints(self.strides), self.offset, index)
+        return _span_position(ImmSpan(self.shape), ImmSpan(self.strides), self.offset, index)
 
     def is_run(self, size: Int, offset: Int, step: Int) -> Bool:
         """Whether this is exactly the layout run(size, offset, step) builds."""
@@ -319,7 +299,7 @@ struct _FlatLayout(ImplicitlyCopyable):
 
     def at(self, axis: Int, index: Int) raises -> Self:
         """Select one index of an axis, dropping that axis."""
-        var selection = _select_axis(_list_ints(self.shape), axis, index)
+        var selection = _select_axis(ImmSpan(self.shape), axis, index)
         var result = Self()
         result.scalar = False
         result.size = selection.size
@@ -336,7 +316,7 @@ struct _FlatLayout(ImplicitlyCopyable):
         return result^
 
     def _is_contiguous(self) -> Bool:
-        return _is_contiguous(_list_ints(self.shape), _list_ints(self.strides), self.size)
+        return _is_contiguous(ImmSpan(self.shape), ImmSpan(self.strides), self.size)
 
     def ndim(self) -> Int:
         return len(self.shape)
@@ -354,8 +334,8 @@ struct _FlatLayout(ImplicitlyCopyable):
             raise Error("Supply one transpose axis per batch axis; use a permutation of all axes.")
         var result = self
         _transpose_into(
-            _list_ints(self.shape), _list_ints(self.strides), _list_ints(axes),
-            _list_mut_ints(result.shape), _list_mut_ints(result.strides),
+            ImmSpan(self.shape), ImmSpan(self.strides), ImmSpan(axes),
+            MutSpan(result.shape), MutSpan(result.strides),
         )
         result.contiguous = result._is_contiguous()
         return result^
@@ -388,7 +368,9 @@ struct _FlatLayout(ImplicitlyCopyable):
         var result = Self(shape.copy())
         result.strides = List[Int](length=len(shape), fill=0)
         result.offset = self.offset
-        _broadcast_strides(_list_ints(self.shape), _list_ints(self.strides), _list_ints(shape), _list_mut_ints(result.strides))
+        _broadcast_strides(
+            ImmSpan(self.shape), ImmSpan(self.strides), ImmSpan(shape), MutSpan(result.strides),
+        )
         result.contiguous = result._is_contiguous()
         return result^
 
@@ -423,7 +405,7 @@ struct _FlatLayout(ImplicitlyCopyable):
 
 def _broadcast_shapes(left: List[Int], right: List[Int]) raises -> List[Int]:
     var result = List[Int](length=max(len(left), len(right)), fill=1)
-    _broadcast_dims(_list_ints(left), _list_ints(right), _list_mut_ints(result))
+    _broadcast_dims(ImmSpan(left), ImmSpan(right), MutSpan(result))
     return result^
 
 

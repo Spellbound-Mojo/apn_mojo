@@ -21,7 +21,7 @@ from ._values import _Values
 from ._tensor import _Tensor, _TensorSequence, _write_axis
 from ._parallel import _parallel_ready, _map_tensor, _map_values
 from ._digits import _parse_digit_texts
-from ._layout import _Layout, _FlatLayout, _broadcast_shapes, _linear_index, _list_ints
+from ._layout import _Layout, _FlatLayout, _broadcast_shapes, _linear_index
 from ._array import _ArrayData, _default_format
 from ..integer.value import Integer
 from ..rational.value import Rational
@@ -828,7 +828,7 @@ def _batch_from[T: ImplicitlyCopyable & Deinitable](data: _ArrayData) raises -> 
 def _coordinates(shape: List[Int], indices: List[Int]) raises -> Int:
     if len(indices) != len(shape):
         raise Error("Supply one integer coordinate per axis, or use at(axis, index) to select an axis.")
-    return _linear_index(_list_ints(shape), _list_ints(indices), _FlatLayout(shape.copy()).size)
+    return _linear_index(ImmSpan(shape), ImmSpan(indices), _FlatLayout(shape.copy()).size)
 
 
 def _is_nd[V: ImplicitlyCopyable](value: V) -> Bool:
@@ -2552,7 +2552,7 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
         """
         comptime assert conforms_to(Self.T, Writable)
         ref layout = self._layout[]
-        _write_axis(self._owner, _list_ints(layout.shape), _list_ints(layout.strides), 0, layout.offset, writer)
+        _write_axis(self._owner, ImmSpan(layout.shape), ImmSpan(layout.strides), 0, layout.offset, writer)
 
     def _checked_index(self, index: Int) raises -> Int:
         var adjusted = index

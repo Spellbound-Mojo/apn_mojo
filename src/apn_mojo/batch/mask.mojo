@@ -15,7 +15,7 @@ from ..common._sizes import _checked_count, _checked_sum
 from ._slices import _Selection
 from ._layout import (
     _index, _AxisSelection, _select_axis, _FlatLayout, _row_major,
-    _Ints, _ints, _list_ints, _list_mut_ints, _transpose_into,
+    _transpose_into,
 )
 from ..integer._tiles import _Mask, _WIDTH
 from ..common._traits import _MapArgument
@@ -24,7 +24,7 @@ from ..common._traits import _MapArgument
 def _mask_shape_size(shape: List[Int]) raises -> Int:
     var strides = List[Int]()
     return _checked_count(_row_major(
-        _list_ints(shape), _list_mut_ints(strides),
+        ImmSpan(shape), MutSpan(strides),
         negative="Mask dimensions must be nonnegative; use zero for an empty axis.",
         overflow="Mask shape exceeds addressable storage; use smaller dimensions.",
     ), 1)
@@ -299,20 +299,20 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
         if len(axes) != self.ndim():
             raise Error("Mask transpose needs one axis per dimension; supply a permutation of all axes.")
         if self._shape:
-            return self._transpose_shape(_list_ints(self._shape.value()[]), axes)
+            return self._transpose_shape(ImmSpan(self._shape.value()[]), axes)
         var shape = [len(self)]
-        return self._transpose_shape(_ints(shape), axes)
+        return self._transpose_shape(ImmSpan(shape), axes)
 
-    def _transpose_shape(self, shape: _Ints, axes: List[Int]) raises -> Self:
+    def _transpose_shape(self, shape: ImmSpan[Int, _], axes: List[Int]) raises -> Self:
         var layout = _FlatLayout()
         layout.scalar = False
         layout.shape = List[Int](length=len(shape), fill=0)
         layout.strides = List[Int](length=len(shape), fill=0)
         var strides = List[Int](length=len(shape), fill=0)
-        layout.size = _row_major(shape, _list_mut_ints(strides))
+        layout.size = _row_major(shape, MutSpan(strides))
         _transpose_into(
-            shape, _list_ints(strides), _list_ints(axes),
-            _list_mut_ints(layout.shape), _list_mut_ints(layout.strides),
+            shape, ImmSpan(strides), ImmSpan(axes),
+            MutSpan(layout.shape), MutSpan(layout.strides),
             repeated="Mask transpose repeats an axis; supply each axis once.",
         )
         layout.contiguous = layout._is_contiguous()
@@ -339,9 +339,9 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
             When the axis or index is out of range.
         """
         if self._shape:
-            return self._gather_axis(_select_axis(_list_ints(self._shape.value()[]), axis, index))
+            return self._gather_axis(_select_axis(ImmSpan(self._shape.value()[]), axis, index))
         var shape = [len(self)]
-        return self._gather_axis(_select_axis(_ints(shape), axis, index))
+        return self._gather_axis(_select_axis(ImmSpan(shape), axis, index))
 
     def _gather_axis(self, var selection: _AxisSelection) raises -> Self:
         var block = 1

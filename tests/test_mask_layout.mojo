@@ -16,6 +16,9 @@ def test_mask_tiles_keep_distinct_values_and_zero_padding() raises:
         var values = [i % 3 == 0 for i in range(length)]
         var mask = Mask(values)
         assert_equal(mask.to_list(), values)
+        assert_equal(mask.transpose([-1]).to_list(), values)
+        if length:
+            assert_equal(mask.at(0, -1).item(), values[length - 1])
         assert_equal(Mask.from_iterable(mask).to_list(), values)
         assert_equal(mask.count(), (length + 2) // 3)
         assert_equal((~mask).to_list(), [not v for v in values])
