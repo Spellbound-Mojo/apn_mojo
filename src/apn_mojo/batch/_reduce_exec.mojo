@@ -1,9 +1,22 @@
 """Numeric-family-independent ordered folds and fixed padded binary trees."""
 
 
-trait _ReductionInputs(Movable):
+from std.memory import ArcPointer
+from ._lanes import _ReductionInputs
+from ._layout import _FlatLayout
+
+
+@fieldwise_init
+struct _DotInputs[T: ImplicitlyCopyable & Deinitable](_ReductionInputs):
+    """Two retained storage operands, each with its own logical traversal."""
+
+    var left: Self.T
+    var right: Self.T
+    var a: ArcPointer[_FlatLayout]
+    var b: ArcPointer[_FlatLayout]
+
     def length(self) -> Int:
-        ...
+        return self.a[].size
 
 
 trait _ReductionOperation(Movable):
@@ -14,13 +27,13 @@ trait _ReductionOperation(Movable):
     def validate(self, inputs: Self.Inputs) raises:
         ...
 
-    def prepare(mut self, inputs: Self.Inputs) raises:
+    def prepare(mut self, inputs: Self.Inputs, base: Int) raises:
         ...
 
     def identity(self) raises -> Self.Value:
         ...
 
-    def element(mut self, inputs: Self.Inputs, index: Int) raises -> Self.Value:
+    def element(mut self, inputs: Self.Inputs, base: Int, index: Int) raises -> Self.Value:
         ...
 
     def combine(
@@ -40,6 +53,7 @@ def _reduction_tree[
 ](
     mut operation: O,
     inputs: O.Inputs,
+    base: Int,
     start: Int128,
     width: Int128,
 ) raises -> O.Value:
@@ -48,10 +62,10 @@ def _reduction_tree[
     if start >= Int128(inputs.length()):
         return operation.identity()
     if width == 1:
-        return operation.element(inputs, Int(start))
+        return operation.element(inputs, base, Int(start))
     var half = width // 2
-    var left = _reduction_tree(operation, inputs, start, half)
-    var right = _reduction_tree(operation, inputs, start + half, half)
+    var left = _reduction_tree(operation, inputs, base, start, half)
+    var right = _reduction_tree(operation, inputs, base, start + half, half)
     return operation.combine(
         left,
         right,
@@ -62,7 +76,7 @@ def _reduction_tree[
 
 def _execute_reduction[
     tree: Bool, O: _ReductionOperation
-](mut operation: O, inputs: O.Inputs,) raises -> O.Result:
+](mut operation: O, inputs: O.Inputs, base: Int = 0) raises -> O.Result:
     operation.validate(inputs)
     var length = inputs.length()
     if length < 0:
@@ -70,22 +84,22 @@ def _execute_reduction[
             "Cannot reduce a negative sequence length; supply a valid input"
             " descriptor. The destination is unchanged."
         )
-    operation.prepare(inputs)
+    operation.prepare(inputs, base)
     if not length:
         return operation.finish(operation.identity())
     comptime if tree:
         if length == 1:
-            var value = operation.element(inputs, 0)
+            var value = operation.element(inputs, base, 0)
             return operation.finish(operation.singleton(value))
         # Native sequence lengths fit Int; their padded width fits Int128.
         var width = Int128(1)
         while width < Int128(length):
             width *= 2
-        var result = _reduction_tree(operation, inputs, 0, width)
+        var result = _reduction_tree(operation, inputs, base, 0, width)
         return operation.finish(result^)
     else:
         var result = operation.identity()
         for index in range(length):
-            var value = operation.element(inputs, index)
+            var value = operation.element(inputs, base, index)
             result = operation.combine(result, value, index, index + 1)
         return operation.finish(result^)

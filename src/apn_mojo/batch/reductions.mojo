@@ -5,7 +5,6 @@ from ..rational.value import Rational
 from ..float.value import Float
 from ..float.context import ArithmeticContext, FloatFormat
 from ..float._rounding import _RoundedBinary
-from ..float._batch_storage import _FloatInput
 from ..float._reductions import _dot_float
 from ..complex.value import Complex
 from ..ball.value import Ball, _BallArgument
@@ -22,17 +21,16 @@ from ..complex_ball.math import add as _complex_ball_add, multiply as _complex_b
 from .lift import lift
 from ..complex.context import ComplexContext, _ComplexContextArgument
 from ..complex.status import ComplexStatus
-from ..complex._batch_storage import _ComplexInput
 from ..complex._reductions import _dot_complex
 from ._float_folds import _ComplexSumFold, _FloatSumFold
-from ._lanes import _Fold, _Lanes, _reduce_lanes
-from ..complex._ordered_reductions import _ComplexReductionInputs, _ComplexOrderedReduction
-from ..float._ordered_reductions import _FloatReductionInputs, _FloatOrderedReduction
-from ._reduce_exec import _execute_reduction
-from ._exact_reduce import _ExactReductionInputs, _ExactReduction, _exact_fold, _integer_dot, _ExtremeFold, _ArgExtremeFold, _BallExtremeFold
-from ._lanes import _ReduceAxes
+from ._lanes import _LaneKernel, _LanePlan, _Lanes, _ReduceAxes, _reduce_lanes
+from ..complex._ordered_reductions import _ComplexOrderedReduction
+from ..float._ordered_reductions import _FloatOrderedReduction
+from ._reduce_exec import _DotInputs, _execute_reduction
+from ._exact_reduce import _ExactReduction, _exact_fold, _integer_dot, _ExtremeFold, _ArgExtremeFold, _BallExtremeFold
+from ._layout import _FlatLayout
+from std.memory import ArcPointer
 from .value import Batch, _BatchShape, _Sum, _rational_operand, _float_operand, _complex_operand
-from std.builtin.rebind import downcast
 from ..rational._reductions import _dot_rational
 
 
@@ -65,13 +63,13 @@ def _reduce[
         "Integer reductions require Batch[Integer]; construct"
         " Batch[Integer](values) from an integer iterable first."
     )
-    var inputs = _ExactReductionInputs(_rational_operand(values), None)
+    ref batch = rebind[Batch[Integer]](values)
     comptime if operation == 1:
         # Preserve the early zero shortcut, including its checkpoint behavior.
-        for i in range(inputs.length()):
-            if inputs.left.is_zero(i):
+        for i in range(len(batch)):
+            if not batch._owner[][batch._layout[].position(i)]:
                 return Integer()
-    return _exact_fold[operation](rebind[Batch[Integer]](values), List[Int](), True, False, fail_after_element).item()
+    return _exact_fold[operation](batch, List[Int](), True, False, fail_after_element).item()
 
 
 def _reduce_exact[
@@ -83,12 +81,11 @@ def _reduce_exact[
         return _reduce[operation](values, fail)
 
 
-def _float_sum_input[T: ImplicitlyCopyable](values: T) -> _FloatInput:
+def _check_float_sum[T: ImplicitlyCopyable]():
     comptime assert T == Batch[Float], (
         "Float sum contexts require Batch[Float];"
         " omit these options for exact Integer/Rational sums."
     )
-    return rebind[Batch[Float]](values)._float_input()
 
 
 def sum[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
@@ -172,23 +169,14 @@ def sum[
     """Sum a Float or Complex batch exactly and round once with `context`."""
     # Dispatch in the body so callers need no family constraints of their own.
     comptime if T == Batch[Complex]:
-        _ = _complex_sum_input(values)
         return _rounded_sum(
             values, List[Int](), True, False, None, _complex_reduction_context(context),
         ).item()
     else:
-        _ = _float_sum_input(values)
+        _check_float_sum[T]()
         return _rounded_sum(
             values, List[Int](), True, False, _uniform_reduction_context(context), _ComplexContextArgument(),
         ).item()
-
-
-def _complex_sum_input[T: ImplicitlyCopyable](values: T) -> _ComplexInput:
-    comptime assert T == Batch[Complex], (
-        "Complex sum requires a Complex batch; pack scalar or"
-        " iterable inputs with Batch[Complex](values) first."
-    )
-    return rebind[Batch[Complex]](values)._complex_input()
 
 
 def prod[T: ImplicitlyCopyable](values: T) raises -> _ReductionType[T].Value:
@@ -519,84 +507,102 @@ def _dot_exact[
         return rebind[_DotType[A, B].Value](_dot(a, b, fail))
 
 
-def _ordered_exact[
-    tree: Bool, dot_product: Bool, A: ImplicitlyCopyable, B: ImplicitlyCopyable
-](a: A, b: B,) raises -> _DotType[A, B].Value:
+def _dot_storage[T: ImplicitlyCopyable](values: T) -> Tuple[Batch[_SumType[T].Value], ArcPointer[_FlatLayout]]:
+    """Bind the operand to the full owner. _DotInputs applies the original
+    layout to each logical index, so even an irregular view needs no gather.
+    """
+    var storage = rebind[Batch[_SumType[T].Value]](values)
+    var layout = storage._layout
+    storage._layout = ArcPointer(_FlatLayout.run(len(storage._owner[]), 0, 1))
+    return (storage^, layout^)
+
+
+def _ordered_exact_dot[
+    A: ImplicitlyCopyable, B: ImplicitlyCopyable
+](a: A, b: B) raises -> _DotType[A, B].Value:
     comptime assert _ExactBatch[A] and _ExactBatch[B], (
         "Exact reductions require Integer/Rational batches; pack"
         " scalar or iterable inputs explicitly."
     )
-    var left = _rational_operand(a)
-    var right: Optional[type_of(left)] = None
-    comptime if dot_product:
-        right = _rational_operand(b)
-    var inputs = _ExactReductionInputs(left, right)
-    var operation = _ExactReduction[
-        _DotType[A, B].Value == Rational, dot_product
-    ]()
-    return rebind[_DotType[A, B].Value](
-        _execute_reduction[tree](operation, inputs)
-    )
+    var left, x = _dot_storage(a)
+    var right, y = _dot_storage(b)
+    var inputs = _DotInputs(_rational_operand(left), _rational_operand(right), x, y)
+    var operation = _ExactReduction[_DotType[A, B].Value == Rational, True]()
+    return rebind[_DotType[A, B].Value](_execute_reduction[False](operation, inputs))
 
 
 def _ordered_float_dot[
     A: ImplicitlyCopyable, B: ImplicitlyCopyable
-](a: A, b: B, context: Optional[ArithmeticContext],) raises -> _RoundedBinary:
+](a: A, b: B, context: Optional[ArithmeticContext]) raises -> _RoundedBinary:
     _check_float_dot_operands[A, B]()
-    var inputs = _FloatReductionInputs(_float_operand(a), _float_operand(b))
+    var left, x = _dot_storage(a)
+    var right, y = _dot_storage(b)
+    var inputs = _DotInputs(_float_operand(left), _float_operand(right), x, y)
     var operation = _FloatOrderedReduction[True]("dot_sequential", context)
     return _execute_reduction[False](operation, inputs)
 
 
-def _ordered_complex[
-    tree: Bool, dot_product: Bool, A: ImplicitlyCopyable, B: ImplicitlyCopyable
+def _ordered_complex_dot[
+    A: ImplicitlyCopyable, B: ImplicitlyCopyable
 ](
-    a: A,
-    b: B,
-    context: _ComplexContextArgument = _ComplexContextArgument(),
+    a: A, b: B, context: _ComplexContextArgument = _ComplexContextArgument(),
 ) raises -> Tuple[Complex, ComplexStatus]:
-    var left = _complex_operand(a)
-    var right: Optional[type_of(left)] = None
-    comptime if dot_product:
-        comptime assert _DotType[A, B].Value == Complex, (
-            "Complex ordered dot contexts require at least one Complex batch;"
-            " use ArithmeticContext for Float results."
-        )
-        _check_complex_dot_input[A]()
-        _check_complex_dot_input[B]()
-        right = _complex_operand(b)
-    else:
-        _ = _complex_sum_input(a)
-    var inputs = _ComplexReductionInputs(left, right)
-    var operation = _ComplexOrderedReduction[dot_product](
-        "dot_sequential" if dot_product else "sum_tree" if tree else "sum_sequential",
-        context,
-    )
-    return _execute_reduction[tree](operation, inputs)
+    _check_complex_dot_input[A]()
+    _check_complex_dot_input[B]()
+    var left, x = _dot_storage(a)
+    var right, y = _dot_storage(b)
+    var inputs = _DotInputs(_complex_operand(left), _complex_operand(right), x, y)
+    var operation = _ComplexOrderedReduction[True]("dot_sequential", context)
+    return _execute_reduction[False](operation, inputs)
 
 
-def _ordered_sum[
-    tree: Bool, T: ImplicitlyCopyable, C: ImplicitlyCopyable
-](values: T, context: C) raises -> _SumType[T].Value:
+@fieldwise_init
+struct _OrderedFold[T: ImplicitlyCopyable & Deinitable, tree: Bool](_LaneKernel):
+    """One operation per lane, with its own target format and status."""
+
+    comptime Element = Self.T
+    comptime Result = Self.T
+    var real: FloatFormat
+    var imag: FloatFormat
+    var context: _ComplexContextArgument
+
+    def reduce_lane(self, lanes: _Lanes[Self.T], j: Int) raises -> Self.T:
+        var base = lanes.base(j)
+        comptime name = "sum_tree" if Self.tree else "sum_sequential"
+        comptime if Self.T == Complex:
+            var operation = _ComplexOrderedReduction[False](name, self.context)
+            operation.real.target = ArithmeticContext(_format_of=self.real)
+            operation.imag.target = ArithmeticContext(_format_of=self.imag)
+            return rebind[Self.T](_execute_reduction[Self.tree](operation, rebind[type_of(operation).Inputs](lanes), base)[0])
+        elif Self.T == Float:
+            var context: Optional[ArithmeticContext] = self.context.value().real() if self.context else None
+            var operation = _FloatOrderedReduction[False](name, context)
+            operation.target = ArithmeticContext(_format_of=self.real)
+            return rebind[Self.T](Float(_rounded=_execute_reduction[Self.tree](operation, rebind[type_of(operation).Inputs](lanes), base)))
+        else:
+            comptime assert Self.T == Integer or Self.T == Rational
+            var operation = _ExactReduction[Self.T == Rational, False]()
+            return rebind[Self.T](_execute_reduction[Self.tree](operation, rebind[type_of(operation).Inputs](lanes), base))
+
+
+
+def _ordered_sum[tree: Bool, T: ImplicitlyCopyable](
+    values: T, context: _ComplexContextArgument = _ComplexContextArgument(),
+) raises -> _SumType[T].Value:
+    comptime E = _SumType[T].Value
+    comptime assert T == Batch[E], "Ordered sums require a numeric batch."
+    ref batch = rebind[Batch[E]](values)
+    var lanes = _Lanes[E](batch, _LanePlan.over(batch._layout[], List[Int](), True))
+    var kernel = _OrderedFold[E, tree](batch._real_format, batch._imag_format, context)
+    return kernel.reduce_lane(lanes, 0)
+
+
+def _ordered_context[T: ImplicitlyCopyable, C: ImplicitlyCopyable](context: C) -> _ComplexContextArgument:
     comptime if T == Batch[Complex]:
-        return _ordered_complex[tree, False](
-            values, values, _complex_reduction_context(context)
-        )[0]
+        return _complex_reduction_context(context)
     else:
-        _ = _float_sum_input(values)
-        var inputs = _FloatReductionInputs(_float_operand(values), None)
-        var operation = _FloatOrderedReduction[False](
-            "sum_tree" if tree else "sum_sequential", _uniform_reduction_context(context)
-        )
-        return rebind[_SumType[T].Value](Float(_rounded=_execute_reduction[tree](operation, inputs)))
-
-
-def _ordered_sum[tree: Bool, T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
-    # Only the context-free overload accepts exact batches.
-    comptime if T == Batch[Complex] or T == Batch[Float]:
-        return _ordered_sum[tree](values, None)
-    else:
-        return rebind[_SumType[T].Value](_ordered_exact[tree, False](values, values))
+        _check_float_sum[T]()
+        return _ComplexContextArgument(_uniform_reduction_context(context))
 
 
 def sum_sequential[
@@ -626,7 +632,7 @@ def sum_sequential[
     T: ImplicitlyCopyable, C: ImplicitlyCopyable
 ](values: T, *, context: C,) raises -> _SumType[T].Value:
     """Sum in logical order with `context`, rounding every step."""
-    return _ordered_sum[False](values, context)
+    return _ordered_sum[False](values, _ordered_context[T](context))
 
 
 def sum_tree[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
@@ -654,7 +660,7 @@ def sum_tree[
     T: ImplicitlyCopyable, C: ImplicitlyCopyable
 ](values: T, *, context: C,) raises -> _SumType[T].Value:
     """Sum as a fixed binary tree with `context`, rounding every step."""
-    return _ordered_sum[True](values, context)
+    return _ordered_sum[True](values, _ordered_context[T](context))
 
 
 def dot_sequential[
@@ -678,14 +684,14 @@ def dot_sequential[
     """
     comptime if _DotType[A, B].Value == Complex:
         return rebind[_DotType[A, B].Value](
-            _ordered_complex[False, True](a, b)[0]
+            _ordered_complex_dot(a, b)[0]
         )
     elif _DotType[A, B].Value == Float:
         return rebind[_DotType[A, B].Value](
             Float(_rounded=_ordered_float_dot(a, b, None))
         )
     else:
-        return _ordered_exact[False, True](a, b)
+        return _ordered_exact_dot(a, b)
 
 
 def dot_sequential[
@@ -694,7 +700,7 @@ def dot_sequential[
     """The ordered dot product with `context`."""
     comptime if _DotType[A, B].Value == Complex:
         return rebind[_DotType[A, B].Value](
-            _ordered_complex[False, True](
+            _ordered_complex_dot(
                 a, b, _complex_reduction_context(context)
             )[0]
         )
@@ -732,43 +738,14 @@ def sum[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bo
         return _rounded_sum(values, axis.axes, False, keepdims, None, _ComplexContextArgument())
 
 
-@fieldwise_init
-struct _OrderedFold[T: ImplicitlyCopyable & Deinitable, tree: Bool](_Fold):
-    """An ordered sum as a lane kernel: each lane is summed whole, in its
-    named order (one task per lane; lanes run in parallel)."""
-
-    comptime Element = Self.T
-    comptime Partial = Self.T
-    comptime Result = Self.T
-    # The source batch's formats, for empty lanes.
-    var real: FloatFormat
-    var imag: FloatFormat
-
-    def fold(self, lanes: _Lanes[Self.T], j: Int, start: Int, end: Int, opening: Bool) raises -> Self.T:
-        var values = List[Self.T](capacity=end - start)
-        var base = lanes.base(j)
-        for k in range(start, end):
-            values.append(lanes.at(base, k))
-        var lane = Batch[Self.T](values^, shape=[end - start])
-        lane._real_format = self.real
-        lane._imag_format = self.imag
-        return rebind[Self.T](_ordered_sum[Self.tree](lane))
-
-    def combine(self, left: Self.T, right: Self.T, lanes: _Lanes[Self.T], j: Int, k: Int) raises -> Self.T:
-        raise Error("Ordered sums do not split lanes.")
-
-    def finish(self, var partial: Self.T) raises -> Self.T:
-        return partial^
-
-
 def _ordered_axes[tree: Bool, T: ImplicitlyCopyable](
     values: T, axes: List[Int], keepdims: Bool,
 ) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):
-    comptime E = downcast[T, _BatchShape].Element
+    comptime E = _SumType[T].Value
+    comptime assert T == Batch[E], "Ordered sums require a numeric batch."
     ref batch = rebind[Batch[E]](values)
-    return rebind[Batch[_SumType[T].Value]](_reduce_lanes(
-        _OrderedFold[E, tree](batch._real_format, batch._imag_format), batch, axes, False, keepdims, False,
-    ))
+    var kernel = _OrderedFold[E, tree](batch._real_format, batch._imag_format, _ComplexContextArgument())
+    return _reduce_lanes(kernel, batch, axes, False, keepdims, associative=False)
 
 
 def sum_sequential[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):

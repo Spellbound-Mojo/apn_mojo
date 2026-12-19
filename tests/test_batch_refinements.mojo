@@ -3,7 +3,7 @@
 from std.testing import TestSuite, assert_equal, assert_raises
 from std.memory import ArcPointer
 from apn_mojo import Integer, Rational, Float, Complex, Batch, ConversionLimits, vmap, lift, sum, dot
-from apn_mojo import ArithmeticContext
+from apn_mojo import ArithmeticContext, sum_sequential, sum_tree
 from apn_mojo.batch._exact_reduce import _exact_fold
 from apn_mojo.batch._lanes import _CHUNK, _Lanes
 from apn_mojo.batch._tensor import _Tensor
@@ -220,6 +220,45 @@ def test_readers_keep_temporary_and_strided_sources_alive() raises:
     _check_retained_view(Batch[Rational]([Rational(wide + i, 3) for i in range(128)]))
     _check_retained_view(Batch[Float]([Float(wide + i) for i in range(128)]))
     _check_retained_view(Batch[Complex]([Complex(wide + i, -wide - i) for i in range(128)]))
+
+
+def _check_ordered_lanes[T: ImplicitlyCopyable & Deinitable & Equatable & Writable](
+    var source: Batch[T],
+) raises:
+    # Nine leaves across separated axes, with each inner run reversed.
+    var view = source.reshape([3, 2, 3]).slice(2, step=-1)
+    _ = source^
+    var sequential = rebind_var[Batch[T]](sum_sequential(view, axis=[2, 0]))
+    var tree = rebind_var[Batch[T]](sum_tree(view, axis=[0, -1], keepdims=True))
+    assert_equal(sequential.shape(), [2])
+    assert_equal(tree.shape(), [1, 2, 1])
+    for j in range(2):
+        var packed = Batch[T](view.at(1, j).to_list())
+        assert_equal(sequential[j], rebind[T](sum_sequential(packed)))
+        assert_equal(tree[0, j, 0], rebind[T](sum_tree(packed)))
+
+    # Single-axis runs have a negative step and nonzero lane starts.
+    var rows = view.at(0, 1)
+    var sums = rebind_var[Batch[T]](sum_sequential(rows, axis=-1))
+    var trees = rebind_var[Batch[T]](sum_tree(rows, axis=1))
+    for j in range(2):
+        var packed = Batch[T](rows.at(0, j).to_list())
+        assert_equal(sums[j], rebind[T](sum_sequential(packed)))
+        assert_equal(trees[j], rebind[T](sum_tree(packed)))
+
+    var empty = view.slice(2, stop=0)
+    var zero = rebind[T](sum_sequential(empty))
+    assert_equal(rebind[Batch[T]](sum_sequential(empty, axis=[0, 2])).to_list(), [zero, zero])
+    assert_equal(rebind[Batch[T]](sum_tree(empty, axis=[0, 2])).to_list(), [zero, zero])
+    assert_equal(sum_tree(empty, axis=0).shape(), [2, 0])
+
+
+def test_ordered_lanes_match_packed_references_in_each_family() raises:
+    var wide = Integer(1) << 200
+    _check_ordered_lanes(Batch[Integer]([wide + i for i in range(18)]))
+    _check_ordered_lanes(Batch[Rational]([Rational(wide + i, i + 1) for i in range(18)]))
+    _check_ordered_lanes(Batch[Float]([Float(i - 5) for i in range(18)]))
+    _check_ordered_lanes(Batch[Complex]([Complex(i - 5, 2 * i) for i in range(18)]))
 
 
 def test_lifted_reads_keep_linear_and_strided_lanes_alive() raises:

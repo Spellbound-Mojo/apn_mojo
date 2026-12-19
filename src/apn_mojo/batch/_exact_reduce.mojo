@@ -1,10 +1,10 @@
 """Exact lane kernels and adapters for explicitly ordered reductions."""
 
-from ._reduce_exec import _ReductionInputs, _ReductionOperation
+from ._reduce_exec import _DotInputs, _ReductionOperation
 from ..integer.value import Integer
 from ..rational.value import Rational
 from ..rational._batch_storage import _RationalInput
-from ._lanes import _Fold, _Lanes, _reduce_lanes
+from ._lanes import _Fold, _LanePlan, _Lanes, _reduce_lanes
 from .value import Batch
 from ..float.value import Float
 from ..ball.value import Ball
@@ -25,18 +25,9 @@ def _reduction_checkpoint[T: ImplicitlyCopyable & Deinitable, checked: Bool](
             ))
 
 
-@fieldwise_init
-struct _ExactReductionInputs(_ReductionInputs, Copyable):
-    var left: _RationalInput
-    var right: Optional[_RationalInput]
-
-    def length(self) -> Int:
-        return self.left.selection.count
-
-
 struct _ExactReduction[rational: Bool, dot: Bool](_ReductionOperation):
-    comptime Inputs = _ExactReductionInputs
     comptime Value: ImplicitlyCopyable & Deinitable = Rational if Self.rational else Integer
+    comptime Inputs = _DotInputs[_RationalInput] if Self.dot else _Lanes[Self.Value]
     comptime Result = Self.Value
     var fail_after_step: Int
     var steps: Int128
@@ -47,13 +38,13 @@ struct _ExactReduction[rational: Bool, dot: Bool](_ReductionOperation):
 
     def validate(self, inputs: Self.Inputs) raises:
         comptime if Self.dot:
-            if inputs.length() != inputs.right.value().selection.count:
+            if inputs.length() != inputs.b[].size:
                 raise Error(
                     String(
                         "Cannot compute dot_sequential for lengths ",
                         inputs.length(),
                         " and ",
-                        inputs.right.value().selection.count,
+                        inputs.b[].size,
                         (
                             "; use equal-length batches. No"
                             " broadcasting is performed. The destination is"
@@ -62,7 +53,7 @@ struct _ExactReduction[rational: Bool, dot: Bool](_ReductionOperation):
                     )
                 )
 
-    def prepare(mut self, inputs: Self.Inputs) raises:
+    def prepare(mut self, inputs: Self.Inputs, base: Int) raises:
         pass
 
     def identity(self) raises -> Self.Value:
@@ -71,22 +62,18 @@ struct _ExactReduction[rational: Bool, dot: Bool](_ReductionOperation):
         else:
             return rebind[Self.Value](Integer(0))
 
-    def element(mut self, inputs: Self.Inputs, index: Int) raises -> Self.Value:
-        if inputs.left.is_zero(index):
-            return self.identity()
-        comptime if Self.dot:
-            if inputs.right.value().is_zero(index):
-                return self.identity()
-        comptime if Self.rational:
-            var result = inputs.left.value(index)
-            comptime if Self.dot:
-                result *= inputs.right.value().value(index)
-            return rebind[Self.Value](result)
+    def element(mut self, inputs: Self.Inputs, base: Int, index: Int) raises -> Self.Value:
+        comptime if not Self.dot:
+            return inputs.at(base, index)
         else:
-            var result = inputs.left.component(False, index)
-            comptime if Self.dot:
-                result *= inputs.right.value().component(False, index)
-            return rebind[Self.Value](result)
+            var a = inputs.a[].position(index)
+            var b = inputs.b[].position(index)
+            if inputs.left.is_zero(a) or inputs.right.is_zero(b):
+                return self.identity()
+            comptime if Self.rational:
+                return rebind[Self.Value](inputs.left.value(a) * inputs.right.value(b))
+            else:
+                return rebind[Self.Value](inputs.left.component(False, a) * inputs.right.component(False, b))
 
     def combine(
         mut self, left: Self.Value, right: Self.Value, start: Int, end: Int
@@ -430,7 +417,6 @@ def _integer_dot(left: Batch[Integer], right: Batch[Integer], fail: Int = -1) ra
 
 
 def _run_integer_dot[checked: Bool](left: Batch[Integer], right: Batch[Integer], fail: Int) raises -> Integer:
-    var flat_right = right if right.ndim() == 1 else right._flat()
-    var flat_left = left if left.ndim() == 1 else left._flat()
-    var kernel = _IntegerDotFold[checked](fail, _Lanes[Integer](flat_right, List[Int](), [0]))
-    return _reduce_lanes(kernel, flat_left, List[Int](), True, False, True).item()
+    var plan = _LanePlan.over(right._layout[], List[Int](), True)
+    var kernel = _IntegerDotFold[checked](fail, _Lanes[Integer](right, plan^))
+    return _reduce_lanes(kernel, left, List[Int](), True, False, True).item()

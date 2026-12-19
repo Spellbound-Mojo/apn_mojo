@@ -1,6 +1,7 @@
 """Float arithmetic/status adapter; traversal belongs to batch._reduce_exec."""
 
-from ..batch._reduce_exec import _ReductionInputs, _ReductionOperation
+from ..batch._lanes import _Lanes
+from ..batch._reduce_exec import _DotInputs, _ReductionOperation
 from ..integer.value import Integer
 from ._batch_ops import _FloatOperand
 from ._reductions import _dot_metadata
@@ -11,15 +12,6 @@ from ._rounding import _RoundedBinary, _finish_round
 from .context import ArithmeticContext, FloatFormat
 from .status import NumericStatus
 from .value import Float
-
-
-@fieldwise_init
-struct _FloatReductionInputs(_ReductionInputs):
-    var left: _FloatOperand
-    var right: Optional[_FloatOperand]
-
-    def length(self) -> Int:
-        return self.left.length
 
 
 def _metadata_argument(input: _FloatOperand, index: Int) -> _FloatArgument:
@@ -38,7 +30,7 @@ def _metadata_argument(input: _FloatOperand, index: Int) -> _FloatArgument:
 
 
 struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
-    comptime Inputs = _FloatReductionInputs
+    comptime Inputs = _DotInputs[_FloatOperand] if Self.dot else _Lanes[Float]
     comptime Value = _FloatArgument
     comptime Result = _RoundedBinary
     var context: Optional[ArithmeticContext]
@@ -68,7 +60,7 @@ struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
 
     def validate(self, inputs: Self.Inputs) raises:
         comptime if Self.dot:
-            if inputs.length() != inputs.right.value().length:
+            if inputs.length() != inputs.b[].size:
                 raise Error(
                     String(
                         "Cannot compute ",
@@ -76,7 +68,7 @@ struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
                         " for lengths ",
                         inputs.length(),
                         " and ",
-                        inputs.right.value().length,
+                        inputs.b[].size,
                         (
                             "; use equal-length batches. No"
                             " broadcasting is performed. The destination is"
@@ -85,13 +77,36 @@ struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
                     )
                 )
 
-    def prepare(mut self, inputs: Self.Inputs) raises:
+    def prepare(mut self, inputs: Self.Inputs, base: Int) raises:
+        comptime if Self.dot:
+            self.prepare_dot(inputs)
+        else:
+            self.prepare_sum[Float.format](inputs, base)
+
+    def prepare_sum[
+        T: ImplicitlyCopyable & Deinitable, //, get_format: def(T) thin -> FloatFormat,
+    ](
+        mut self, lanes: _Lanes[T], base: Int,
+    ) raises:
+        # The initial target carries the source format for an empty lane.
+        if self.context:
+            self.target = self.context.value()
+            return
+        var format: Optional[FloatFormat] = None
+        for index in range(lanes.length()):
+            var current = get_format(lanes.at(base, index))
+            try:
+                format = _merge_float_formats(format, current)
+            except error:
+                raise Error(String(self.name, " element ", index, ": ", error))
+        if format:
+            self.target = ArithmeticContext(_format_of=format.value())
+
+    def prepare_dot(mut self, inputs: _DotInputs[_FloatOperand]) raises:
         var format: Optional[FloatFormat] = None
         for index in range(inputs.length()):
-            var left = _dot_metadata(inputs.left, index).format
-            var right: Optional[FloatFormat] = None
-            comptime if Self.dot:
-                right = _dot_metadata(inputs.right.value(), index).format
+            var left = _dot_metadata(inputs.left, inputs.a[].position(index)).format
+            var right = _dot_metadata(inputs.right, inputs.b[].position(index)).format
             try:
                 var current = _merge_float_formats(
                     left, right, context=self.context
@@ -102,11 +117,8 @@ struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
             except error:
                 raise Error(String(self.name, " element ", index, ": ", error))
         if not format:
-            var right: Optional[FloatFormat] = None
-            comptime if Self.dot:
-                right = inputs.right.value().format()
             format = _merge_float_formats(
-                inputs.left.format(), right, context=self.context
+                inputs.left.format(), inputs.right.format(), context=self.context
             )
         self.target = (
             self.context.value() if self.context else ArithmeticContext(
@@ -146,15 +158,17 @@ struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
         self.direction = result.status._direction
         return _float_argument(Float(_rounded=result))
 
-    def element(mut self, inputs: Self.Inputs, index: Int) raises -> Self.Value:
+    def element(mut self, inputs: Self.Inputs, base: Int, index: Int) raises -> Self.Value:
         comptime if not Self.dot:
-            return inputs.left.value(index)
+            return _float_argument(inputs.at(base, index))
         else:
-            var a = _metadata_argument(inputs.left, index)
-            var b = _metadata_argument(inputs.right.value(), index)
+            var i = inputs.a[].position(index)
+            var j = inputs.b[].position(index)
+            var a = _metadata_argument(inputs.left, i)
+            var b = _metadata_argument(inputs.right, j)
             if a.value.kind == 1 and b.value.kind == 1:
-                a = inputs.left.value(index)
-                b = inputs.right.value().value(index)
+                a = inputs.left.value(i)
+                b = inputs.right.value(j)
             var result: _RoundedBinary
             try:
                 result = _float_operation(a, b, 2, self.target)

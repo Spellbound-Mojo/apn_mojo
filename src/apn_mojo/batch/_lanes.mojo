@@ -171,8 +171,14 @@ struct _LanePlan(Copyable, Movable):
         return coordinates^
 
 
+trait _ReductionInputs(Movable):
+    """A logical sequence, either a lane or a pair of dot operands."""
+
+    def length(self) -> Int: ...
+
+
 @fieldwise_init
-struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
+struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, _ReductionInputs):
     """The plan and its retained reader. Dot kernels supply their own operands."""
 
     comptime Storage = (
@@ -223,12 +229,22 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
         return _borrow_values[origin_of(self)](owner[].list).unsafe_ptr().unsafe_offset(base)
 
 
-trait _Fold(Copyable, Movable, Deinitable):
-    """A reduction: fold runs of a lane, combine partial results in order, finish."""
+trait _LaneKernel(Copyable, Movable, Deinitable):
+    """An independent result for each lane, in logical order."""
 
     comptime Element: ImplicitlyCopyable & Deinitable
-    comptime Partial: ImplicitlyCopyable & Deinitable
     comptime Result: ImplicitlyCopyable & Deinitable
+
+    def reduce_lane(self, lanes: _Lanes[Self.Element], j: Int) raises -> Self.Result: ...
+
+
+trait _Fold(_LaneKernel):
+    """A kernel that can also fold runs and combine consecutive partials."""
+
+    comptime Partial: ImplicitlyCopyable & Deinitable
+
+    def reduce_lane(self, lanes: _Lanes[Self.Element], j: Int) raises -> Self.Result:
+        return self.finish(self.fold(lanes, j, 0, lanes.length(), True))
 
     def fold(
         self, lanes: _Lanes[Self.Element], j: Int, start: Int, end: Int, opening: Bool,
@@ -248,15 +264,15 @@ trait _Fold(Copyable, Movable, Deinitable):
 
 
 @fieldwise_init
-struct _FoldJob[K: _Fold](Copyable, Movable):
+struct _FoldJob[K: _LaneKernel](Copyable, Movable):
     var kernel: Self.K
     var lanes: _Lanes[Self.K.Element]
     var chunk: Int
     var chunks: Int
 
 
-def _fold_lane[K: _Fold](job: _FoldJob[K], j: Int) raises -> K.Result:
-    return job.kernel.finish(job.kernel.fold(job.lanes, j, 0, job.lanes.length(), True))
+def _fold_lane[K: _LaneKernel](job: _FoldJob[K], j: Int) raises -> K.Result:
+    return job.kernel.reduce_lane(job.lanes, j)
 
 
 def _fold_chunk[K: _Fold](job: _FoldJob[K], task: Int) raises -> K.Partial:
@@ -266,7 +282,7 @@ def _fold_chunk[K: _Fold](job: _FoldJob[K], task: Int) raises -> K.Partial:
     return job.kernel.fold(job.lanes, j, start, min(start + job.chunk, job.lanes.length()), c == 0)
 
 
-def _reduce_lanes[K: _Fold](
+def _reduce_lanes[K: _LaneKernel](
     kernel: K, values: Batch[K.Element], axes: List[Int], every: Bool, keepdims: Bool,
     associative: Bool,
 ) raises -> Batch[K.Result]:
@@ -290,20 +306,25 @@ def _reduce_positions[K: _Fold](kernel: K, length: Int, associative: Bool) raise
     return _run_lanes(kernel, lanes^, associative)._read(0)
 
 
-def _run_lanes[K: _Fold](kernel: K, var lanes: _Lanes[K.Element], associative: Bool) raises -> _Tensor[K.Result]:
+def _run_lanes[K: _LaneKernel](kernel: K, var lanes: _Lanes[K.Element], associative: Bool) raises -> _Tensor[K.Result]:
     """Every lane's result, in order."""
     var count = lanes.count()
     if not count:
         return _Tensor[K.Result](List[K.Result](), [0])
+    comptime if conforms_to(K, _Fold):
+        if associative and count < _FEW_LANES and lanes.length() >= 2 * _CHUNK:
+            return _run_chunks(kernel, lanes^)
+    var job = _FoldJob[K](kernel.copy(), lanes^, 0, 1)
+    return _map_tensor[_fold_lane[K]](job, count)
+
+
+def _run_chunks[K: _Fold](kernel: K, var lanes: _Lanes[K.Element]) raises -> _Tensor[K.Result]:
+    var count = lanes.count()
     var length = lanes.length()
-    var chunks = 1
-    if associative and count < _FEW_LANES and length >= 2 * _CHUNK:
-        chunks = min((length + _CHUNK - 1) // _CHUNK, (_TASKS + count - 1) // count)
-    var chunk = max(1, (length + chunks - 1) // chunks)
-    chunks = max(1, (length + chunk - 1) // chunk)
+    var chunks = min((length + _CHUNK - 1) // _CHUNK, (_TASKS + count - 1) // count)
+    var chunk = (length + chunks - 1) // chunks
+    chunks = (length + chunk - 1) // chunk
     var job = _FoldJob[K](kernel.copy(), lanes^, chunk, chunks)
-    if chunks == 1:
-        return _map_tensor[_fold_lane[K]](job, count)
     var parts = _map_tensor[_fold_chunk[K]](job, count * chunks)
     var results = List[K.Result](capacity=count)
     for j in range(count):

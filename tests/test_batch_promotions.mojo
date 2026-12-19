@@ -204,6 +204,41 @@ def test_reduction_promotions_and_rounding_boundaries() raises:
     assert_equal(batch.vdot(z, ones, context=c), Complex(1, -1))
 
 
+def test_ordered_empty_lanes_and_singleton_zero_signs() raises:
+    var f = Batch[Float](List[Float](), shape=[2, 0])
+    f._real_format = FloatFormat(23)
+    var z = Batch[Complex](List[Complex](), shape=[2, 0])
+    z._real_format = FloatFormat(23)
+    z._imag_format = FloatFormat(37)
+    for j in range(2):
+        assert_equal(sum_sequential(f, axis=1)[j].to_json(), sum_sequential(f).to_json())
+        assert_equal(sum_tree(z, axis=1)[j].to_json(), sum_tree(z).to_json())
+    assert_equal(sum_tree(f, axis=1)[0].format(), FloatFormat(23))
+    assert_equal(sum_sequential(z, axis=1)[0].real_format(), FloatFormat(23))
+    assert_equal(sum_sequential(z, axis=1)[0].imag_format(), FloatFormat(37))
+    var negative = Float.zero(negative=True)
+    var row = Batch[Float]([Float(1), negative])[::-1].reshape([2, 1])
+    assert_true(sum_tree(row, axis=1)[0].signbit())
+    assert_true(not sum_sequential(row, axis=1)[0].signbit())
+    var pair = Batch[Complex]([Complex(_real=negative, _imag=negative)])
+    assert_equal(sum_tree(pair, axis=0).item().to_json(), pair[0].to_json())
+
+
+def test_ordered_dot_uses_each_view_in_logical_order() raises:
+    var i = Batch[Integer]([1, 2, 3, 4, 5, 6]).reshape([2, 3]).transpose()
+    var q = Batch[Rational]([Rational(j, 3) for j in range(12)])[::-2]
+    var f = Batch[Float]([Float(j) for j in range(12)]).reshape([3, 4]).slice(1, step=-2)
+    var z = Batch[Complex]([Complex(j, 1 - j) for j in range(6)]).reshape([2, 3]).transpose()
+    var packed = Batch[Integer](i.to_list())
+    assert_equal(batch.dot(i, i), batch.dot(packed, packed))
+    assert_equal(dot_sequential(i, i), batch.dot(packed, packed))
+    assert_equal(dot_sequential(q, i), batch.dot(Batch[Rational](q.to_list()), packed))
+    assert_equal(dot_sequential(i, f), dot_sequential(packed, Batch[Float](f.to_list())))
+    assert_equal(dot_sequential(z, f), dot_sequential(Batch[Complex](z.to_list()), Batch[Float](f.to_list())))
+    with assert_raises(contains="lengths 6 and 4"):
+        _ = dot_sequential(f, i.slice(0, stop=2))
+
+
 def test_native_and_wide_literal_results_preserve_exactness() raises:
     var integers = Batch[Integer]([1, 2])
     var unsigned = integers + UInt64.max

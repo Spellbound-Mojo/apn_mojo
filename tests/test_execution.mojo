@@ -4,6 +4,7 @@ from std.testing import TestSuite, assert_equal, assert_raises
 from std.time import perf_counter_ns
 from apn_mojo import Batch, Integer, Float, Complex, FloatFormat, ArithmeticContext, lift, vmap, set_num_threads, get_num_threads
 from apn_mojo import float
+from apn_mojo import batch, sum_sequential, sum_tree
 from apn_mojo.common._threads import _requested_threads
 from std.os import setenv, unsetenv
 from std.testing import assert_true
@@ -130,6 +131,40 @@ def test_mixed_complex_comparisons_keep_mask_tail_bits_and_order() raises:
         assert_equal((values == exact).to_list(), [i % 2 == 0 for i in range(count)])
         assert_equal((values != exact).to_list(), [i % 2 != 0 for i in range(count)])
         assert_equal((values[::-1] == exact[::-1]).to_list(), [(count - 1 - i) % 2 == 0 for i in range(count)])
+
+
+def test_long_ordered_lanes_preserve_stepwise_and_padded_tree_rounding() raises:
+    var c = ArithmeticContext(format=FloatFormat(3))
+    # Two interleaved lanes long enough to split an associative kernel.
+    var values = List[Float]()
+    for i in range(129):
+        var x = 8 if i == 0 else 1 if i == 1 or i == 2 else -8 if i == 3 else 0
+        values.append(Float(x, context=c))
+        values.append(Float(-x, context=c))
+    var columns = Batch[Float](values, shape=[129, 2])
+    assert_equal(batch.sum(columns, axis=0).to_list(), [Float(2), Float(-2)])
+    assert_equal(sum_sequential(columns, axis=0).to_list(), [Float(0), Float(0)])
+    assert_equal(sum_tree(columns, axis=0).to_list(), [Float(1), Float(-1)])
+
+
+def test_ordered_preflight_and_traps_report_logical_positions() raises:
+    var narrow = ArithmeticContext(format=FloatFormat(7, emin=-10, emax=10))
+    var values = [Float(i) for i in range(12)]
+    values[7] = Float(1, context=narrow)
+    # The first lane reads storage positions 2, 1, 0, 8, 7, 6.
+    var view = Batch[Float](values, shape=[2, 2, 3]).slice(2, step=-1)
+    var destination = Batch[Float]([Float(42)])
+    with assert_raises(contains="sum_tree element 4: FormatMismatch"):
+        destination = sum_tree(view, axis=[2, 0])
+    with assert_raises(contains="sum_sequential element 4: FormatMismatch"):
+        destination = sum_sequential(view, axis=[0, 2])
+    assert_equal(destination.item(), Float(42))
+    var trap = ArithmeticContext(format=FloatFormat(3), trap_inexact=True)
+    var reversed = Batch[Float]([Float(0), Float(1), Float(8)])[::-1]
+    with assert_raises(contains="addition at logical range [1, 2)"):
+        _ = sum_sequential(reversed, context=trap)
+    with assert_raises(contains="addition at logical range [0, 2)"):
+        _ = sum_tree(reversed, context=trap)
 
 
 def test_thread_count() raises:
