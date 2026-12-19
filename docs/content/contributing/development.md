@@ -161,15 +161,40 @@ When submitting changes:
 
 ## Mojo practices
 
-These implementation choices apply to the Mojo 1.3 migration.
-The performance observations below were measured with Mojo 1.1; remeasure
-affected paths before changing a workaround on a newer compiler.
+### Scalar compiler workarounds
+
+These checks used Mojo 1.3.0 (`421b1046`) on Linux x86-64 at `-O3`.
+
+- **Remove `_taken`**. Use `var q, r, _ = parts^` to consume a division
+  result. Like the swap helper, this emitted no retains or releases for
+  the two heap integers. Unpacking `parts` without `^` added one atomic
+  increment and one release per integer.
+- **Retain the argument slots**. Constructing a present argument and
+  reading its precision through a non-inlined call took 2.19 ns with
+  `_FormatSlot` and 3.45 ns with `Optional[FloatFormat]` (both 40 bytes).
+  `_ComplexContextArgument` took 3.47 ns (136 bytes) versus 5.02 ns
+  (144 bytes) for `Optional[ComplexContext]` plus the uniform flag.
+  Measurements are medians of eight alternating million-call samples on
+  one pinned CPU.
+- **Use `guard case` in `_destination_context`**. Binding the optional
+  context emitted the same 27 instructions as checking it and calling
+  `.value()`.
+- **Retain `Integer._words_copy`**. Its loop compiled to 70 instructions
+  versus 77 with `fill_with` and 84 with `List(source)`. For fallible
+  sequential construction, `List` and `Array` accepted `fill_with` with
+  an inferred lambda parameter and released all heap integers on failure
+  at each index of a five-element buffer. Parallel chunks still need
+  separate cleanup.
+
+### Other compiler notes
+
+The following performance observations date to Mojo 1.1. Remeasure affected
+paths before changing a workaround on a newer compiler.
 
 - **Lambdas**: Use the syntax `lambda (x: T, y: T) raises -> R: expr`. Lambdas that capture closures cannot be passed as compile-time parameters to `vmap` or `lift`. Because lambda bodies must be single expressions, in-place updates are written as `acc.__iadd__(x)`.
 - **Struct return costs**: Returning large structs (such as multi-limb results or `Optional` types) across non-inlined function boundaries incurs a 15–20 ns overhead. Inline small fast paths, and prefer sentinel values over `Optional` wrappers in internal kernels.
-- **Reference counting**: Copying heap-allocated structs triggers atomic reference count increments and decrements. Pass arguments by borrowing (`ref`), and prefer `rebind_var` over `rebind` for owned variables. Note that evaluating `x and y` on arbitrary-precision types creates a full copy.
-- **Tuples of heap values**: Unpacking a returned tuple (`var q, r = f()`) copies each element, and the tuple's release undoes the copy: two atomic reference-count updates per heap element. Keep the tuple and move parts out with a swap (`_taken` in `integer/value.mojo`), or return it whole (`return parts^`). A conditional expression (`a if c else b`) with a heap result also copies it once more; use statements.
-- **`Optional` of a large record**: Building an `Optional[ComplexContext]` (or `Optional[FloatFormat]`) can compile to an out-of-line initializer that stores the payload a byte at a time, hundreds of instructions. Argument records use a plain slot instead: the value, a presence flag and a placeholder (`_FormatSlot`, `_ComplexContextArgument`). Taking a large value out of an `Optional` has the same problem: `Optional.take()` is inlined only while few call sites use it, and otherwise moves the payload byte by byte, about 400 instructions for a `Ball`. A new call site elsewhere can push it out of line everywhere: adding the derived Ball functions made the 53-bit Ball `sin` 12% slower that way. Where the Optional is dropped next, copy the value out with `.value()` instead; check hot paths' instruction counts after adding `take()` calls.
+- **Reference counting**. Copying heap-allocated structs triggers atomic reference count increments and decrements. Pass arguments by borrowing (`ref`), and prefer `rebind_var` over `rebind` for owned variables. Both `x and y` and `x if c else y` can copy a heap result. Use statements in hot paths.
+- **Large optional payloads**. Adding call sites for `Optional.take()` moved it out of line and slowed 53-bit Ball `sin` by 12%. Check instruction counts when adding calls in hot paths.
 - **Fast paths beside slow ones**: The compiler hoists cheap computations out of the branches of an inlined function, so an inlined fast path can pay for its alternatives' setup. Keep the alternatives behind one `@no_inline` call, and choose an operation at compile time (`_float_operation_of[operation]`) rather than at run time in one function. A large function with many live values spills: a small hot routine can run faster out of line, with its operands in registers. Measure both.
 - **Constant tables**: A `comptime` `Array` or `SIMD` table indexed at run time is copied to the stack on every call (an `Array` needs `materialize`). A string literal is static data: encode entries as printable characters and read them through `unsafe_ptr()` (see `_RECIPROCAL_SEEDS`).
 - **Native wide integers**: Use native `UInt128` and `UInt256` types along with `count_leading_zeros` and `count_trailing_zeros`. Variable 256-bit divisions lower to bit-serial routines; for inner loops, prefer reciprocal multiplication.

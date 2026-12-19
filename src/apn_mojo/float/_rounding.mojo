@@ -2,7 +2,7 @@
 
 from std.bit import count_leading_zeros
 from std.collections import Array
-from ..integer.value import Integer, _long_divide, _low_words, _taken
+from ..integer.value import Integer, _long_divide, _low_words
 from ..integer._division import _divide_limbs
 from ..integer.division import div_rem_trunc
 from ..integer._conversion import _conversion_shift, _conversion_sum, _conversion_div_rem
@@ -699,8 +699,8 @@ def _round_magnitude_core[
             else:
                 y = _round_shift[bounded](y, Int(-shift), False, budget)
             var pair = _conversion_div_rem(x, y, budget)
-            magnitude = pair[0]
-            var remainder = pair[1]
+            var quotient, remainder = pair^
+            magnitude = quotient^
             inexact = remainder != 0
             if inexact:
                 up = _round_away(context.rounding(), negative)
@@ -717,8 +717,8 @@ def _round_magnitude_core[
                 parts = _long_divide[False](a, b << Int(-shift), 0, False, False)
             else:
                 parts = _long_divide[False](a, b, Int(shift), False, False)
-            magnitude = _taken(parts[0])
-            var place = parts[2]
+            var quotient, _, place = parts^
+            magnitude = quotient^
             inexact = place != 0
             if inexact:
                 up = _round_away(context.rounding(), negative)

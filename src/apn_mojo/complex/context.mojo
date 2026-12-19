@@ -92,9 +92,7 @@ def _absent_complex_context() -> ComplexContext:
 
 struct _ComplexContextArgument(Boolable, Defaultable, ImplicitlyCopyable):
     # One implicit step accepts uniform or component contexts on the pinned compiler.
-    # A plain slot, a context and a flag, as _FormatSlot is for formats: as an
-    # Optional[ComplexContext], every Complex function call built it through an
-    # out-of-line initializer of 285 instructions.
+    # Keep both flags together. A uniform context can also serve real operations.
     var _context: ComplexContext
     var _present: Bool
     var _uniform: Bool

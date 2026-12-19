@@ -1218,7 +1218,8 @@ struct Integer(
         var parts = _long_divide[True](
             self, rhs, 0, self._negative() != rhs._negative(), self._negative()
         )
-        return (_taken(parts[0]), _taken(parts[1]))
+        var quotient, remainder, _ = parts^
+        return quotient^, remainder^
 
     def _divide_by_limb[with_quotient: Bool](
         self, divisor: UInt64, divisor_negative: Bool = False, convention: Int = 1
@@ -1348,8 +1349,6 @@ struct Integer(
                 # A one-limb divisor rounds its quotient inside the division, in
                 # its words, rather than through a 1024-bit Integer subtraction.
                 return self._divide_by_limb[True](divisor, rhs._negative(), convention)
-        # The parts stay in their tuple: unpacking copies each one (an atomic
-        # increment for a heap value) and the tuple's release undoes it.
         var parts = self._div_rem_trunc[with_quotient](rhs)
         if parts[1]:
             if convention == 0 and self._negative() != rhs._negative():
@@ -1458,11 +1457,13 @@ struct Integer(
 
     def __floordiv__(self, rhs: Self) raises -> Self:
         var parts = self._div_rem(rhs)
-        return _taken(parts[0])
+        var quotient, _ = parts^
+        return quotient^
 
     def __mod__(self, rhs: Self) raises -> Self:
         var parts = self._div_rem[with_quotient=False](rhs)
-        return _taken(parts[1])
+        var _, remainder = parts^
+        return remainder^
 
     def __ifloordiv__(mut self, var rhs: Self) raises:
         self._assign(rhs^, 3)
@@ -2685,16 +2686,6 @@ def div_rem_euclid(a: Integer, b: Integer) raises -> Tuple[Integer, Integer]:
         When `b` is zero.
     """
     return a._div_rem(b, 2)
-
-
-@always_inline
-def _taken(mut value: Integer) -> Integer:
-    """Move a value out of a tuple element (or any other place), leaving zero:
-    a copy would increment a heap value's reference count, and the tuple's
-    release would decrement it, two atomic writes."""
-    var result = Integer(0)
-    swap(result, value)
-    return result^
 
 
 struct _ResultWords[wide: Bool = False](Movable):

@@ -5,11 +5,10 @@ from .context import FloatFormat, ArithmeticContext
 
 
 struct _FormatSlot(ImplicitlyCopyable):
-    """An optional FloatFormat as a plain pair, for argument records. With an
-    `Optional[FloatFormat]`, building a record stored the payload a byte at a
-    time, and reading it back as words stalled store forwarding; the slot
-    stores four words and a flag. It converts from a format, an `Optional`
-    and `None`, and tests and reads as an `Optional` does."""
+    """A format and presence flag for scalar argument records.
+
+    Read the format only when the flag is set.
+    """
 
     var _format: FloatFormat
     var _present: Bool

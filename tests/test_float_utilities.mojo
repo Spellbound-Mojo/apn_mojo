@@ -89,6 +89,22 @@ def test_rational_conversion() raises:
         _same(Float(x.to_rational_exact(), context=_binary64()), x)
 
 
+def test_heap_quotient_and_root_rounding() raises:
+    # At this precision the spacing at q is one. Both midpoints fall
+    # between remainders q and q + 1, with both tuple elements on the heap.
+    var c = ArithmeticContext(format=FloatFormat(192))
+    var q = (Integer(1) << 191) + 3
+    var divisor = 2 * q + 1
+    for offset in [0, 1]:
+        var remainder = q + offset
+        var dividend = q * divisor + remainder
+        assert_equal(dividend // divisor, q)
+        assert_equal(dividend % divisor, remainder)
+        var expected = Float(q + offset, context=c)
+        _same(Float(Rational(dividend, divisor), context=c), expected)
+        _same(float.sqrt(q * q + remainder, context=c), expected)
+
+
 def test_round_half_even() raises:
     var texts: List[String] = ["2.5", "3.5", "-2.5", "0.5", "-0.5", "1.5", "0.49", "0.51", "-7.5", "1e30", "-0"]
     var expected: List[Integer] = [2, 4, -2, 0, 0, 2, 0, 1, -8, 1000000000000000019884624838656, 0]

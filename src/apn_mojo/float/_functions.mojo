@@ -1,7 +1,7 @@
 """Strict scalar functions: exact roots/fma and certified integral powers."""
 
 from std.bit import count_leading_zeros
-from ..integer.value import Integer, _taken
+from ..integer.value import Integer
 from ..integer.number_theory import isqrt
 from ..integer._square_root import _limb_square_root, _sqrt_rem, _sqrt_rem_native, _wide_magnitude
 from ..integer.division import div_rem_trunc
@@ -60,9 +60,9 @@ def _ratio_exponent(a: Integer, b: Integer) raises -> Int:
 def _destination_context(
     format: FloatFormat, context: Optional[ArithmeticContext]
 ) raises -> ArithmeticContext:
-    if not context:
+    guard case .some(settings) = context else:
         return ArithmeticContext(_format_of=format)
-    return context.value()._with_format(format)
+    return settings._with_format(format)
 
 
 def _round_scaled_ratio(
@@ -241,8 +241,8 @@ def _sqrt_float(
         # a 2**shift = q**2 + rest; a tie would need (q + 1/2)**2, not an
         # integer, so the root lies above the midpoint exactly when rest > q.
         var root = _sqrt_rem(a, Int(shift))
-        q = _taken(root[0])
-        ref rest = root[1]
+        var floor_root, rest = root^
+        q = floor_root^
         inexact = rest.__bool__()
         if inexact:
             up = _round_away(target.rounding(), False)
