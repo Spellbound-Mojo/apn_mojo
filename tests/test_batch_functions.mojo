@@ -164,6 +164,24 @@ def test_broadcast_diagnostics_and_size() raises:
     assert_equal(_BroadcastPlan([Int.max, 1, 0], [2, 1]).size, 0)
 
 
+def test_multiple_broadcast_axes() raises:
+    var row = Batch[Integer]([9, 3, -1])[::-1]
+    var lower = Batch[Integer]([0, 4]).reshape([2, 1])
+    var clipped = batch.clip(row, lower, Batch[Integer]([6]))
+    assert_equal(clipped.shape(), [2, 3])
+    assert_equal(clipped.to_list(), [Integer(0), Integer(3), Integer(6), Integer(4), Integer(4), Integer(6)])
+
+    var a = _f("0.5")
+    var b = _f("1.5")
+    var c = _f("2.5")
+    var x = _f("0.25")
+    var parameters = Batch[Float]([a, b]).reshape([2, 1])
+    var points = Batch[Float]([x, a])[::-1]
+    var result = batch.hyp2f1(parameters, b, Batch[Float](c), points)
+    assert_equal(result.shape(), [2, 2])
+    _agree(result, [hyp2f1(a, b, c, a), hyp2f1(a, b, c, x), hyp2f1(b, b, c, a), hyp2f1(b, b, c, x)])
+
+
 def test_exact_arithmetic() raises:
     var i = Batch[Integer]([7, -3])
     var j = Batch[Integer]([2, 5])
@@ -341,6 +359,10 @@ def test_where() raises:
     var q = batch.where(xs > 0, zero, row)
     assert_equal(_json(q[1, 1]), _json(row[1]))
     assert_equal(_json(q[1, 0]), _json(zero))
+    var scalar = row.at(0, 1)
+    var chosen = batch.where(scalar > 0, scalar, zero)
+    assert_equal(chosen.ndim(), 0)
+    assert_equal(_json(chosen.item()), _json(row[1]))
     _agree(batch.where(Batch[Integer]([1, -1]) > 0, Batch[Integer]([5, 6]), 0), [Integer(5), Integer(0)])
     with assert_raises():
         _ = batch.where(_floats([1, 2, 3], [3]) > 0, xs, zero)
