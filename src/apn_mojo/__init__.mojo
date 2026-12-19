@@ -104,6 +104,8 @@ from .batch.mapping import vmap
 from .batch.lift import lift
 from .common.threads import set_num_threads, get_num_threads
 from .common.conversion import ConversionLimits
+from .common.errors import ConversionError, ConversionLimitError, ShapeError, ShapeErrorKind
+from .batch.shape_errors import shape_size, broadcast_shape
 from .float.context import FloatFormat, ArithmeticContext, RoundingMode
 from .integer.number_theory import gcd, lcm, isqrt, remove_factor, trial_division, TrialDivision, jacobi
 from .integer.powers import iroot_exact, perfect_power

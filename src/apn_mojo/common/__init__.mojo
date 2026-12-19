@@ -6,4 +6,5 @@ one call.
 """
 
 from .conversion import ConversionLimits
+from .errors import ConversionError, ConversionLimitError, ShapeError, ShapeErrorKind
 from .keys import FloatKey, ComplexKey, BallKey

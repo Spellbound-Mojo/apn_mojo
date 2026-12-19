@@ -189,6 +189,9 @@
     "docs/examples/totals.mojo": {
       "stdout": "clean total: 1208925819614629174706181\nweighted total: 2417851639229258349412372\nscaled update: 2417851639229258349412353 2 13\noriginal correction: -3\nexact checkpoint: {\"version\":1,\"family\":\"integer-batch\",\"values\":[\"2417851639229258349412353\",\"2\",\"13\"]}\n"
     },
+    "docs/examples/typed_recovery.mojo": {
+      "stdout": "value 12\nmax_digits needs 3 allowed 2\nother conversion failure for 1x\nincompatible axis 1 sizes 3 4\n"
+    },
     "docs/examples/vectorization.mojo": {
       "stdout": "squared distances from 2: [1, 0, 4]\ntotal: 5\nrunning totals: [1, 1, 5]\nall pairs: [[1, 1], [4, 0], [16, 4]]\nrow totals: [6, 15]\ncolumn totals: [5, 7, 9]\n"
     },

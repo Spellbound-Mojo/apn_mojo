@@ -16010,6 +16010,43 @@
    "provider": "batch/functions",
    "summary": ""
   },
+  "batch.broadcast_shape": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Dimensions of the first input.",
+       "name": "left",
+       "type": "List[Int]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Dimensions of the second input.",
+       "name": "right",
+       "type": "List[Int]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "ShapeError",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "ShapeError for invalid input or output dimensions, or incompatible axes.",
+     "returns": {
+      "doc": "The common shape, including any empty axes.",
+      "type": "List[Int]"
+     },
+     "signature": "def broadcast_shape(left: List[Int], right: List[Int]) raises ShapeError -> List[Int]",
+     "summary": "Check two shapes using trailing-axis broadcasting."
+    }
+   ],
+   "provider": "batch/shape_errors",
+   "summary": ""
+  },
   "batch.ceil": {
    "description": "",
    "kind": "function",
@@ -19210,6 +19247,43 @@
    "provider": "batch/functions",
    "summary": ""
   },
+  "batch.shape_size": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Proposed dimensions in axis order.",
+       "name": "shape",
+       "type": "List[Int]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Required element count, for example `len(values)` before reshape.",
+       "name": "expected",
+       "type": "Optional[Int]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "ShapeError",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "ShapeError for a negative dimension, overflow or a mismatched count.",
+     "returns": {
+      "doc": "The product of the dimensions, one for rank zero and zero for an empty axis.",
+      "type": "Int"
+     },
+     "signature": "def shape_size(shape: List[Int], *, expected: Optional[Int] = None) raises ShapeError -> Int",
+     "summary": "Check a batch shape without allocating its elements."
+    }
+   ],
+   "provider": "batch/shape_errors",
+   "summary": ""
+  },
   "batch.shichi": {
    "description": "",
    "kind": "function",
@@ -21485,6 +21559,124 @@
     "Writable"
    ]
   },
+  "common.ConversionError": {
+   "aliases": [],
+   "description": "A present `limit` identifies a budget failure. Invalid text, invalid JSON\nand other conversion failures leave it empty. The original diagnostic\nincludes any additional context supplied by the family or batch reader.",
+   "fields": [
+    {
+     "description": "Original error from the conversion.",
+     "name": "cause",
+     "type": "Error"
+    },
+    {
+     "description": "Exceeded limit, if any.",
+     "name": "limit",
+     "type": "Optional[ConversionLimitError]"
+    },
+    {
+     "description": "Zero-based byte offset for shared JSON reader diagnostics.",
+     "name": "offset",
+     "type": "Optional[Int]"
+    },
+    {
+     "description": "Zero-based logical batch element for reader or budget failures, when known.",
+     "name": "element",
+     "type": "Optional[Int]"
+    }
+   ],
+   "kind": "struct",
+   "methods": {
+    "write_to": [
+     {
+      "args": [
+       {
+        "convention": "mut",
+        "description": "The destination.",
+        "name": "writer",
+        "type": "Some[Writer]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": null,
+      "signature": "def write_to(self, mut writer: Some[Writer])",
+      "summary": "Write the original diagnostic."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "common/errors",
+   "signature": "struct ConversionError(ImplicitlyCopyable, Writable)",
+   "summary": "A failed call through `ConversionLimits.convert`.",
+   "traits": [
+    "Copyable",
+    "ImplicitlyCopyable",
+    "Writable"
+   ]
+  },
+  "common.ConversionLimitError": {
+   "aliases": [],
+   "description": "",
+   "fields": [
+    {
+     "description": "The corresponding keyword of `ConversionLimits`.",
+     "name": "name",
+     "type": "StaticString"
+    },
+    {
+     "description": "Minimum cumulative amount needed at the failing check.",
+     "name": "requested",
+     "type": "Int"
+    },
+    {
+     "description": "Configured allowance in the same units as `requested`.",
+     "name": "allowed",
+     "type": "Int"
+    },
+    {
+     "description": "Zero-based logical batch element, when known.",
+     "name": "element",
+     "type": "Optional[Int]"
+    }
+   ],
+   "kind": "struct",
+   "methods": {
+    "write_to": [
+     {
+      "args": [
+       {
+        "convention": "mut",
+        "description": "The destination.",
+        "name": "writer",
+        "type": "Some[Writer]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": null,
+      "signature": "def write_to(self, mut writer: Some[Writer])",
+      "summary": "Write the limit diagnostic."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "common/errors",
+   "signature": "struct ConversionLimitError(ImplicitlyCopyable, Writable)",
+   "summary": "The first inclusive conversion allowance that a call would exceed.",
+   "traits": [
+    "Copyable",
+    "ImplicitlyCopyable",
+    "Writable"
+   ]
+  },
   "common.ConversionLimits": {
    "aliases": [],
    "description": "Pass it as `limits=` to a parser, `to_string`, `to_json` or `from_json`. Each\nlimit is inclusive, and `None` means unlimited; zero is a real limit. Counters\nstart fresh on every call and are shared by everything the call does, so a\nbatch's elements share one allowance. Limits are never stored in the result.\n\nLimitations:\n    Limits bound one conversion only, not later arithmetic, retained values,\n    memory use or time.",
@@ -21538,6 +21730,38 @@
       "returns": null,
       "signature": "def __init__(out self, *, max_input_bytes: Optional[Int] = None, max_output_bytes: Optional[Int] = None, max_digits: Optional[Int] = None, max_values: Optional[Int] = None, max_allocated_bytes: Optional[Int] = None,) raises",
       "summary": "Limits for a conversion; omit a setting for no limit."
+     }
+    ],
+    "convert": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Call one parser or formatter with the supplied limits\n    as `limits=`. Propagate its error directly and use those limits\n    only for this call.",
+        "name": "operation",
+        "type": "Some[def(Self) raises -> T]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "ConversionError",
+      "parameters": [
+       {
+        "description": "The conversion result type.",
+        "inferred": false,
+        "name": "T",
+        "type": "Movable",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "ConversionError with the original cause and any exceeded limit.",
+      "returns": {
+       "doc": "The result of the conversion.",
+       "type": "T"
+      },
+      "signature": "def convert[T: Movable](self, operation: Some[def(Self) raises -> T]) raises ConversionError -> T",
+      "summary": "Run one conversion with structured error recovery."
      }
     ]
    },
@@ -21626,6 +21850,103 @@
     "Hashable",
     "ImplicitlyCopyable",
     "Writable"
+   ]
+  },
+  "common.ShapeError": {
+   "aliases": [],
+   "description": "",
+   "fields": [
+    {
+     "description": "The validation rule that failed.",
+     "name": "kind",
+     "type": "ShapeErrorKind"
+    },
+    {
+     "description": "Zero-based axis in the checked shape or broadcast result, absent for a size mismatch.",
+     "name": "axis",
+     "type": "Optional[Int]"
+    },
+    {
+     "description": "Offending dimension, left broadcast dimension or computed element count.",
+     "name": "actual",
+     "type": "Int"
+    },
+    {
+     "description": "Lower bound for negative dimensions, upper bound for overflow, right broadcast dimension or required count.",
+     "name": "expected",
+     "type": "Int"
+    }
+   ],
+   "kind": "struct",
+   "methods": {
+    "write_to": [
+     {
+      "args": [
+       {
+        "convention": "mut",
+        "description": "The destination.",
+        "name": "writer",
+        "type": "Some[Writer]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": null,
+      "signature": "def write_to(self, mut writer: Some[Writer])",
+      "summary": "Write the layout diagnostic."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "common/errors",
+   "signature": "struct ShapeError(ImplicitlyCopyable, Writable)",
+   "summary": "A rejected shape, with the offending dimension or element count.",
+   "traits": [
+    "Copyable",
+    "ImplicitlyCopyable",
+    "Writable"
+   ]
+  },
+  "common.ShapeErrorKind": {
+   "aliases": [],
+   "cases": [
+    {
+     "description": "A dimension is negative.",
+     "name": "negative_dimension"
+    },
+    {
+     "description": "The product of the dimensions exceeds the Int range.",
+     "name": "overflow"
+    },
+    {
+     "description": "The shape has the wrong number of elements.",
+     "name": "size_mismatch"
+    },
+    {
+     "description": "Two trailing axes cannot broadcast.",
+     "name": "incompatible"
+    }
+   ],
+   "description": "",
+   "fields": [],
+   "kind": "enum",
+   "methods": {},
+   "parameters": [],
+   "provider": "common/errors",
+   "signature": "enum ShapeErrorKind",
+   "summary": "Which constraint failed during shape validation.",
+   "traits": [
+    "Copyable",
+    "EnumLike",
+    "Equatable",
+    "Hashable",
+    "ImplicitlyCopyable",
+    "RegisterPassable",
+    "TrivialRegisterPassable"
    ]
   },
   "complex.Complex": {

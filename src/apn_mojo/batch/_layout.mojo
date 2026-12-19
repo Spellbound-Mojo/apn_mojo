@@ -7,6 +7,7 @@ from std.builtin.builtin_slice import StridedSlice
 from std.collections import Array
 from std.memory import ArcPointer
 from std.sys import size_of
+from ..common.errors import ShapeError
 from ._slices import _Selection
 
 
@@ -26,12 +27,12 @@ def _row_major(
     shape: ImmSpan[Int, _], strides: MutSpan[Int, _], *,
     negative: StaticString = "Batch dimensions must be nonnegative; use zero for an empty axis.",
     overflow: StaticString = "Batch shape exceeds the addressable range; use smaller dimensions.",
-) raises -> Int:
+) raises ShapeError -> Int:
     """Validate a shape and return its size; fill strides when a span is supplied."""
     var empty = False
     for i in range(len(shape)):
         if shape[i] < 0:
-            raise Error(String(negative))
+            raise ShapeError(.negative_dimension, i, shape[i], 0, negative)
         empty |= shape[i] == 0
     # Empty layouts have no addressable elements, even with huge other axes.
     if empty:
@@ -40,11 +41,19 @@ def _row_major(
     for j in range(len(shape)):
         var i = len(shape) - j - 1
         if shape[i] > Int.max // size:
-            raise Error(String(overflow))
+            raise ShapeError(.overflow, i, shape[i], Int.max // size, overflow)
         if len(strides):
             strides[i] = size
         size *= shape[i]
     return size
+
+
+def _check_reshape_size(size: Int, expected: Int) raises ShapeError:
+    if size != expected:
+        raise ShapeError(
+            .size_mismatch, None, size, expected,
+            "Cannot reshape to a different size; preserve the total number of elements.",
+        )
 
 
 def _is_contiguous(shape: ImmSpan[Int, _], strides: ImmSpan[Int, _], size: Int) -> Bool:
@@ -125,7 +134,9 @@ def _broadcast_strides(
             result[dest] = strides[i]
 
 
-def _broadcast_dims(left: ImmSpan[Int, _], right: ImmSpan[Int, _], result: MutSpan[Int, _]) raises:
+def _broadcast_dims(
+    left: ImmSpan[Int, _], right: ImmSpan[Int, _], result: MutSpan[Int, _]
+) raises ShapeError:
     var rank = len(result)
     for i in range(rank):
         var a = left[i - (rank - len(left))] if i >= rank - len(left) else 1
@@ -135,7 +146,10 @@ def _broadcast_dims(left: ImmSpan[Int, _], right: ImmSpan[Int, _], result: MutSp
         elif a == 1:
             result[i] = b
         else:
-            raise Error("Incompatible batch shapes; align trailing axes with equal or singleton dimensions.")
+            raise ShapeError(
+                .incompatible, i, a, b,
+                "Incompatible batch shapes; align trailing axes with equal or singleton dimensions.",
+            )
 
 
 @always_inline
@@ -324,8 +338,7 @@ struct _FlatLayout(ImplicitlyCopyable):
     def reshaped(self, var shape: List[Int]) raises -> Self:
         """Reinterpret a contiguous layout; callers gather strided data first."""
         var result = Self(shape^)
-        if result.size != self.size:
-            raise Error("Cannot reshape to a different size; preserve the total number of elements.")
+        _check_reshape_size(result.size, self.size)
         result.offset = self.offset
         return result^
 
@@ -403,7 +416,7 @@ struct _FlatLayout(ImplicitlyCopyable):
 
 
 
-def _broadcast_shapes(left: List[Int], right: List[Int]) raises -> List[Int]:
+def _broadcast_shapes(left: List[Int], right: List[Int]) raises ShapeError -> List[Int]:
     var result = List[Int](length=max(len(left), len(right)), fill=1)
     _broadcast_dims(ImmSpan(left), ImmSpan(right), MutSpan(result))
     return result^

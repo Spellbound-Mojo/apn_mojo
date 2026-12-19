@@ -2,7 +2,7 @@
 
 ## Read the remedy
 
-When a checked operation fails, it raises a Mojo `Error` naming the operation
+Most checked operations raise a Mojo `Error` naming the operation
 and suggesting a remedy. For a batch element, the message includes its
 zero-based logical index, even in a strided or reversed view. Text and JSON
 readers report UTF-8 byte offsets; an offset can point just after a token
@@ -19,6 +19,20 @@ Catch an error where the application can choose how to recover. This example
 handles a zero divisor and retries with a replacement chosen by the caller:
 
 <!-- example: docs/examples/recovery.mojo -->
+
+## Inspect a typed error
+
+Use `ConversionLimits.convert` to distinguish a budget rejection from other
+conversion failures. Pass the supplied limits to the parser inside the
+callback. For shapes, `shape_size` checks a proposed reshape and
+`broadcast_shape` checks whether two shapes can broadcast.
+
+Handle the error directly around the typed call. A function declared with
+plain `raises` forwards the diagnostic as an `Error` and loses the typed
+fields. See [Troubleshooting](../guides/troubleshooting.md#recovering-from-conversion-failures)
+for the available fields and when to retry.
+
+<!-- example: docs/examples/typed_recovery.mojo -->
 
 ## Transactional updates
 

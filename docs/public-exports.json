@@ -3289,6 +3289,16 @@
       ],
       "provider": "batch/functions"
     },
+    "batch.broadcast_shape": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def broadcast_shape(left: List[Int], right: List[Int]) raises ShapeError -> List[Int]:",
+          "sha256": "e801a87b9f00e278699a4b2a5ebd8d95250a74d0e2e91502d6c8bea5747182c7"
+        }
+      ],
+      "provider": "batch/shape_errors"
+    },
     "batch.ceil": {
       "kind": "function",
       "overloads": [
@@ -3873,6 +3883,16 @@
       ],
       "provider": "batch/functions"
     },
+    "batch.shape_size": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def shape_size( shape: List[Int], *, expected: Optional[Int] = None ) raises ShapeError -> Int:",
+          "sha256": "77d726197d2aac3c53aa166ce301bb2e922f7aac349432a0e6c29f83161ab679"
+        }
+      ],
+      "provider": "batch/shape_errors"
+    },
     "batch.shichi": {
       "kind": "function",
       "overloads": [
@@ -4173,6 +4193,36 @@
       },
       "provider": "common/keys"
     },
+    "common.ConversionError": {
+      "kind": "type",
+      "declarations": [
+        "struct ConversionError(ImplicitlyCopyable, Writable):"
+      ],
+      "methods": {
+        "write_to": [
+          {
+            "signature": "def write_to(self, mut writer: Some[Writer]):",
+            "sha256": "7f28818b62b2e605447a3c7b857e6a7ada831aee31a6da730134704427107be4"
+          }
+        ]
+      },
+      "provider": "common/errors"
+    },
+    "common.ConversionLimitError": {
+      "kind": "type",
+      "declarations": [
+        "struct ConversionLimitError(ImplicitlyCopyable, Writable):"
+      ],
+      "methods": {
+        "write_to": [
+          {
+            "signature": "def write_to(self, mut writer: Some[Writer]):",
+            "sha256": "7f28818b62b2e605447a3c7b857e6a7ada831aee31a6da730134704427107be4"
+          }
+        ]
+      },
+      "provider": "common/errors"
+    },
     "common.ConversionLimits": {
       "kind": "type",
       "declarations": [
@@ -4183,6 +4233,12 @@
           {
             "signature": "def __init__( out self, *, max_input_bytes: Optional[Int] = None, max_output_bytes: Optional[Int] = None, max_digits: Optional[Int] = None, max_values: Optional[Int] = None, max_allocated_bytes: Optional[Int] = None, ) raises:",
             "sha256": "1808bcd94177a1dcee9074f8dc8906f309c996e5b7d41780405dda18a0d8d50e"
+          }
+        ],
+        "convert": [
+          {
+            "signature": "def convert[T: Movable]( self, operation: Some[def(Self) raises -> T] ) raises ConversionError -> T:",
+            "sha256": "6d5371091fbcd6faf353eae8c528255ff801990cac69f87d27024d806f1bc3db"
           }
         ]
       },
@@ -4214,6 +4270,34 @@
         ]
       },
       "provider": "common/keys"
+    },
+    "common.ShapeError": {
+      "kind": "type",
+      "declarations": [
+        "struct ShapeError(ImplicitlyCopyable, Writable):"
+      ],
+      "methods": {
+        "write_to": [
+          {
+            "signature": "def write_to(self, mut writer: Some[Writer]):",
+            "sha256": "7f28818b62b2e605447a3c7b857e6a7ada831aee31a6da730134704427107be4"
+          }
+        ]
+      },
+      "provider": "common/errors"
+    },
+    "common.ShapeErrorKind": {
+      "kind": "type",
+      "declarations": [
+        "enum ShapeErrorKind:"
+      ],
+      "cases": [
+        "negative_dimension",
+        "overflow",
+        "size_mismatch",
+        "incompatible"
+      ],
+      "provider": "common/errors"
     },
     "complex.Complex": {
       "kind": "type",

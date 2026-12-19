@@ -1,9 +1,11 @@
 """Optional per-call conversion counts and cumulative allocation quotas."""
 
 from std.atomic import Atomic
+from std.memory import ArcPointer
 from std.sys import size_of
 
 from ._sizes import _checked_sum
+from .errors import ConversionError, ConversionLimitError
 
 
 def _limit_setting(value: Optional[Int], name: StaticString) raises -> Int:
@@ -20,6 +22,15 @@ def _limit_setting(value: Optional[Int], name: StaticString) raises -> Int:
             )
         )
     return value.value()
+
+
+@fieldwise_init
+struct _ConversionDetails(ImplicitlyCopyable):
+    # Only convert() creates this record. Budget copies in the reader share
+    # it so the outer handler can retain data across plain raises boundaries.
+    var limit: Optional[ConversionLimitError]
+    var offset: Optional[Int]
+    var element: Optional[Int]
 
 
 struct ConversionLimits(ImplicitlyCopyable):
@@ -40,6 +51,7 @@ struct ConversionLimits(ImplicitlyCopyable):
     var _digits: Int
     var _values: Int
     var _allocated: Int
+    var _details: Optional[ArcPointer[_ConversionDetails]]
 
     def __init__(
         out self,
@@ -70,30 +82,49 @@ struct ConversionLimits(ImplicitlyCopyable):
         self._allocated = _limit_setting(
             max_allocated_bytes, "max_allocated_bytes"
         )
+        self._details = None
 
+    def convert[T: Movable](
+        self, operation: Some[def(Self) raises -> T]
+    ) raises ConversionError -> T:
+        """Run one conversion with structured error recovery.
 
-def _conversion_limit(
-    name: StaticString, limit: Int, requested: Int, element: Int
-) raises:
-    if limit >= 0 and requested > limit:
-        var location = String()
-        if element >= 0:
-            location = String(" at logical element ", element, " (zero-based)")
-        raise Error(
-            String(
-                "Cannot convert numeric text/JSON",
-                location,
-                ": ",
-                name,
-                " limit ",
-                limit,
-                " would be exceeded (needs at least ",
-                requested,
-                "); use a smaller input/value or raise ",
-                name,
-                " in ConversionLimits. The destination is unchanged.",
+        Parameters:
+            T: The conversion result type.
+
+        Args:
+            operation: Call one parser or formatter with the supplied limits
+                as `limits=`. Propagate its error directly and use those limits
+                only for this call.
+
+        Returns:
+            The result of the conversion.
+
+        Raises:
+            ConversionError with the original cause and any exceeded limit.
+        """
+        var details = ArcPointer(_ConversionDetails(None, None, None))
+        var scoped = self
+        scoped._details = details
+        try:
+            return operation(scoped)
+        except cause:
+            raise ConversionError(
+                cause^, details[].limit, details[].offset, details[].element
             )
-        )
+
+    def _check(
+        self, name: StaticString, limit: Int, requested: Int, element: Int
+    ) raises ConversionLimitError:
+        if limit >= 0 and requested > limit:
+            var index = Optional[Int]()
+            if element >= 0:
+                index = element
+            var failure = ConversionLimitError(name, requested, limit, index)
+            if case .some(details) = self._details:
+                details[].limit = failure
+                details[].element = index
+            raise failure^
 
 
 struct _ConversionBudget(ImplicitlyCopyable):
@@ -125,7 +156,7 @@ struct _ConversionBudget(ImplicitlyCopyable):
                 " The destination is unchanged."
             )
         var requested = _checked_sum(self.allocated_used, count * width)
-        _conversion_limit(
+        self.limits._check(
             "max_allocated_bytes", self.limits._allocated, requested, element
         )
         self.allocated_used = requested
@@ -164,12 +195,12 @@ struct _ConversionBudget(ImplicitlyCopyable):
             value.reserve_bytes(required)
 
     def input(self, count: Int) raises:
-        _conversion_limit("max_input_bytes", self.limits._input, count, -1)
+        self.limits._check("max_input_bytes", self.limits._input, count, -1)
 
     def values(mut self, count: Int, element: Int = -1) raises:
         if self.limits._values >= 0:
             var requested = _checked_sum(self.values_used, count)
-            _conversion_limit(
+            self.limits._check(
                 "max_values", self.limits._values, requested, element
             )
             self.values_used = requested
@@ -177,7 +208,7 @@ struct _ConversionBudget(ImplicitlyCopyable):
     def digits(mut self, count: Int, element: Int = -1) raises:
         if self.limits._digits >= 0:
             var requested = _checked_sum(self.digits_used, count)
-            _conversion_limit(
+            self.limits._check(
                 "max_digits", self.limits._digits, requested, element
             )
             self.digits_used = requested
@@ -185,7 +216,7 @@ struct _ConversionBudget(ImplicitlyCopyable):
     def output(mut self, count: Int, element: Int = -1) raises:
         if self.limits._output >= 0:
             var requested = _checked_sum(self.output_used, count)
-            _conversion_limit(
+            self.limits._check(
                 "max_output_bytes", self.limits._output, requested, element
             )
             self.output_used = requested
@@ -210,14 +241,14 @@ struct _ConversionBudget(ImplicitlyCopyable):
             width += 1
         var minimum = (bits - 1) // width + 1 if bits else 1
         if self.limits._digits >= 0:
-            _conversion_limit(
+            self.limits._check(
                 "max_digits",
                 self.limits._digits,
                 _checked_sum(self.digits_used, minimum),
                 element,
             )
         if self.limits._output >= 0:
-            _conversion_limit(
+            self.limits._check(
                 "max_output_bytes",
                 self.limits._output,
                 _checked_sum(self.output_used, _checked_sum(minimum, overhead)),

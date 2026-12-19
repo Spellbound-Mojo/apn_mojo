@@ -4,6 +4,8 @@ Use `ConversionLimits` to bound a conversion's resource use, and `FloatKey`,
 `ComplexKey`, or `BallKey` for dictionary keys that distinguish stored
 representations. This page also covers the shared text and JSON rules. For
 an introduction, see [Text and JSON](../tutorial/conversion.md).
+For a working example of `ConversionError` and `ShapeError`, see
+[Inspect a typed error](../tutorial/errors.md#inspect-a-typed-error).
 
 <!-- api: common -->
 

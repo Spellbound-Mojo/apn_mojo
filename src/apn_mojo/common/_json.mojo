@@ -29,6 +29,10 @@ struct _JSONReader(Movable):
         self.diagnostic_prefix = diagnostic_prefix
 
     def fail(self, reason: String, remedy: String) raises:
+        if case .some(details) = self.budget.limits._details:
+            details[].offset = self.offset
+            if self.element >= 0:
+                details[].element = self.element
         var location = String(self.diagnostic_prefix, self.offset)
         if self.element >= 0:
             location += String(" (element ", self.element, ")")

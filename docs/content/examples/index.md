@@ -20,6 +20,7 @@ against `docs/examples.json`.
 | `integer_values.mojo` | Integer arithmetic and the three division conventions | [Integer values: Arithmetic and division](../tutorial/integers.md#arithmetic-and-division) |
 | `integer_tour.mojo` | A tour of Integer: text, JSON, division conventions, functions and batch updates | [apn_mojo.integer: A tour of Integer](../reference/integer.md#a-tour-of-integer) |
 | `recovery.mojo` | Reading an error's remedy and keeping the destination unchanged | [Errors and recovery: Read the remedy](../tutorial/errors.md#read-the-remedy) |
+| `typed_recovery.mojo` | Inspecting a conversion limit or a broadcast mismatch | [Errors and recovery](../tutorial/errors.md#inspect-a-typed-error) |
 | `conversion.mojo` | Decimal text, JSON and conversion limits for Integers | [Text and JSON: Keep every digit in storage](../tutorial/conversion.md#keep-every-digit-in-storage) |
 
 ## Integer functions

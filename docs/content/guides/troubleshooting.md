@@ -43,3 +43,50 @@ do not parse them as stable error codes.
 
 For an unexplained failure, prepare a small reproduction as described in
 [Try and review the API](review.md).
+
+## Recovering from conversion failures
+
+Use `ConversionLimits.convert[T](operation) raises ConversionError -> T` when
+the next step depends on whether a [conversion limit](../reference/conversion.md#what-limits-count)
+was exceeded. Catch the error directly around this call. On Mojo 1.3, a
+function declared with plain `raises` propagates an `Error` and loses the
+typed fields. Direct calls to parsers and formatters keep that behavior.
+
+The [typed recovery example](../tutorial/errors.md#inspect-a-typed-error)
+shows how to inspect `failure.limit` when parsing an Integer.
+
+- A `ConversionLimitError` gives the setting `name`, the amount `allowed`
+  and the minimum amount `requested` at the failing check. Further input
+  could require more. Check your resource policy before retrying.
+- An empty `failure.limit` covers malformed input and other failures such as
+  invalid options or numerical traps. Use `failure.cause` for the original
+  diagnostic. Increasing a conversion limit cannot fix these failures.
+- `failure.element` gives the zero-based logical batch position when the
+  budget check or JSON reader knows it. Reader errors also supply the
+  zero-based byte `offset`. Family-specific errors raised outside the reader
+  can carry additional coordinates only in the original diagnostic.
+
+Pass the supplied `b` to exactly one conversion and let its error propagate.
+This works with text constructors, `parse`, `to_string`, `from_json` and
+`to_json` wherever they accept `limits=`. Each call to `convert` creates
+a fresh diagnostic record outside the conversion budget. Reuse the original
+`limits` for later calls. Keep the callback's copy local to this operation.
+
+## Checking shapes before a batch operation
+
+Import `shape_size`, `broadcast_shape` and `ShapeErrorKind` from `apn_mojo`.
+These checks use the same dimension rules as the batch layout. Existing
+batch methods still raise plain `Error`.
+
+- `shape_size(shape, expected=len(values)) raises ShapeError -> Int` checks
+  a proposed reshape. Omit `expected` to check only the dimension product.
+- `broadcast_shape(left, right) raises ShapeError -> List[Int]` checks both
+  inputs and their common trailing-axis broadcast shape. Operations that
+  require equal vector lengths or equal mask shapes have stricter rules.
+
+Catch either call with `except failure` and inspect `failure.kind`.
+For `negative_dimension` and `overflow`, `axis` identifies the offending
+dimension and `expected` gives its lower or upper bound. For `incompatible`,
+`axis` belongs to the broadcast result and `actual` and `expected` are the
+left and right dimensions. For `size_mismatch`, compare the two element
+counts. There is no axis in that case. All axes are zero-based.
