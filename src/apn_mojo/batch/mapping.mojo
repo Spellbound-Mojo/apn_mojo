@@ -331,14 +331,12 @@ struct _Source(Movable):
     """One argument leaf: an array, a mask or a value passed through as is."""
     var kind: Int
     var array: Optional[_ArrayData]
-    var bits: Optional[ArcPointer[List[Bool]]]
     var layout: _FlatLayout
     var steps: List[Int]
 
     def __init__(out self, kind: Int):
         self.kind = kind
         self.array = None
-        self.bits = None
         self.layout = _FlatLayout()
         self.steps = List[Int]()
 
@@ -346,7 +344,6 @@ struct _Source(Movable):
     def __init__(out self, *, deinit move: Self):
         self.kind = move.kind
         self.array = move.array^
-        self.bits = move.bits^
         self.layout = move.layout^
         self.steps = move.steps^
 
@@ -370,7 +367,6 @@ def _source_of[V: ImplicitlyCopyable & Deinitable](value: V) raises -> _Source:
         ref mask = rebind[Mask](value)
         var result = _Source(_MASK_SOURCE)
         result.layout = _FlatLayout(mask.shape())
-        result.bits = ArcPointer(mask.to_list())
         return result^
     else:
         return _Source(_VALUE_SOURCE)
@@ -531,16 +527,20 @@ def _argument[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinit
             return rebind[T](value)
         else:
             comptime assert V == Mask, "A mask input needs a Bool or Mask argument."
-            return rebind[T](source.bits.value()[][offset])
+            ref mask = rebind[Mask](value)
+            return rebind[T](mask[offset])
     else:
         comptime assert V == Mask, "A mask input needs a Bool or Mask argument."
+        ref mask = rebind[Mask](value)
+        # Each mapped axis removes one dimension. An unmapped mask can share storage.
+        if source.rank() == mask.ndim():
+            return rebind[T](mask)
         var layout = source.layout
         layout.offset = offset
         var bits = List[Bool](capacity=layout.size)
-        ref values = source.bits.value()[]
         var cursor = layout.cursor()
         for _ in range(layout.size):
-            bits.append(values[cursor.position])
+            bits.append(mask[cursor.position])
             cursor.advance()
         return rebind_var[T](Mask(bits, shape=layout.shape.copy()))
 

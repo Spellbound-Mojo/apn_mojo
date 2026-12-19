@@ -111,5 +111,56 @@ def test_ball_tuple_outputs_keep_nested_axes_and_empty_shapes() raises:
     assert_equal(empty[2].shape(), [0, 3])
 
 
+def _invert(flag: Bool) -> Bool:
+    return not flag
+
+
+def test_mask_elements_follow_nested_offsets_across_tiles() raises:
+    var columns = vmap[_invert]().vmap(in_axes=-1)
+    var bits = [i % 5 < 2 for i in range(51)]
+    var result = columns(Mask(bits, shape=[3, 17]))
+    assert_equal(result.shape(), [17, 3])
+    for j in range(17):
+        for i in range(3):
+            assert_equal(result[j, i], not bits[i * 17 + j])
+    assert_equal(columns(Mask().reshape([0, 17])).shape(), [17, 0])
+    assert_equal(columns(Mask().reshape([3, 0])).shape(), [0, 3])
+    with assert_raises(contains="A Bool argument maps a vector mask"):
+        _ = vmap[_invert]()(Mask([True, False], shape=[1, 2]))
+
+
+def _select_column(parts: Tuple[Mask, Bool]) raises -> Mask:
+    return parts[0] if parts[1] else ~parts[0]
+
+
+def test_tuple_mask_arguments_gather_strided_columns() raises:
+    var bits = [i % 5 < 2 for i in range(27)]
+    var matrix = Mask(bits, shape=[9, 3])
+    var owners = matrix._storage.count()
+    var select = vmap[_select_column](in_axes=(-1, 0))
+    var result = select((matrix, Mask([True, False, True])))
+    assert_equal(result.shape(), [3, 9])
+    for i in range(9):
+        assert_equal(result[0, i], bits[3 * i])
+        assert_equal(result[1, i], not bits[3 * i + 1])
+        assert_equal(result[2, i], bits[3 * i + 2])
+    with assert_raises(contains="Mapped axes have different lengths"):
+        _ = select((matrix, Mask([True])))
+    assert_equal(matrix._storage.count(), owners)
+    assert_equal(matrix.to_list(), bits)
+
+
+def _shared_storage(a: Mask, b: Mask) -> Bool:
+    return a._storage.ptr() == b._storage.ptr()
+
+
+def test_unmapped_masks_reuse_storage() raises:
+    var mask = Mask([True, False, True])
+    var owners = mask._storage.count()
+    var repeated = vmap[_shared_storage](in_axes=(None, None), axis_size=2)(mask, mask)
+    assert_equal(repeated.to_list(), [True, True])
+    assert_equal(mask._storage.count(), owners)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
