@@ -26,7 +26,7 @@ comptime _FAMILY_COUNT = _Families.Ts.length
 comptime _Family[index: Int] = downcast[_Families.Ts[index], ImplicitlyCopyable & Deinitable & Writable]
 comptime _Owner[T: AnyType] = ArcPointer[_Values[downcast[T, ImplicitlyCopyable & Deinitable]]]
 # One shared value list of any family; the array's tag says which.
-comptime _Buffer = Variant[*_Families.Ts.map[ToTrait=Copyable, Mapper=_Owner]()]
+comptime _Buffer = Variant[*_Families.Ts.Map[ToTrait=Copyable, Mapper=_Owner]()]
 # The arithmetic families: batch operators, JSON, lift and reductions apply to
 # them. Other families are containers whose functions run through vmap.
 comptime _Arithmetic[T: AnyType] = T == Integer or T == Rational or T == Float or T == Complex

@@ -4,7 +4,7 @@ Verification combines tests of documented behavior with mathematical
 arguments for algorithms and rounding decisions. The test runner uses the
 compiler pinned in `pixi.toml` and establishes results for the paths and inputs
 it exercises. The [development page](../contributing/development.md) records
-the Mojo 1.3 nightly migration workflow. Earlier measurements retain their
+the Mojo 1.3 migration workflow. Earlier measurements retain their
 original toolchain labels.
 
 ## Layers

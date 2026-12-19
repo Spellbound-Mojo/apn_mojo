@@ -64,7 +64,7 @@ Use this map to locate an implementation within `src/apn_mojo/`:
 | `integer/_batch_native.mojo` | Native integer batch execution, checkpointed writers, and batch diagnostics. |
 | `integer/_division.mojo`, `integer/_gcd.mojo`, `integer/_root.mojo`, `integer/_multiplication.mojo`, `integer/_magnitude.mojo` | Multi-precision division, greatest common divisors, k-th roots, multiplication kernels, and magnitude helpers. |
 | `integer/_limbs.mojo` | Arithmetic on 64-bit limbs behind raw pointers, shared by the limb-level kernels. |
-| `integer/_tiles.mojo` | SIMD lane aliases shared between mask bits and floating-point metadata records. |
+| `integer/_tiles.mojo` | SIMD lane aliases shared between masks and floating-point metadata records. |
 | `integer/_text.mojo`, `integer/_json.mojo`, `integer/_conversion.mojo`, `integer/_limits.mojo` | Text and JSON grammars, conversion support, and checked numeric bounds. |
 | `rational/value.mojo`, `rational/math.mojo` | Canonical fractions, GCD reduction, comparisons, signed powers, `pow_rational`, and named arithmetic. |
 | `rational/_batch_storage.mojo`, `rational/_batch_ops.mojo`, `rational/_reductions.mojo` | Native rational inputs, exact batch adapters, and reductions. |

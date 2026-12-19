@@ -32,7 +32,9 @@ Balls have no ordinary comparison operators. `ball.compare(a, b)` returns
 possible area exceeds 8, so the result is `BallOrder.greater`. Overlapping
 measurements do not establish equality. Use `contains` to test a number,
 `contains_ball` to test an entire interval, and `overlaps` to test whether
-two intervals meet.
+two intervals meet. When either measurement could be correct, `ball.hull`
+gives a single interval covering both. It includes the gap between disjoint
+measurements.
 
 An indeterminate ball has no usable enclosure. For example, division by
 an interval containing zero includes an undefined calculation. Check
@@ -71,8 +73,9 @@ and a separate check for reliable decimal digits.
 ## Rectangles in the complex plane
 
 `ComplexBall` pairs real and imaginary balls into a rectangle. Use it for
-uncertainty in complex arithmetic; `complex_ball.abs` returns a real Ball
-for the magnitude. Both component intervals participate in the calculation.
+uncertainty in complex arithmetic. `complex_ball.abs` returns a real Ball
+for the magnitude. `complex_ball.hull` bounds each axis independently,
+so the rectangle enclosing `1 + 2i` and `3 + 4i` also contains `1 + 4i`.
 
 <!-- example: docs/examples/complex_ball_values.mojo -->
 

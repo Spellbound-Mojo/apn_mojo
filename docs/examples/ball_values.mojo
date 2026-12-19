@@ -13,6 +13,8 @@ def main() raises:
           ball.contains(area, Rational(625, 64)))
     print("area compared with 8:", ball.compare(area, Ball(8)))
     print("overlapping measurements:", ball.compare(length, Ball(3, Rational(1, 4))))
+    var span = ball.hull(length, Ball(4, Rational(1, 8)))
+    print("combined length bounds:", span.lower(), span.upper())
     print("x - x is exact:", (length - length).is_exact())
     print("division across zero:", (length / Ball(0, 1)).is_indeterminate())
 

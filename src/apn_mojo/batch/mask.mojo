@@ -61,9 +61,7 @@ struct _MaskIterator(ImplicitlyCopyable, Iterable, IterableOwned, Iterator):
             raise StopIteration()
         var position = self._position
         self._position += 1
-        return self._storage.ptr()[].tiles[position // _WIDTH][
-            position % _WIDTH
-        ]
+        return Bool(self._storage[].tiles[position // _WIDTH][position % _WIDTH])
 
     def bounds(self) -> Tuple[Int, Optional[Int]]:
         var remaining = self._storage.ptr()[].length - self._position
@@ -89,9 +87,9 @@ def _pack_mask_iterator[
             break
         var new_length = _checked_sum(length, 1)
         if length % _WIDTH == 0:
-            _ = _checked_count(_checked_sum(len(tiles), 1), 8)
-            tiles.append(_Mask(fill=False))
-        tiles[len(tiles) - 1][length % _WIDTH] = value
+            _ = _checked_count(_checked_sum(len(tiles), 1), _WIDTH)
+            tiles.append(_Mask(0))
+        tiles[len(tiles) - 1][length % _WIDTH] = UInt8(value)
         if length == fail_after_element:
             raise Error(
                 String(
@@ -195,17 +193,13 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
     def __init__(out self, values: List[Bool]) raises:
         """A vector mask from a list of Booleans."""
         var length = len(values)
-        var whole = length // _WIDTH
-        var tiles = List[_Mask](capacity=_checked_count(whole + Int(length % _WIDTH != 0), 8))
-        # A Bool is one byte, so each tile is one load of _WIDTH bytes.
-        var lanes = values.unsafe_ptr().unsafe_bitcast[SIMD[DType.uint8, _WIDTH]]()
-        for tile in range(whole):
-            tiles.append(lanes.unsafe_offset(tile)[].cast[DType.bool]())
-        if length % _WIDTH:
-            var last = _Mask(fill=False)
-            for i in range(whole * _WIDTH, length):
-                last[i % _WIDTH] = values[i]
-            tiles.append(last)
+        var count = length // _WIDTH + Int(length % _WIDTH != 0)
+        var tiles = List[_Mask](capacity=_checked_count(count, _WIDTH))
+        for start in range(0, length, _WIDTH):
+            var tile = _Mask(0)
+            for lane in range(min(_WIDTH, length - start)):
+                tile[lane] = UInt8(values[start + lane])
+            tiles.append(tile)
         self._storage = ArcPointer(_MaskStorage(length, tiles^))
         self._shape = None
 
@@ -416,9 +410,7 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
                     "; use an index within the mask bounds.",
                 )
             )
-        return self._storage.ptr()[].tiles[adjusted // _WIDTH][
-            adjusted % _WIDTH
-        ]
+        return Bool(self._storage[].tiles[adjusted // _WIDTH][adjusted % _WIDTH])
 
     def __getitem__(self, selection: StridedSlice) raises -> Self:
         var positions = _Selection(len(self), selection)
@@ -457,10 +449,10 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
         """
         var complete = len(self) // _WIDTH
         for i in range(complete):
-            if self._storage.ptr()[].tiles[i] != _Mask(fill=True):
+            if self._storage.ptr()[].tiles[i] != _Mask(1):
                 return False
         for lane in range(len(self) % _WIDTH):
-            if not self._storage.ptr()[].tiles[complete][lane]:
+            if self._storage.ptr()[].tiles[complete][lane] == 0:
                 return False
         return True
 
@@ -471,7 +463,7 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
             False for an empty mask.
         """
         for tile in self._storage.ptr()[].tiles:
-            if tile != _Mask(fill=False):
+            if tile != _Mask(0):
                 return True
         return False
 
@@ -483,7 +475,7 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
         """
         var result = 0
         for tile in self._storage.ptr()[].tiles:
-            result += Int(tile.cast[DType.uint32]().reduce_add())
+            result += Int(tile.reduce_add())
         return result
 
     def to_list(self) raises -> List[Bool]:
@@ -537,9 +529,9 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
     def __invert__(self) raises -> Self:
         var tiles = List[_Mask](capacity=len(self._storage.ptr()[].tiles))
         for i in range(len(self._storage.ptr()[].tiles)):
-            var tile = ~self._storage.ptr()[].tiles[i]
+            var tile = self._storage.ptr()[].tiles[i] ^ _Mask(1)
             for lane in range(min(_WIDTH, len(self) - i * _WIDTH), _WIDTH):
-                tile[lane] = False
+                tile[lane] = 0
             tiles.append(tile)
         var result = Self(length=len(self), _tiles=tiles^)
         result._shape = self._shape

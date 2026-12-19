@@ -10,4 +10,4 @@ that crosses a cut gets a result covering both sides. A `context=`
 from .value import ComplexBall
 from .math import add, subtract, multiply, divide, conjugate, real, imag, reciprocal, abs, angle, pow_int, stable_hash
 from .elementary import exp, log, sqrt, pow, sin, cos, tan, sinh, cosh, tanh, asin, acos, atan, asinh, acosh, atanh
-from .sets import contains, contains_zero, overlaps, union, intersection, to_complex_if_certain
+from .sets import contains, contains_zero, overlaps, hull, intersection, to_complex_if_certain

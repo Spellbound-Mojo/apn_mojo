@@ -11,26 +11,34 @@ Set up your development environment using Pixi as described in the
 [installation guide](../start/installation.md). Run the commands below from
 the project directory containing `pixi.toml`.
 
-- The default Pixi environment pins **Mojo 1.3.0.dev2026120405** (`06742f62`) from the Modular nightly channel. Keep `pixi.toml` and `pixi.lock` together when updating the compiler.
+- The default Pixi environment pins **Mojo 1.3.0** (`421b1046`) from Modular's stable channel. Keep `pixi.toml` and `pixi.lock` together when updating the compiler.
 - The `comparison` environment adds Python reference libraries (`mpmath`, `gmpy2` with MPFR and MPC, and `python-flint` with Arb) and requires Cargo to build Rug.
 - The `docs` environment provides MkDocs and Pygments.
 
-Library programs and documentation builds run on Linux and macOS. The
-`test`, `docs-test`, and `report` runners require Linux: their compiler
-memory guards use `systemd` or `prlimit` to enforce the 12 GB cap.
+The `test` and `docs-test` runners use `systemd` or `prlimit` on Linux to
+enforce a 12 GB compiler memory cap. On macOS they warn and run without
+the cap. The benchmark report uses Linux CPU affinity controls.
 
-## Mojo 1.3 nightly migration
+## Mojo 1.3 migration
 
-The `nightly` branch uses a dated Mojo development build so a compiler update
-is reproducible. Resolve the lockfile for both Linux x86-64 and macOS ARM64.
-Execution checks on Linux establish Linux compatibility only.
-
-The migration follows the [Mojo nightly release notes](https://mojolang.org/releases/nightly/):
+The `nightly` branch targets the [Mojo 1.3.0 release](https://mojolang.org/releases/v1.3.0/).
+Resolve the lockfile for both Linux x86-64 and macOS ARM64 and verify
+each platform separately.
 
 - Standard library numeric limits and atomic orderings use lowercase names.
 - `Layout` takes `length=`, immutable origins use `ImmAnyOrigin`, and string
   views use `StringSpan`. Nullable pointers use `Optional[Pointer[...]]`.
-- Batch cleanup uses `IsTriviallyDeinitable` from `std.traits`.
+- Batch cleanup uses `is_trivially_deinitable` from `std.traits`. Batch
+  storage and tuple results use the `TypeList.Map` generator.
+- Mask tiles store a byte per lane. In Mojo 1.3.0, consecutive
+  `SIMD[.bool, 8]` values in a list were only one byte apart despite
+  reporting a size of eight bytes.
+- When borrowing a significand, `vmap` copies the two words using
+  `align_of[Integer]()`. A significand inside a Float can start at an
+  address that lacks the alignment of a two-word SIMD vector.
+- Mojo reserves `union`. Use `hull(a, b)` or `ball.hull(a, b)` for real
+  intervals and `complex_ball.hull(a, b)` for rectangles. The hull includes
+  any gap between the inputs.
 - The `guard` keyword replaces its experimental spelling, so internal precision
   overrides use `guard_bits` as their argument name.
 - Tuple type mappers accept `AnyType`, then constrain supported numeric leaves
@@ -42,23 +50,33 @@ The migration follows the [Mojo nightly release notes](https://mojolang.org/rele
 - Ownership tests explicitly destroy source owners before checking retained
   views and returned values.
 
-Ball's shared addition/subtraction wrapper, `_sum`, uses `@always_inline`.
-The pinned nightly otherwise adds temporary result copies around this call;
-ComplexBall addition uses the same wrapper for both components. Recheck this
-hint's performance and code-size effect when updating the compiler.
+Ball's addition and subtraction wrapper, `_sum`, uses `@always_inline`.
+ComplexBall addition calls it for both components. On Linux x86-64 with
+Mojo 1.3.0 at `-O3`, the hint reduced median time for ComplexBall addition
+by 4–9% at 53, 256 and 1024 bits. Results for real balls varied by precision
+and run. The benchmark executable's `.text` section grew by 2,896 bytes
+(about 1%). These measurements used the report's addition and subtraction
+cases in a dedicated driver, with and without the hint, on one CPU.
+Each of two runs used 20 samples per case and build, reversing the order
+in the second run. Recheck this tradeoff when updating the compiler.
 
-Use the verification commands below when refreshing the nightly pin. Include
+Use the verification commands below when updating the compiler pin. Include
 functional suites, documentation programs, API extraction and package
 precompilation. Ownership changes also need focused AddressSanitizer checks.
 Run numerical reference comparisons and representative benchmarks to check
 compiler changes to arithmetic and code generation.
 
-Linux validation for this pin passed all 270 scenarios in 25 functional
-suites, 21 scenarios in the focused AddressSanitizer suites, and all 69
-documentation programs at `-O3` with `--Werror`. All 555 numerical comparison
-cases agreed with the reference backends. Package precompilation, an example
-using the precompiled package, API extraction and the strict documentation
-audit also passed.
+On Linux x86-64, Mojo 1.3.0 passed all 271 scenarios across 25 suites at
+`-O3` with `--Werror`. The `apn` and `execution` suites ran through the
+standard runner. Grouped drivers called the other suites' entry points
+against the precompiled package. All 24 scenarios in `execution`,
+`mask_layout`, `vmap_results` and `batch_refinements` also passed under
+AddressSanitizer at `-O1`.
+
+All 555 numerical comparisons agreed with the reference backends, and all
+69 documentation programs produced the expected output. Package
+precompilation, a standalone example using the package, API extraction
+and the strict documentation audit also passed.
 
 ## Repository layout
 
@@ -143,7 +161,7 @@ When submitting changes:
 
 ## Mojo practices
 
-These implementation choices apply to the nightly migration.
+These implementation choices apply to the Mojo 1.3 migration.
 The performance observations below were measured with Mojo 1.1; remeasure
 affected paths before changing a workaround on a newer compiler.
 

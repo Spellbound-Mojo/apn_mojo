@@ -23,6 +23,7 @@ from apn_mojo import (
     contains_ball,
     contains_integer,
     floor_if_certain,
+    hull,
     intersection,
     overlaps,
     pow_int,
@@ -31,7 +32,6 @@ from apn_mojo import (
     split,
     sqrt,
     stable_hash,
-    union,
 )
 from apn_mojo import ball
 
@@ -210,8 +210,12 @@ def test_comparisons() raises:
 def test_sets() raises:
     var a = Ball(1, Rational(1, 2))
     var b = Ball(2, Rational(3, 4))
-    var hull = union(a, b)
-    assert_true(contains_ball(hull, a) and contains_ball(hull, b))
+    var enclosure = hull(a, b)
+    assert_true(contains_ball(enclosure, a) and contains_ball(enclosure, b))
+    var disjoint = ball.hull(Ball(1), Ball(5), context=BallContext(64))
+    assert_equal(disjoint.precision(), 64)
+    assert_true(disjoint.lower_rational() == 1 and disjoint.upper_rational() == 5)
+    assert_true(contains(disjoint, 3))
     var common = intersection(a, b)
     assert_true(common and contains(common.value(), Rational(3, 2)) and contains(common.value(), Rational(5, 4)))
     assert_true(not contains(common.value(), Rational(7, 4)))
@@ -219,7 +223,7 @@ def test_sets() raises:
     assert_true(overlaps(a, b) and not overlaps(a, Ball(5, 1)))
     assert_true(not contains_integer(Ball(Rational(2, 5), Rational(1, 10))) and contains_integer(Ball(Rational(9, 10), Rational(1, 5))))
     var halves = split(Ball(1, Rational(1, 3)))
-    assert_true(contains_ball(union(halves[0], halves[1]), Ball(1, Rational(1, 3))))
+    assert_true(contains_ball(hull(halves[0], halves[1]), Ball(1, Rational(1, 3))))
     assert_true(halves[0].upper_rational() == halves[1].lower_rational())
     assert_equal(floor_if_certain(Ball(Rational(3, 2), Rational(1, 4))).value(), 1)
     assert_true(not floor_if_certain(Ball(Rational(19, 10), Rational(1, 5))))

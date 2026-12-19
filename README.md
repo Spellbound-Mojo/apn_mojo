@@ -10,47 +10,20 @@ accumulations, and outer products with its vectorization tools.
 All of this runs in Mojo, without a runtime dependency on GMP, MPFR, MPC, or
 Python.
 
-![Mojo 1.3 nightly](https://img.shields.io/badge/Mojo-1.3.0.dev-orange)
+![Mojo 1.3.0](https://img.shields.io/badge/Mojo-1.3.0-orange)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)
 
-The `nightly` branch targets **Mojo 1.3.0.dev2026120405** on Linux and macOS.
-The source checkout pins this development build for reproducibility. See the
+The `nightly` branch pins **Mojo 1.3.0** from Modular's stable channel
+for Linux and macOS. See the
 [installation guide](docs/content/start/installation.md) for system requirements
 and [support and limitations](docs/content/guides/status.md) for library boundaries.
 
 ## Getting started
 
-APN Mojo is packaged as `apn_mojo` in the
-[Modular community channel](https://github.com/modular/modular-community).
-Version 1.0.2 will be available there once its channel pull request merges.
-Until then, use the source checkout below. After publication, add the channel
-to your [Pixi](https://pixi.sh) project and install the package:
-
-```toml
-# pixi.toml
-[workspace]
-channels = ["https://conda.modular.com/max", "https://repo.prefix.dev/modular-community", "conda-forge"]
-```
-
-```sh
-pixi add "apn_mojo==1.0.2" "mojo>=1.2.0"
-```
-
-The precompiled package requires `mojo-compiler >=1.2.0,<1.3.0a0`, matching
-the compiler's minor version used to build it.
-
-Save [first_integer.mojo](docs/examples/first_integer.mojo) beside your
-project's `pixi.toml`, then run it; the installed package needs no `-I` flag:
-
-```sh
-pixi run mojo run first_integer.mojo
-```
-
-For a new project, the [installation guide](docs/content/start/installation.md)
-walks through creating the environment and running a first program.
-
-To work from a source checkout instead, install [Pixi](https://pixi.sh/),
-then get the source and its dependencies:
+For **Mojo 1.3.0**, install [Pixi](https://pixi.sh/) and work from a source
+checkout. If you use Mojo 1.2.x, follow the
+[package installation instructions](docs/content/start/installation.md#install-the-package)
+for APN Mojo 1.0.2.
 
 ```sh
 git clone --branch nightly https://github.com/Spellbound-Mojo/apn_mojo.git
@@ -96,9 +69,9 @@ Starting with `Integer(2)` keeps the power exact. Updating `value` leaves
 the saved copy unchanged.
 
 From a checkout, include `-I src` when running your own programs so Mojo can
-find the library; from another project, pass the absolute path to this
-checkout's `src` directory with `-I` and use the supported Mojo compiler. With
-the package installed, no `-I` flag is needed.
+find the library. From another project, pass the absolute path to this
+checkout's `src` directory with `-I` and use the same compiler version.
+
 Next, try `pixi run --locked example` for an Integer tour, or
 [quickstart.mojo](docs/examples/quickstart.mojo) for fractions, floats, and
 complex numbers too.
@@ -287,13 +260,14 @@ includes the generated declarations, example code, and recorded output.
 
 ## Development
 
-Run the functional tests on Linux, allowing time for the first compilation:
+Run the functional tests on Linux or macOS, allowing time for the first compilation:
 
 ```sh
 pixi run --locked test --timeout 1500
 ```
 
-The runner builds one suite at a time under a 12 GB memory cap. It reuses
+The runner builds one suite at a time. Linux enforces a 12 GB compiler
+memory cap. On macOS the runner warns that the cap is unavailable. It reuses
 binaries when the sources and compiler are unchanged, but runs the tests
 every time.
 Run only the suites affected by your change. For ball arithmetic, use
@@ -302,8 +276,8 @@ Keep Mojo compilations sequential, including examples and test suites.
 
 For documentation changes, run `pixi run --locked -e docs docs-check` on
 either platform to build the site and check its links. After changing a
-runnable example, also run `pixi run --locked docs-test` on Linux to compile
-the examples under the same memory guards and check their output.
+runnable example, also run `pixi run --locked docs-test` to compile
+the examples and check their output.
 
 The [development guide](docs/content/contributing/development.md) explains
 which checks arithmetic and memory-management changes need. For prose,

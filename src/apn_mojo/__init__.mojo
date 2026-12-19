@@ -80,7 +80,7 @@ from .ball.sets import (
     contains_ball,
     overlaps,
     contains_integer,
-    union,
+    hull,
     intersection,
     split,
     to_float_if_certain,

@@ -53,8 +53,9 @@ The `certainly_*` predicates are true only when the relation holds for every
 point in the intervals. Overlap alone does not establish equality.
 
 `contains`, `contains_ball`, and `overlaps` test exact interval endpoints.
-`union` returns an enclosing interval, including any gap between disjoint
-inputs. `intersection`, `split`, `floor_if_certain`, `ceil_if_certain`,
+`hull(a, b)` encloses both intervals, including any gap between them.
+For example, the hull of `[0, 1]` and `[3, 4]` is `[0, 4]`.
+`intersection`, `split`, `floor_if_certain`, `ceil_if_certain`,
 `round_half_even_if_certain`, and `simplest_rational_in` provide set and
 rounding operations with their own documented result types.
 

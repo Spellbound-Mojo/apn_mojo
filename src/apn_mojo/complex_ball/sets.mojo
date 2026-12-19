@@ -8,7 +8,7 @@ from ..complex.value import Complex
 from ..complex.context import ComplexContext
 from ..ball.value import Ball
 from ..ball.sets import contains_ball as _contains_ball, contains_zero as _contains_zero, overlaps as _overlaps
-from ..ball.sets import union as _union, intersection as _intersection
+from ..ball.sets import hull as _hull, intersection as _intersection
 from ..ball._certified import _certify
 from .value import ComplexBall
 
@@ -63,8 +63,8 @@ def overlaps(a: ComplexBall, b: ComplexBall) raises -> Bool:
     return _overlaps(a.real(), b.real()) and _overlaps(a.imag(), b.imag())
 
 
-def union(a: ComplexBall, b: ComplexBall) raises -> ComplexBall:
-    """The least complex ball containing both rectangles.
+def hull(a: ComplexBall, b: ComplexBall) raises -> ComplexBall:
+    """The smallest axis-aligned rectangle enclosing both inputs.
 
     Args:
         a: The first ball.
@@ -76,7 +76,7 @@ def union(a: ComplexBall, b: ComplexBall) raises -> ComplexBall:
     Raises:
         Only on a checked size error.
     """
-    return ComplexBall(_real=_union(a.real(), b.real()), _imag=_union(a.imag(), b.imag()))
+    return ComplexBall(_real=_hull(a.real(), b.real()), _imag=_hull(a.imag(), b.imag()))
 
 
 def intersection(a: ComplexBall, b: ComplexBall) raises -> Optional[ComplexBall]:

@@ -2272,6 +2272,16 @@
       ],
       "provider": "ball/special"
     },
+    "ball.hull": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def hull(a: Ball, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "9339c0648f557b8ead832100395c8832f31e3104e0aa669e92495d34bece0d49"
+        }
+      ],
+      "provider": "ball/sets"
+    },
     "ball.hyp1f1": {
       "kind": "function",
       "overloads": [
@@ -2711,16 +2721,6 @@
         }
       ],
       "provider": "ball/math"
-    },
-    "ball.union": {
-      "kind": "function",
-      "overloads": [
-        {
-          "signature": "def union(a: Ball, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "89941621539a5085657efb52220e494e1206f0a8773eb5399db0b7f2e6996a82"
-        }
-      ],
-      "provider": "ball/sets"
     },
     "ball.zeta": {
       "kind": "function",
@@ -4905,6 +4905,16 @@
       ],
       "provider": "complex_ball/elementary"
     },
+    "complex_ball.hull": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def hull(a: ComplexBall, b: ComplexBall) raises -> ComplexBall:",
+          "sha256": "ce1b080a2daeccae73d91e4586cd21e9e03aa58f560577a816b9c873ab1a2453"
+        }
+      ],
+      "provider": "complex_ball/sets"
+    },
     "complex_ball.imag": {
       "kind": "function",
       "overloads": [
@@ -5071,16 +5081,6 @@
         {
           "signature": "def to_complex_if_certain(ball: ComplexBall, *, context: Optional[ComplexContext] = None) raises -> Optional[Complex]:",
           "sha256": "7a443ef05028cabfe6912243f59543a28eb6cce546636af00447139edcab425e"
-        }
-      ],
-      "provider": "complex_ball/sets"
-    },
-    "complex_ball.union": {
-      "kind": "function",
-      "overloads": [
-        {
-          "signature": "def union(a: ComplexBall, b: ComplexBall) raises -> ComplexBall:",
-          "sha256": "b60545cfd51b6f33c9ddc81f8efea4850733d35f267a7a3e723f37301b27ea50"
         }
       ],
       "provider": "complex_ball/sets"

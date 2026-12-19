@@ -10,9 +10,9 @@ scalar functions once, then reuse them across arrays and build reductions,
 accumulations, and outer products with its vectorization tools.
 
 All of this runs in Mojo, without a runtime dependency on GMP, MPFR, MPC, or
-Python. The `nightly` source branch targets Mojo 1.3.0.dev2026120405 on Linux and macOS.
+Python. The `nightly` source branch pins stable Mojo 1.3.0 on Linux and macOS.
 The [installation guide](start/installation.md) covers source checkouts and
-the upcoming channel package.
+the Mojo 1.2.x channel package.
 
 <div class="hero-actions" markdown="1">
 [Get started](start/installation.md){ .button .primary }

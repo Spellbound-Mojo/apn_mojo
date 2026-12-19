@@ -147,8 +147,10 @@ def _bits(a: Ball, b: Ball, context: Optional[BallContext]) -> Int:
     return max(a.precision(), b.precision())
 
 
-def union(a: Ball, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
-    """The least ball at the precision that contains both.
+def hull(a: Ball, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """The smallest ball at the result precision that encloses both inputs.
+
+    For disjoint intervals the hull includes the gap between them.
 
     Args:
         a: The first ball.

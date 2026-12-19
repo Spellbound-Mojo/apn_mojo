@@ -49,7 +49,8 @@ indeterminate ball: 0 for `log`, `1` and `-1` for `atanh`, `i` and `-i` for
 ## Sets and conversion
 
 `contains`, `contains_zero` and `overlaps` compare the exact endpoints of both
-parts. `union` returns the smallest rectangle containing both inputs.
+parts. `complex_ball.hull(a, b)` takes the hull of the real parts and the
+hull of the imaginary parts to enclose both inputs in one axis-aligned rectangle.
 `intersection` returns their common rectangle, or None if they are disjoint.
 `to_complex_if_certain(ball, context=c)` returns the `Complex` that every
 point of the rectangle rounds to, part by part, or None when the parts' ends

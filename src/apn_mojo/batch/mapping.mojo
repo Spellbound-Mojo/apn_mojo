@@ -9,7 +9,7 @@ the callback call and per-leaf argument and result adapters are typed.
 from std.collections import Array
 from std.builtin.rebind import downcast
 from std.memory import ArcPointer
-from std.sys import size_of
+from std.sys import align_of, size_of
 from .value import Batch, _BatchShape, _batch_from, _layout_of, _result_layout, _set_formats
 from .mask import Mask
 from ._array import _ArrayData, _ArrayBuilder
@@ -86,7 +86,7 @@ comptime _Element[T: ImplicitlyCopyable & Deinitable] = T.Element if conforms_to
 comptime _LeafOutput[T: ImplicitlyCopyable & Deinitable] = Mask if T == Bool or T == Mask else Batch[_Element[T]]
 comptime _TupleLeaf[T: AnyType] = downcast[T, ImplicitlyCopyable & Deinitable]
 comptime _TupleOutput[T: AnyType] = _LeafOutput[_TupleLeaf[T]]
-comptime _Outputs[R: type_of(Tuple)] = Tuple[*R.Ts.map[ToTrait=ImplicitlyCopyable & Deinitable, Mapper=_TupleOutput]()]
+comptime _Outputs[R: type_of(Tuple)] = Tuple[*R.Ts.Map[ToTrait=ImplicitlyCopyable & Deinitable, Mapper=_TupleOutput]()]
 
 
 struct _Result[R: ImplicitlyCopyable & Deinitable]:
@@ -1124,9 +1124,13 @@ def _lend_integer(mut target: Integer, source: Integer):
     normally.
     """
     comptime assert size_of[Integer]() == 16, "Integer is two words"
-    Pointer(to=target).unsafe_bitcast[SIMD[DType.uint64, 2]]()[] = (
-        Pointer(to=source).unsafe_bitcast[SIMD[DType.uint64, 2]]()[]
-    )
+    # SAFETY: Both handles span two words. A significand inside a Float
+    # only has Integer's alignment, even when copied in a single vector.
+    comptime alignment = align_of[Integer]()
+    var words = Pointer(to=source).unsafe_bitcast[UInt64]().unsafe_load[
+        width=2, alignment=alignment
+    ]()
+    Pointer(to=target).unsafe_bitcast[UInt64]().unsafe_store[alignment=alignment](words)
 
 
 def _lend_float(mut target: _FloatArgument, source: Float):

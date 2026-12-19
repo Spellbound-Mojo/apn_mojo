@@ -12,7 +12,7 @@ from std.atomic import Atomic, Ordering
 from std.memory import ArcPointer, dealloc, Layout, ThinAllocation
 from std.sys import size_of
 from std.time import perf_counter_ns
-from std.traits import IsTriviallyDeinitable
+from std.traits import is_trivially_deinitable
 from ..common._threads import _Context, _parallel_for, _parallel_workers
 from ..common._sizes import _checked_count
 from ._tensor import _Tensor
@@ -174,7 +174,7 @@ def _parallel_map[
     if failed == Int(Int64.max):
         var ownership: Optional[_Ownership] = None
         # Values without a destructor have nothing for their owners to free.
-        comptime if not IsTriviallyDeinitable[R]:
+        comptime if not is_trivially_deinitable[R]:
             ownership = run.log.ownership()
         _ = run^
         return _ParallelResult(_Values[R](values^, ownership^), -1)
@@ -360,10 +360,10 @@ def _mask_tile[
     element: def(S, Int) raises thin -> Bool,
 ](job: _MaskJob[S], tile: Int) raises -> _Mask:
     """One mask tile, its elements in order; the first failure raises."""
-    var result = _Mask(fill=False)
+    var result = _Mask(0)
     var start = tile * _WIDTH
     for lane in range(min(_WIDTH, job.count - start)):
-        result[lane] = element(job.state, start + lane)
+        result[lane] = UInt8(element(job.state, start + lane))
     return result
 
 

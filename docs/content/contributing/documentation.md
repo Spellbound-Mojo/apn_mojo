@@ -15,14 +15,14 @@ Run documentation commands from the directory containing `pixi.toml`:
 ```sh
 pixi run --locked -e docs docs-serve
 pixi run --locked -e docs docs-check
-pixi run --locked docs-test  # Linux
+pixi run --locked docs-test
 ```
 
 Use `docs-serve` to preview the site locally. `docs-check` audits the content
 and API inventory, builds the site in strict mode, and checks local links,
 anchors, assets, and the search inventory.
 
-To verify the examples on Linux, run `docs-test`. It uses `--Werror` to compile
+To verify the examples, run `docs-test`. It uses `--Werror` to compile
 one driver for all maintained examples, runs it, and compares the output with
 `docs/examples.json`. These checks are separate from the functional test
 suites.

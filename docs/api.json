@@ -11710,6 +11710,50 @@
    "provider": "ball/special",
    "summary": ""
   },
+  "ball.hull": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The first ball.",
+       "name": "a",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The second ball.",
+       "name": "b",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision; by default the larger of the two.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "For disjoint intervals the hull includes the gap between them.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "Only on a checked size error.",
+     "returns": {
+      "doc": "The hull; indeterminate or unbounded if either ball is.",
+      "type": "Ball"
+     },
+     "signature": "def hull(a: Ball, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "The smallest ball at the result precision that encloses both inputs."
+    }
+   ],
+   "provider": "ball/sets",
+   "summary": ""
+  },
   "ball.hyp1f1": {
    "description": "",
    "kind": "function",
@@ -13407,50 +13451,6 @@
     }
    ],
    "provider": "ball/math",
-   "summary": ""
-  },
-  "ball.union": {
-   "description": "",
-   "kind": "function",
-   "overloads": [
-    {
-     "args": [
-      {
-       "convention": "",
-       "description": "The first ball.",
-       "name": "a",
-       "type": "Ball",
-       "variadic": false
-      },
-      {
-       "convention": "",
-       "description": "The second ball.",
-       "name": "b",
-       "type": "Ball",
-       "variadic": false
-      },
-      {
-       "convention": "",
-       "description": "The result precision; by default the larger of the two.",
-       "name": "context",
-       "type": "Optional[BallContext]",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "Error",
-     "parameters": [],
-     "raises": true,
-     "raises_doc": "Only on a checked size error.",
-     "returns": {
-      "doc": "The hull; indeterminate or unbounded if either ball is.",
-      "type": "Ball"
-     },
-     "signature": "def union(a: Ball, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
-     "summary": "The least ball at the precision that contains both."
-    }
-   ],
-   "provider": "ball/sets",
    "summary": ""
   },
   "ball.zeta": {
@@ -24248,6 +24248,43 @@
    "provider": "complex_ball/elementary",
    "summary": ""
   },
+  "complex_ball.hull": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The first ball.",
+       "name": "a",
+       "type": "ComplexBall",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The second ball.",
+       "name": "b",
+       "type": "ComplexBall",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "Only on a checked size error.",
+     "returns": {
+      "doc": "The hull, part by part.",
+      "type": "ComplexBall"
+     },
+     "signature": "def hull(a: ComplexBall, b: ComplexBall) raises -> ComplexBall",
+     "summary": "The smallest axis-aligned rectangle enclosing both inputs."
+    }
+   ],
+   "provider": "complex_ball/sets",
+   "summary": ""
+  },
   "complex_ball.imag": {
    "description": "",
    "kind": "function",
@@ -24879,43 +24916,6 @@
      },
      "signature": "def to_complex_if_certain(ball: ComplexBall, *, context: Optional[ComplexContext] = None) raises -> Optional[Complex]",
      "summary": "The Complex that every point of the rectangle rounds to, when there is one: each part rounded in its own context."
-    }
-   ],
-   "provider": "complex_ball/sets",
-   "summary": ""
-  },
-  "complex_ball.union": {
-   "description": "",
-   "kind": "function",
-   "overloads": [
-    {
-     "args": [
-      {
-       "convention": "",
-       "description": "The first ball.",
-       "name": "a",
-       "type": "ComplexBall",
-       "variadic": false
-      },
-      {
-       "convention": "",
-       "description": "The second ball.",
-       "name": "b",
-       "type": "ComplexBall",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "Error",
-     "parameters": [],
-     "raises": true,
-     "raises_doc": "Only on a checked size error.",
-     "returns": {
-      "doc": "The hull, part by part.",
-      "type": "ComplexBall"
-     },
-     "signature": "def union(a: ComplexBall, b: ComplexBall) raises -> ComplexBall",
-     "summary": "The least complex ball containing both rectangles."
     }
    ],
    "provider": "complex_ball/sets",

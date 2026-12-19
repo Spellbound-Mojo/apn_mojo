@@ -11,6 +11,20 @@ def _check_values(mask: Mask, numbers: Batch[Integer]) raises:
         assert_equal(mask[i], numbers[i] != 0)
 
 
+def test_mask_tiles_keep_distinct_values_and_zero_padding() raises:
+    for length in [0, 1, 7, 8, 9, 16, 17, 63, 64, 65]:
+        var values = [i % 3 == 0 for i in range(length)]
+        var mask = Mask(values)
+        assert_equal(mask.to_list(), values)
+        assert_equal(Mask.from_iterable(mask).to_list(), values)
+        assert_equal(mask.count(), (length + 2) // 3)
+        assert_equal((~mask).to_list(), [not v for v in values])
+        assert_equal((~mask).count(), length - mask.count())
+        assert_equal((mask | ~mask).all(), True)
+        assert_equal((mask & ~mask).any(), False)
+        assert_equal((mask ^ ~mask).count(), length)
+
+
 def test_mask_permutations_and_axis_selections_match_numeric_layouts() raises:
     var values = [Bool(i % 3) for i in range(24)]
     var mask = Mask(values, shape=[2, 3, 4])

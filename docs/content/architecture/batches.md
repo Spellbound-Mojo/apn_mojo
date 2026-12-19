@@ -61,7 +61,8 @@ and its zero, and register any new context type with `vmap`. Its function
 argument type, if needed, implements `_MapAdapter`. Compile-time checks keep
 the marker trait and family list consistent.
 
-A `Mask` stores packed bits and a runtime shape. Masks require matching shapes,
+A `Mask` stores eight Boolean values per SIMD tile, one byte per value,
+and a runtime shape. Masks require matching shapes,
 never broadcast, and select values in logical row-major order. Views and owned
 batches use the same public type, so selections such as `x[mask] += 1` and
 `x[1:3] *= 2` use the same assignment rules.
@@ -334,8 +335,10 @@ selection offset, and the step combines the tensor and selection strides,
 including negative strides. Callers must establish a nonempty native run
 before requesting its starting pointer.
 
-The separate mechanism that lends Float and Complex significands to argument
-records still clears those records before destruction.
+When a mapping lends a Float or Complex significand to an argument record,
+it copies two words using the alignment of `Integer`. A significand inside
+a batch element can have less alignment than a two-word SIMD vector.
+The mapping clears the borrowed handle before destroying the record.
 
 ## Updates and transactional safety
 
