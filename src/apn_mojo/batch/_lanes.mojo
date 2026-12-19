@@ -13,6 +13,7 @@ from ._layout import _FlatLayout, _axis
 from ._parallel import _map_tensor
 from ._tensor import _Tensor
 from ._values import _Values, _borrow_values
+from .mask import Mask
 from .value import Batch
 
 # An associative reduction with fewer outputs than this splits each one into
@@ -43,14 +44,10 @@ struct _ReduceAxes(Copyable, Movable):
 
 def _layout_over(layout: _FlatLayout, axes: List[Int], offset: Int) raises -> _FlatLayout:
     """The source layout restricted to `axes`, walked in row-major order from `offset`."""
-    var result = _FlatLayout(List[Int]())
+    var result = _FlatLayout([layout.shape[axis] for axis in axes])
     result.offset = offset
-    for axis in axes:
-        result.shape.append(layout.shape[axis])
-        result.strides.append(layout.strides[axis])
-    result.size = 1
-    for extent in result.shape:
-        result.size *= extent
+    for i in range(len(axes)):
+        result.strides[i] = layout.strides[axes[i]]
     result.contiguous = result._is_contiguous()
     return result^
 
@@ -79,10 +76,9 @@ def _failure(operation: StaticString, coordinates: List[Int], error: Error) -> E
     return Error(String(text, "]: ", error))
 
 
-struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
-    """A batch read as lanes: element k of lane j, for a set of reduced axes."""
+struct _LanePlan(Copyable, Movable):
+    """Partition a layout into lanes independently of the storage they address."""
 
-    var values: ArcPointer[_Values[Self.T]]
     # Lane starts (kept axes, from the source offset) and in-lane offsets.
     var lanes: _FlatLayout
     var lane: _FlatLayout
@@ -92,11 +88,14 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
     var kept: List[Int]
     var reduced: List[Int]
 
-    def __init__(out self, values: Batch[Self.T], var kept: List[Int], var reduced: List[Int]) raises:
-        ref layout = values._layout[]
-        self.values = values._owner
+    def __init__(out self, layout: _FlatLayout, var kept: List[Int], var reduced: List[Int]) raises:
         self.lanes = _layout_over(layout, kept, _start(layout))
-        self.lane = _layout_over(layout, reduced, 0)
+        # With no output lanes, a product of reduced extents need not fit
+        # in Int. A single axis always fits and preserves its actual length.
+        if not self.lanes.size and len(reduced) > 1:
+            self.lane = _FlatLayout.run(0, 0, 1)
+        else:
+            self.lane = _layout_over(layout, reduced, 0)
         var step = self.lane.progression()
         self.linear = Bool(step)
         self.step = step.value() if step else 0
@@ -104,15 +103,47 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
         self.reduced = reduced^
 
     @staticmethod
-    def _virtual(length: Int) raises -> Self:
-        """One lane of `length` positions with no stored values, for kernels
-        that read their own sources by position (dot products)."""
-        var empty = Batch[Self.T](List[Self.T]())
-        var lanes = Self(empty, List[Int](), [0])
-        lanes.lane = _FlatLayout([length])
-        lanes.linear = True
-        lanes.step = 1
-        return lanes^
+    def over(layout: _FlatLayout, axes: List[Int], every: Bool = False) raises -> Self:
+        """Normalize axes and preserve source order within both groups."""
+        var rank = len(layout.shape)
+        var reduced = List[Bool](length=rank, fill=every)
+        if not every:
+            for axis in axes:
+                var a = _axis(axis, rank)
+                if reduced[a]:
+                    raise Error("Cannot reduce an axis twice; list each axis once.")
+                reduced[a] = True
+        var kept = List[Int]()
+        var summed = List[Int]()
+        for i in range(rank):
+            if reduced[i]:
+                summed.append(i)
+            else:
+                kept.append(i)
+        return Self(layout, kept^, summed^)
+
+    def shape(self, keepdims: Bool) -> List[Int]:
+        if not keepdims:
+            return self.lanes.shape.copy()
+        var shape = List[Int](length=len(self.kept) + len(self.reduced), fill=1)
+        for i in range(len(self.kept)):
+            shape[self.kept[i]] = self.lanes.shape[i]
+        return shape^
+
+    def accumulated(self) raises -> _FlatLayout:
+        """Layout of prefixes written in contiguous runs along one axis."""
+        var shape = self.shape(True)
+        var axis = self.reduced[0]
+        shape[axis] = self.length()
+        var result = _FlatLayout(shape^)
+        var stride = self.length()
+        for j in range(len(self.kept)):
+            var i = self.kept[len(self.kept) - 1 - j]
+            result.strides[i] = stride
+            stride *= result.shape[i]
+        result.strides[axis] = 1
+        result.contiguous = result._is_contiguous()
+        return result^
 
     def count(self) -> Int:
         return self.lanes.size
@@ -125,15 +156,8 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
         return self.lanes.position(j)
 
     @always_inline
-    def at(self, base: Int, k: Int) -> ref[self] Self.T:
-        # Internal traversal only: 0 <= k < length(), so the position is in range.
-        var position = base + (k * self.step if self.linear else self.lane.position(k))
-        return _borrow_values[origin_of(self)](self.values[].list).unsafe_get(position)
-
-    @always_inline
-    def run(self, base: Int) -> Pointer[Self.T, origin_of(self)]:
-        """Element 0 of a linear lane; element k is `step * k` further on."""
-        return _borrow_values[origin_of(self)](self.values[].list).unsafe_ptr().unsafe_offset(base)
+    def position(self, base: Int, k: Int) -> Int:
+        return base + (k * self.step if self.linear else self.lane.position(k))
 
     def coordinates(self, j: Int, k: Int) -> List[Int]:
         """Source coordinates of element k of lane j."""
@@ -145,6 +169,58 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
         for i in range(len(self.reduced)):
             coordinates[self.reduced[i]] = local[i]
         return coordinates^
+
+
+@fieldwise_init
+struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, Movable):
+    """The plan and its retained reader. Dot kernels supply their own operands."""
+
+    comptime Storage = (
+        NoneType if Self.T == NoneType else Mask if Self.T == Bool else ArcPointer[_Values[Self.T]]
+    )
+    var values: Self.Storage
+    var plan: _LanePlan
+
+    def __init__(out self, values: Batch[Self.T], var kept: List[Int], var reduced: List[Int]) raises:
+        self = Self(values, _LanePlan(values._layout[], kept^, reduced^))
+
+    def __init__(out self, values: Batch[Self.T], var plan: _LanePlan):
+        self.values = rebind[Self.Storage](values._owner)
+        self.plan = plan^
+
+    def count(self) -> Int:
+        return self.plan.count()
+
+    def length(self) -> Int:
+        return self.plan.length()
+
+    @always_inline
+    def base(self, j: Int) -> Int:
+        return self.plan.base(j)
+
+    def coordinates(self, j: Int, k: Int) -> List[Int]:
+        return self.plan.coordinates(j, k)
+
+    @always_inline
+    def at(self, base: Int, k: Int) -> ref[self] Self.T:
+        # Internal traversal only: 0 <= k < length(), so the position is in range.
+        var position = self.plan.position(base, k)
+        ref owner = rebind[ArcPointer[_Values[Self.T]]](self.values)
+        return _borrow_values[origin_of(self)](owner[].list).unsafe_get(position)
+
+    @always_inline
+    def value(self, base: Int, k: Int) -> Self.T:
+        """An owned seed or a Boolean read directly from the mask tiles."""
+        comptime if Self.T == Bool:
+            return rebind[Self.T](rebind[Mask](self.values)._read(self.plan.position(base, k)))
+        else:
+            return self.at(base, k)
+
+    @always_inline
+    def run(self, base: Int) -> Pointer[Self.T, origin_of(self)]:
+        """Element 0 of a linear lane; element k is `plan.step * k` further on."""
+        ref owner = rebind[ArcPointer[_Values[Self.T]]](self.values)
+        return _borrow_values[origin_of(self)](owner[].list).unsafe_ptr().unsafe_offset(base)
 
 
 trait _Fold(Copyable, Movable, Deinitable):
@@ -200,38 +276,25 @@ def _reduce_lanes[K: _Fold](
     parallel; with `associative`, a few long lanes also split into chunks
     combined in order.
     """
-    ref layout = values._layout[]
-    var rank = len(layout.shape)
-    var reduced = List[Bool](length=rank, fill=every)
-    if not every:
-        for axis in axes:
-            var a = _axis(axis, rank)
-            if reduced[a]:
-                raise Error("Cannot reduce an axis twice; list each axis once.")
-            reduced[a] = True
-    var kept = List[Int]()
-    var summed = List[Int]()
-    var shape = List[Int]()
-    for i in range(rank):
-        if reduced[i]:
-            summed.append(i)
-            if keepdims:
-                shape.append(1)
-        else:
-            kept.append(i)
-            shape.append(layout.shape[i])
-    var lanes = _Lanes[K.Element](values, kept^, summed^)
+    var plan = _LanePlan.over(values._layout[], axes, every)
+    var shape = plan.shape(keepdims)
+    var lanes = _Lanes[K.Element](values, plan^)
     return Batch[K.Result](_tensor=_run_lanes(kernel, lanes^, associative)).reshape(shape)
 
 
 def _reduce_positions[K: _Fold](kernel: K, length: Int, associative: Bool) raises -> K.Result:
-    """Reduce one virtual lane of `length` positions that the kernel reads itself."""
-    return _run_lanes(kernel, _Lanes[K.Element]._virtual(length), associative)._read(0)
+    """Reduce one lane of positions that the kernel reads itself."""
+    var plan = _LanePlan(_FlatLayout([length]), List[Int](), [0])
+    comptime assert K.Element == NoneType
+    var lanes = _Lanes[K.Element](rebind[_Lanes[K.Element].Storage](None), plan^)
+    return _run_lanes(kernel, lanes^, associative)._read(0)
 
 
 def _run_lanes[K: _Fold](kernel: K, var lanes: _Lanes[K.Element], associative: Bool) raises -> _Tensor[K.Result]:
     """Every lane's result, in order."""
     var count = lanes.count()
+    if not count:
+        return _Tensor[K.Result](List[K.Result](), [0])
     var length = lanes.length()
     var chunks = 1
     if associative and count < _FEW_LANES and length >= 2 * _CHUNK:

@@ -1,7 +1,7 @@
 """Lift shares vmap's exact numeric inputs, including ordered Ball folds."""
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_raises
-from apn_mojo import Batch, Integer, Rational, Float, Complex, Ball, ComplexBall, BallContext, ArithmeticContext, ComplexContext, FloatFormat, lift, vmap
+from apn_mojo import Batch, Mask, Integer, Rational, Float, Complex, Ball, ComplexBall, BallContext, ArithmeticContext, ComplexContext, FloatFormat, lift, vmap
 from apn_mojo import integer, rational, float, complex, ball, complex_ball
 from apn_mojo.batch._lanes import _CHUNK
 
@@ -330,6 +330,25 @@ def test_complex_balls_share_numeric_mapping_and_fold_contexts() raises:
     assert_true(calls[0].same_representation(scalar))
     assert_true(calls[1].same_representation(mapped[1]))
     assert_true(f.outer(values[::-1], values, context=context)[0, 0].same_representation(scalar))
+
+
+def _reject_true(a: Bool, b: Bool) raises -> Bool:
+    if b:
+        raise Error("unexpected true")
+    return a
+
+
+def test_mask_failures_report_source_coordinates_including_combines() raises:
+    var f = lift[_reject_true](associative=True)
+    var mask = Mask([i == 9 for i in range(12)], shape=[2, 3, 2])
+    with assert_raises(contains="reduce failed at index [1, 1, 1]: unexpected true"):
+        _ = f.reduce(mask, axis=[0, 2])
+    with assert_raises(contains="accumulate failed at index [1, 1, 1]: unexpected true"):
+        _ = f.accumulate(mask, axis=1)
+    # True opens the second chunk, so only combine sees it on the right.
+    var long = Mask([i == _CHUNK for i in range(2 * _CHUNK)])
+    with assert_raises(contains=String("reduce failed at index [", _CHUNK, "]: unexpected true")):
+        _ = f.reduce(long, axis=None)
 
 
 def main() raises:

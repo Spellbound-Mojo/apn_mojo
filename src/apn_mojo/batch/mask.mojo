@@ -39,6 +39,21 @@ struct _MaskStorage(Movable):
         self.tiles = tiles^
 
 
+def _pack_mask[strided: Bool](values: List[Bool], layout: _FlatLayout) raises -> _MaskStorage:
+    var length = len(values)
+    var count = length // _WIDTH + Int(length % _WIDTH != 0)
+    var tiles = List[_Mask](capacity=_checked_count(count, _WIDTH))
+    for start in range(0, length, _WIDTH):
+        var tile = _Mask(0)
+        for lane in range(min(_WIDTH, length - start)):
+            var index = start + lane
+            comptime if strided:
+                index = layout.position(index)
+            tile[lane] = UInt8(values[index])
+        tiles.append(tile)
+    return _MaskStorage(length, tiles^)
+
+
 @fieldwise_init
 struct _MaskIterator(ImplicitlyCopyable, Iterable, IterableOwned, Iterator):
     comptime Element = Bool
@@ -192,16 +207,16 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
 
     def __init__(out self, values: List[Bool]) raises:
         """A vector mask from a list of Booleans."""
-        var length = len(values)
-        var count = length // _WIDTH + Int(length % _WIDTH != 0)
-        var tiles = List[_Mask](capacity=_checked_count(count, _WIDTH))
-        for start in range(0, length, _WIDTH):
-            var tile = _Mask(0)
-            for lane in range(min(_WIDTH, length - start)):
-                tile[lane] = UInt8(values[start + lane])
-            tiles.append(tile)
-        self._storage = ArcPointer(_MaskStorage(length, tiles^))
+        self._storage = ArcPointer(_pack_mask[False](values, _FlatLayout()))
         self._shape = None
+
+    def __init__(out self, *, _prefixes: List[Bool], _layout: _FlatLayout) raises:
+        """Pack contiguous lane outputs in the source's logical axis order."""
+        if _layout.contiguous:
+            self = Self(_prefixes, shape=_layout.shape)
+        else:
+            self._storage = ArcPointer(_pack_mask[True](_prefixes, _layout))
+            self._shape = ArcPointer(_layout.shape.copy())
 
     def __init__(out self, values: List[Bool], *, shape: List[Int]) raises:
         """A mask with a shape, from row-major Booleans."""
@@ -410,7 +425,12 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
                     "; use an index within the mask bounds.",
                 )
             )
-        return Bool(self._storage[].tiles[adjusted // _WIDTH][adjusted % _WIDTH])
+        return self._read(adjusted)
+
+    @always_inline
+    def _read(self, position: Int) -> Bool:
+        """Read a flat position already validated by indexing or a layout."""
+        return Bool(self._storage[].tiles[position // _WIDTH][position % _WIDTH])
 
     def __getitem__(self, selection: StridedSlice) raises -> Self:
         var positions = _Selection(len(self), selection)

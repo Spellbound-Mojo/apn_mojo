@@ -224,16 +224,16 @@ def _dot_part[S: _DotSource](
 struct _DotPreflight[S: _DotSource](_Fold):
     """Dot preflight as a lane kernel: formats, classes and the denominator."""
 
-    comptime Element = Float
+    comptime Element = NoneType
     comptime Partial = _DotPart
     comptime Result = _DotPart
     var source: Self.S
     var context: Optional[ArithmeticContext]
 
-    def fold(self, lanes: _Lanes[Float], j: Int, start: Int, end: Int, opening: Bool) raises -> _DotPart:
+    def fold(self, lanes: _Lanes[NoneType], j: Int, start: Int, end: Int, opening: Bool) raises -> _DotPart:
         return self.source.part(start, end, self.context)
 
-    def combine(self, left: _DotPart, right: _DotPart, lanes: _Lanes[Float], j: Int, k: Int) raises -> _DotPart:
+    def combine(self, left: _DotPart, right: _DotPart, lanes: _Lanes[NoneType], j: Int, k: Int) raises -> _DotPart:
         var merged = left
         try:
             merged.merge(right, self.context)
@@ -267,14 +267,14 @@ def _prepare_dot[
 struct _DotTotal[S: _DotSource](_Fold):
     """Exact dot accumulation as a lane kernel; runs merge their totals."""
 
-    comptime Element = Float
+    comptime Element = NoneType
     comptime Partial = ArcPointer[_ExactAccumulator]
     comptime Result = ArcPointer[_ExactAccumulator]
     var source: Self.S
     var denominator: Integer
 
     def fold(
-        self, lanes: _Lanes[Float], j: Int, start: Int, end: Int, opening: Bool,
+        self, lanes: _Lanes[NoneType], j: Int, start: Int, end: Int, opening: Bool,
     ) raises -> ArcPointer[_ExactAccumulator]:
         var total = _ExactAccumulator()
         self.source.accumulate_run(start, end, self.denominator, total)
@@ -282,7 +282,7 @@ struct _DotTotal[S: _DotSource](_Fold):
 
     def combine(
         self, left: ArcPointer[_ExactAccumulator], right: ArcPointer[_ExactAccumulator],
-        lanes: _Lanes[Float], j: Int, k: Int,
+        lanes: _Lanes[NoneType], j: Int, k: Int,
     ) raises -> ArcPointer[_ExactAccumulator]:
         var total = _ExactAccumulator()
         total.merge(left[])

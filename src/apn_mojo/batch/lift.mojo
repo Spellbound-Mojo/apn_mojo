@@ -20,13 +20,16 @@ and plain functions are wrapped by `_no_context`.
 
 from std.memory import ArcPointer
 from std.sys import size_of
-from ..integer.value import Integer
 from ..float.value import Float
 from ..complex.value import Complex
-from ._lanes import _Fold, _Lanes, _ReduceAxes, _failure, _reduce_lanes, _start, _unravel
+from ._lanes import (
+    _Fold, _LanePlan, _Lanes, _ReduceAxes,
+    _failure, _reduce_lanes, _run_lanes, _start, _unravel,
+)
 from ._layout import _FlatLayout, _axis, _broadcast_shapes
 from ._parallel import _Slots, _parallel_map, _parallel_ready, _ElementKernel, _ElementErrors, _execute_values
 from ._tensor import _Tensor
+from ._values import _Values
 from ..common._traits import _BatchElement, _MapArgument
 from ..common._sizes import _checked_count
 from .value import Batch, _BatchShape
@@ -107,6 +110,30 @@ def _step_context[C: ImplicitlyCopyable & Deinitable & Defaultable](context: _Ca
 # ------------------------------------------------------------------- reduce
 
 
+@always_inline
+def _bool_step[
+    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable, //,
+    function: def(T, U, /, *, context: C) raises thin -> R,
+](x: Bool, y: Bool, /, *, context: C) raises -> Bool:
+    # Concrete Bools pass in registers. Keep the lifted callback's generic
+    # argument convention by adapting the values at the call boundary.
+    return rebind[Bool](function(rebind[T](x), rebind[U](y), context=context))
+
+
+@always_inline
+def _lane_step[
+    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable & Deinitable, //,
+    function: def(T, U, /, *, context: C) raises thin -> R,
+](result: R, lanes: _Lanes[E], base: Int, k: Int, context: C) raises -> R:
+    """A mask yields a Bool by value. Numeric callbacks borrow the stored handle."""
+    comptime if E == Bool:
+        return function(rebind[T](result), rebind[U](lanes.value(base, k)), context=context)
+    else:
+        return function(rebind[T](result), rebind[U](lanes.at(base, k)), context=context)
+
+
 @fieldwise_init
 struct _LiftFold[
     T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, //,
@@ -128,7 +155,7 @@ struct _LiftFold[
         if opening and self.initial:
             result = self.initial.value()
         elif start < end:
-            result = lanes.at(base, start)
+            result = lanes.value(base, start)
             k = start + 1
         elif self.identity:
             return self.identity.value()
@@ -138,18 +165,19 @@ struct _LiftFold[
                 " identity. Lift it with identity= or pass initial=."
             )
         try:
-            if lanes.linear:
-                # The common case: one pointer and a fixed step.
-                var step = lanes.step
-                var element = lanes.run(base).unsafe_offset(k * step)
-                while k < end:
-                    result = Self.function(result, element[], context=self.context)
-                    element = element.unsafe_offset(step)
-                    k += 1
-            else:
-                while k < end:
-                    result = Self.function(result, lanes.at(base, k), context=self.context)
-                    k += 1
+            comptime if Self.T != Bool:
+                if lanes.plan.linear and k < end:
+                    # The common numeric case: one pointer and a fixed step.
+                    var step = lanes.plan.step
+                    var element = lanes.run(base).unsafe_offset(k * step)
+                    while k < end:
+                        result = Self.function(result, element[], context=self.context)
+                        element = element.unsafe_offset(step)
+                        k += 1
+                    return result^
+            while k < end:
+                result = _lane_step[Self.function](result, lanes, base, k, self.context)
+                k += 1
         except error:
             raise _failure("reduce", lanes.coordinates(j, k), error)
         return result^
@@ -577,11 +605,11 @@ def _accumulate_into[
             slots.put(j * length + k, _rounded_once(result, formats, rebind[_ComplexContextArgument](job.rounding)))
             written += 1
     else:
-        var result = rebind[R](lanes.at(base, 0))
+        var result = rebind[R](lanes.value(base, 0))
         slots.put(j * length, result)
         written += 1
         for k in range(1, length):
-            result = function(rebind[T](result), rebind[U](lanes.at(base, k)), context=job.step)
+            result = _lane_step[function](result, lanes, base, k, job.step)
             slots.put(j * length + k, result)
             written += 1
 
@@ -597,8 +625,6 @@ def _accumulate_chunk[
     for j in range(begin, end):
         if slots.stopped(j):
             return written
-        if not job.lanes.length():
-            continue
         try:
             _accumulate_into[function, exact](job, j, slots, written)
         except:
@@ -636,7 +662,7 @@ def _accumulate_lane[
                 except error:
                     raise _failure("accumulate", lanes.coordinates(j, 0), error)
         else:
-            result = rebind[R](lanes.at(base, 0))
+            result = rebind[R](lanes.value(base, 0))
         for k in range(1, lanes.length()):
             try:
                 comptime if exact:
@@ -644,27 +670,20 @@ def _accumulate_lane[
                     result = function(rebind[T](result), rebind[U](_working(lanes.at(base, k))), context=C())
                     _ = _rounded_once(result, formats, rebind[_ComplexContextArgument](job.rounding))
                 else:
-                    result = function(rebind[T](result), rebind[U](lanes.at(base, k)), context=job.step)
+                    result = _lane_step[function](result, lanes, base, k, job.step)
             except error:
                 raise _failure("accumulate", lanes.coordinates(j, k), error)
 
 
-def _accumulate[
+def _accumulate_runs[
     T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable & Deinitable & Defaultable, E: ImplicitlyCopyable & Deinitable, //,
     function: def(T, U, /, *, context: C) raises thin -> R, exact: Bool,
-](values: Batch[E], axis: Int, step: C, rounding: _CallContext[C]) raises -> Batch[R]:
-    ref layout = values._layout[]
-    var rank = len(layout.shape)
-    var a = _axis(axis, rank)
-    var kept = List[Int]()
-    for i in range(rank):
-        if i != a:
-            kept.append(i)
-    var job = _AccumulateJob[E, C](_Lanes[E](values, kept.copy(), [a]), step, rounding)
+](job: _AccumulateJob[E, C]) raises -> _Values[R]:
     var length = job.lanes.length()
-    _ = _checked_count(values.size(), max(1, size_of[R]()))
-    var result = _parallel_map[_accumulate_chunk[E, function, exact]](job.copy(), job.lanes.count(), length)
+    var count = job.lanes.count()
+    _ = _checked_count(count * length, max(1, size_of[R]()))
+    var result = _parallel_map[_accumulate_chunk[E, function, exact]](job.copy(), count, length)
     if result.failed >= 0:
         # Lanes are pure: the lowest failing lane fails again here, with its message.
         _accumulate_lane[function, exact](job, result.failed)
@@ -672,18 +691,22 @@ def _accumulate[
             "Batch lane ", result.failed, " failed on a worker thread but not"
             " when repeated; lifted functions must be pure.",
         ))
-    # Each lane is one contiguous run, so the result is stored lane by lane:
-    # the axis has stride 1 and the other axes step over whole lanes.
-    var shape = layout.shape.copy()
-    var result_layout = _FlatLayout(shape.copy())
-    var step_size = length
-    for j in range(len(kept)):
-        var i = kept[len(kept) - 1 - j]
-        result_layout.strides[i] = step_size
-        step_size *= shape[i]
-    result_layout.strides[a] = 1
-    result_layout.contiguous = result_layout._is_contiguous()
-    return Batch[R](_owner=ArcPointer(result^.take()), _layout=result_layout^)
+    return result^.take()
+
+
+def _accumulate[
+    T: ImplicitlyCopyable & Deinitable, U: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, E: ImplicitlyCopyable & Deinitable, //,
+    function: def(T, U, /, *, context: C) raises thin -> R, exact: Bool,
+](values: Batch[E], axis: Int, step: C, rounding: _CallContext[C]) raises -> Batch[R]:
+    if not values.size():
+        # The kept extents alone may overflow even though no prefixes exist.
+        _ = _axis(axis, values.ndim())
+        return Batch[R](List[R](), shape=values.shape())
+    var plan = _LanePlan.over(values._layout[], [axis])
+    var layout = plan.accumulated()
+    var job = _AccumulateJob[E, C](_Lanes[E](values, plan^), step, rounding)
+    return Batch[R](_owner=ArcPointer(_accumulate_runs[function, exact](job)), _layout=layout^)
 
 
 # ---------------------------------------------------------- outer and call
@@ -792,39 +815,6 @@ def _broadcast_walk(layout: _FlatLayout, shape: List[Int]) raises -> _FlatLayout
 
 
 # --------------------------------------------------------------- the lift
-
-
-# Masks fold as batches of 0 and 1: the lane machinery serves number batches.
-
-
-def _bit(value: Bool) -> Integer:
-    return Integer(1) if value else Integer(0)
-
-
-def _bits_of(mask: Mask) raises -> Batch[Integer]:
-    var bits = mask.to_list()
-    var values = List[Integer](capacity=len(bits))
-    for bit in bits:
-        values.append(_bit(bit))
-    return Batch[Integer](values).reshape(mask.shape())
-
-
-def _mask_of(values: Batch[Integer]) raises -> Mask:
-    var integers = values.to_list()
-    var bits = List[Bool](capacity=len(integers))
-    for value in integers:
-        bits.append(value.sign() != 0)
-    return Mask(bits, shape=values.shape())
-
-
-def _on_bits[
-    T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, //,
-    function: def(T, T, /, *, context: C) raises thin -> T,
-](x: Integer, y: Integer, /, *, context: C) raises -> Integer:
-    """A Bool function (T is Bool) on 0 and 1."""
-    var a = x.sign() != 0
-    var b = y.sign() != 0
-    return _bit(rebind[Bool](function(rebind[T](a), rebind[T](b), context=context)))
 
 
 def _shaped_output[R: ImplicitlyCopyable & Deinitable](var values: _Tensor[R], shape: List[Int]) raises -> _LiftOutput[R]:
@@ -946,33 +936,27 @@ struct _Lifted[
         """Fold every element in row-major order to one value."""
         return self._reduce(values, List[Int](), True, False, initial, context).item()
 
-    def _bits(self) -> _Lifted[
-        _on_bits[rebind[def(Self.T, Self.T, /, *, context: Self.C) raises thin -> Self.T](Self.function)],
-        Self.takes_context,
-    ] where Self.T == Bool and Self.U == Bool and Self.R == Bool:
-        """This Bool function on 0 and 1, for folding Masks."""
-        var identity = Optional[Integer]()
-        if self.identity:
-            identity = _bit(rebind[Bool](self.identity.value()))
-        return {identity, self.associative, False}
+    def _reduce_mask(
+        self, mask: Mask, var plan: _LanePlan, initial: Optional[Bool],
+    ) raises -> _Tensor[Bool] where Self.T == Bool and Self.U == Bool and Self.R == Bool:
+        var kernel = _LiftFold[_bool_step[Self.function]](initial, rebind[Optional[Bool]](self.identity), Self.C())
+        return _run_lanes(kernel, _Lanes[Bool](mask, plan^), self.associative)
 
     def reduce(
         self, mask: Mask, *, var axis: _ReduceAxes = 0, keepdims: Bool = False, initial: Optional[Bool] = None,
     ) raises -> Mask where Self.T == Bool and Self.U == Bool and Self.R == Bool:
         """Fold a Mask along one axis or several with a Bool function."""
-        var start = Optional[Integer]()
-        if initial:
-            start = _bit(initial.value())
-        return _mask_of(self._bits()._reduce(_bits_of(mask), axis.axes, False, keepdims, start, _CallContext[Self.C]()))
+        var plan = _LanePlan.over(_FlatLayout(mask.shape()), axis.axes)
+        var shape = plan.shape(keepdims)
+        var result = self._reduce_mask(mask, plan^, initial)
+        return Mask(result._owner[].list, shape=shape)
 
     def reduce(
         self, mask: Mask, *, axis: NoneType, initial: Optional[Bool] = None,
     ) raises -> Bool where Self.T == Bool and Self.U == Bool and Self.R == Bool:
         """Fold every entry of a Mask in row-major order."""
-        var start = Optional[Integer]()
-        if initial:
-            start = _bit(initial.value())
-        return self._bits()._reduce(_bits_of(mask), List[Int](), True, False, start, _CallContext[Self.C]()).item().sign() != 0
+        var plan = _LanePlan.over(_FlatLayout(mask.shape()), List[Int](), True)
+        return self._reduce_mask(mask, plan^, initial)._read(0)
 
     def accumulate[E: ImplicitlyCopyable & Deinitable](
         self, values: Batch[E], *, axis: Int = 0, context: _CallContext[Self.C] = _CallContext[Self.C](),
@@ -1004,7 +988,14 @@ struct _Lifted[
         self, mask: Mask, *, axis: Int = 0,
     ) raises -> Mask where Self.T == Bool and Self.U == Bool and Self.R == Bool:
         """Running folds of a Mask along one axis with a Bool function."""
-        return _mask_of(self._bits().accumulate(_bits_of(mask), axis=axis))
+        if not mask.size():
+            _ = _axis(axis, mask.ndim())
+            return mask
+        var plan = _LanePlan.over(_FlatLayout(mask.shape()), [axis])
+        var layout = plan.accumulated()
+        var job = _AccumulateJob[Bool, Self.C](_Lanes[Bool](mask, plan^), Self.C(), _CallContext[Self.C]())
+        var result = _accumulate_runs[_bool_step[Self.function], False](job)
+        return Mask(_prefixes=result.list, _layout=layout)
 
 
 struct _LiftedUpdate[T: ImplicitlyCopyable & Deinitable, //, update: def(mut T, T) raises thin -> None](Copyable, Movable):

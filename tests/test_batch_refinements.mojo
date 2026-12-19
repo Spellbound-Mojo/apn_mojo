@@ -5,7 +5,7 @@ from std.memory import ArcPointer
 from apn_mojo import Integer, Rational, Float, Complex, Batch, ConversionLimits, vmap, lift, sum, dot
 from apn_mojo import ArithmeticContext
 from apn_mojo.batch._exact_reduce import _exact_fold
-from apn_mojo.batch._lanes import _Lanes
+from apn_mojo.batch._lanes import _CHUNK, _Lanes
 from apn_mojo.batch._tensor import _Tensor
 from apn_mojo.batch._values import _Values
 from apn_mojo.common._traits import _MapArgument
@@ -157,7 +157,7 @@ def test_storage_borrows_do_not_retain_elements() raises:
     var run = lanes.run(lanes.base(0))
     comptime assert not type_of(run).origin.mut
     assert_equal(run[], wide + 1)
-    assert_equal(run.unsafe_offset(lanes.step)[], wide)
+    assert_equal(run.unsafe_offset(lanes.plan.step)[], wide)
     assert_equal(wide._storage[Integer._Shared].count(), owners)
     # Keep all three owners live through the count above; Mojo releases locals
     # after their last use, rather than at the closing brace.
@@ -233,6 +233,18 @@ def test_lifted_reads_keep_linear_and_strided_lanes_alive() raises:
     assert_equal(plus.reduce(view, axis=0).to_list(), sum(view, axis=0).to_list())
     assert_equal(plus.reduce(view, axis=1).to_list(), sum(view, axis=1).to_list())
     assert_equal(plus.reduce(Batch[Integer]([])).item(), Integer(0))
+
+
+def test_zero_outputs_skip_chunking_and_dot_positions_split() raises:
+    var length = 2 * _CHUNK + 1
+    var empty = Batch[Integer]([]).reshape([length, 0])
+    assert_equal(sum(empty, axis=0).shape(), [0])
+    assert_equal(lift[_add](associative=True).reduce(empty, axis=0, keepdims=True).shape(), [1, 0])
+    var values = Batch[Float]([Float(i) for i in range(length)])
+    var expected = Integer(0)
+    for i in range(length):
+        expected += Integer(i) * (length - 1 - i)
+    assert_equal(dot(values, values[::-1]), Float(expected))
 
 
 def _copy_float_borrow(input: _FloatInput, index: Int) raises -> Float:
