@@ -1,69 +1,87 @@
-"""Derive storage-independent unary overloads from the root scalar declarations."""
+"""Render rounded scalar adapters and their storage-independent batch overloads."""
 
 import re
 import subprocess
 from pathlib import Path
 
-
-# Match the two existing rounded dispatch shapes. Require the scalar argument,
-# context, return type and direct family call to agree. No name allowlist.
-REAL = ("float", "ball")
-ALL = (*REAL, "complex", "complex_ball")
-FORMS = {
-    "float": ("_FloatArgument", "Optional[ArithmeticContext] = None", "Float"),
-    "ball": ("Ball", "Optional[BallContext] = None", "Ball"),
-    "complex": ("Complex", "_ComplexContextArgument = _ComplexContextArgument()", "Complex"),
-    "complex_ball": ("ComplexBall", "Optional[BallContext] = None", "ComplexBall"),
-}
+from catalog import REAL_COMPLEX
 
 
-def contracts(source):
-    """Read the scalar declarations before the generated batch overloads."""
-    found = {}
-    for block in re.split(r"(?=^def )", source, flags=re.M):
-        header, _, body = block.partition(':\n')
-        name = re.match(r"def (\w+)\(", header)
-        if not name:
-            continue
-        name = name[1]
-        header = " ".join(header.split()).replace("( ", "(").replace(" )", ")")
-        for family, (argument, context, result) in FORMS.items():
-            if header == f"def {name}(value: {argument}, *, context: {context}) raises -> {result}":
-                call = f"_{family}_{name}"
-                if f"    return {call}(value, context=context)\n" not in body:
-                    raise ValueError(f"Review scalar adapter for {family}.{name}")
-                found.setdefault(name, {})[family] = call
-    for name, functions in found.items():
-        if "float" not in functions:
-            continue
-        families = ALL if functions.keys() == set(ALL) else REAL
-        if functions.keys() != set(families):
-            raise ValueError(f"Unsupported scalar family combination for {name}")
-        dispatch = "_unary" if families == ALL else "_real_unary"
-        yield name, f"{dispatch}[{', '.join(functions[k] for k in families)}](values, context)"
+def result(op, leaf):
+    return leaf if len(op.outputs) == 1 else f"Tuple[{leaf}, {leaf}]"
 
 
-def signature(name):
-    return f"""def {name}[V: _UnaryBatch, //](
+def kernel(op, family):
+    return f"_{family.module}_{op.name}"
+
+
+def scalar(op, family):
+    header = (f"def {op.name}(value: {family.operand}, *, context: {family.context}) "
+              f"raises -> {result(op, family.result)}:")
+    return header, f"return {kernel(op, family)}(value, context=context)"
+
+
+def signature(op):
+    return f"""def {op.name}[V: _UnaryBatch, //](
     values: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element](),
-) raises -> _UnaryResult[V]:"""
+) raises -> {result(op, "_UnaryResult[V]")}:"""
+
+
+def call(op):
+    selector = "_unary" if op.families == REAL_COMPLEX else "_real_unary"
+    if len(op.outputs) == 2:
+        selector += "_pair"
+    kernels = ", ".join(kernel(op, family) for family in op.families)
+    return f"return {selector}[{kernels}](values, context)"
+
+
+def normalized(header):
+    return " ".join(header.split()).replace("( ", "(").replace(" )", ")")
+
+
+def rewrite(source, catalog, *, batch):
+    """Replace reviewed adapters in place, retaining their public documentation.
+
+    The catalog determines what to emit. Reading the old declarations only
+    locates their docstrings and verifies compatibility with this checkout.
+    """
+    expected = {}
+    for op in catalog.values():
+        if batch:
+            header = (f"def {op.name}[T: ImplicitlyCopyable & Deinitable, //]("
+                      "values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),"
+                      f") raises -> {result(op, 'Batch[_Mapped[T]]')}:")
+            expected[header] = (signature(op), call(op))
+        else:
+            for family in op.families:
+                header, body = scalar(op, family)
+                expected[header] = (header, body)
+
+    blocks = source.split("\n\n\n")
+    for i, block in enumerate(blocks):
+        match = re.match(r"def (\w+)[(\[]", block)
+        if not match or match[1] not in catalog:
+            continue
+        header, doc, body = block.split('"""')
+        original = normalized(header)
+        if original not in expected:
+            raise ValueError(f"Unexpected overload for {match[1]}: {original}")
+        new_header, new_body = expected.pop(original)
+        if body.strip() != new_body:
+            raise ValueError(f"Review the kernel for {original}")
+        if batch:
+            doc = doc.replace("T: The element type", "V: The dense or sparse batch type")
+        blocks[i] = f'{new_header}\n    """{doc}"""\n    {new_body}'
+    if expected:
+        raise ValueError(f"Missing catalog adapters: {list(expected)}")
+    return "\n\n\n".join(blocks)
 
 
 def stage(package, catalog):
-    """Generalize the existing family selector and emit one body per operation."""
+    """Adapt storage once, then generate all the typed scalar and batch bodies."""
     patch = Path(__file__).with_suffix(".patch")
     subprocess.run(["patch", "--batch", "--fuzz=0", "-p0", "-d", package, "-i", patch.resolve()], check=True)
-    functions = package / "batch/functions.mojo"
-    batch = functions.read_text()
-    for name, call in catalog.items():
-        # Validate the old dense implementation before replacing its signature.
-        start = batch.index(f"def {name}[")
-        end = batch.index("\n\n\n", start)
-        header, doc, tail = batch[start:end].split('"""')
-        if "values: Batch[T]" not in header or tail.strip() != f"return {call}":
-            raise ValueError(f"Scalar and dense declarations disagree for {name}")
-        doc = doc.replace("T: The element type", "V: The dense or sparse batch type")
-        body = signature(name) + '\n    """' + doc + '"""\n    return ' + call
-        batch = batch[:start] + body + batch[end:]
-    functions.write_text(batch)
-    print(f"{len(catalog)} lifted scalar names", ", ".join(sorted(catalog)))
+    for module in ("common", "batch"):
+        path = package / module / "functions.mojo"
+        path.write_text(rewrite(path.read_text(), catalog, batch=module == "batch"))
+    print(f"{len(catalog)} lifted operations from {sum(len(op.families) for op in catalog.values())} scalar adapters")

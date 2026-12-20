@@ -46,6 +46,105 @@
 
      var _data: ArcPointer[_Entries[Self.T]]
 
+@@ -245,7 +247,7 @@
+
+ def _apply[
+     E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
+-    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
++    C: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
+     function: def(T, /, *, context: C) raises thin -> R,
+ ](job: _SparseCall[E, C], index: Int) raises -> R:
+     ref data = job.source._data[]
+@@ -260,20 +262,45 @@
+
+ def _map[
+     E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
+-    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
++    C: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
+     function: def(T, /, *, context: C) raises thin -> R,
+-](source: SparseBatch[E], context: C) raises -> SparseBatch[R]:
++](source: SparseBatch[E], context: C) raises -> _Values[R]:
+     var job = _SparseCall[E, C](source, context)
+     ref data = source._data[]
+     var count = len(data.indices) + Int(data.gap < data.size)
+-    var mapped = _execute_values[_IndexedKernel[_apply[E, T, C, R, function]]](job, count, job)
++    return _execute_values[_IndexedKernel[_apply[E, T, C, R, function]]](job, count, job)
++
++
++def _component[
++    V: ImplicitlyCopyable & Deinitable, //, R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
++](ref value: V) -> ref[value] R:
++    comptime if V == R:
++        comptime assert field == 0
++        return rebind[R](value)
++    else:
++        comptime assert V == Tuple[R, R]
++        return rebind[Tuple[R, R]](value)[field]
++
++
++def _collect[
++    E: _BatchElement & ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable, //,
++    R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
++](source: SparseBatch[E], mapped: _Values[V]) raises -> SparseBatch[R]:
++    """Each output prunes against its own fill, using the same evaluated slots."""
++    ref data = source._data[]
+     var fill = Optional[R]()
+     if data.gap < data.size:
+-        fill = mapped[data.gap]
++        fill = _component[R, field](mapped[data.gap])
+     var out_data = _Entries[R](source.shape(), fill)
+     for i in range(len(data.indices)):
+-        out_data.append(data.indices[i], mapped[i if i < data.gap else i + 1])
++        out_data.append(data.indices[i], _component[R, field](mapped[i if i < data.gap else i + 1]))
+     return SparseBatch[R](_entries=out_data^)
++
++
++def _collect_pair[
++    E: _BatchElement & ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
++](source: SparseBatch[E], mapped: _Values[Tuple[R, R]]) raises -> Tuple[SparseBatch[R], SparseBatch[R]]:
++    return (_collect[R, 0](source, mapped), _collect[R, 1](source, mapped))
+
+
+ def sparse_map[
+@@ -302,7 +329,8 @@
+     Raises:
+         On a checked size error or the earliest failing logical element.
+     """
+-    return _map[E, T, Bool, R, _without_context[T, R, function]](source, False)
++    var mapped = _map[E, T, Bool, R, _without_context[T, R, function]](source, False)
++    return _collect[R, 0](source, mapped)
+
+
+ def sparse_map[
+@@ -312,4 +340,27 @@
+     function: def(T, /, *, context: C) raises thin -> R,
+ ](source: SparseBatch[E], *, context: C = C()) raises -> SparseBatch[R] where _Context[C]:
+     """Apply a pure unary function such as `float.sin` with its scalar context."""
+-    return _map[E, T, C, R, function](source, context)
++    var mapped = _map[E, T, C, R, function](source, context)
++    return _collect[R, 0](source, mapped)
++
++
++def sparse_map[
++    E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
++    R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
++    function: def(T) raises thin -> Tuple[R, R],
++](source: SparseBatch[E]) raises -> Tuple[SparseBatch[R], SparseBatch[R]]:
++    """Map a scalar pair once per work item and compress the results independently."""
++    comptime Pair = Tuple[R, R]
++    var mapped = _map[E, T, Bool, Pair, _without_context[T, Pair, function]](source, False)
++    return _collect_pair(source, mapped)
++
++
++def sparse_map[
++    E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
++    C: ImplicitlyCopyable & Deinitable & Defaultable,
++    R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
++    function: def(T, /, *, context: C) raises thin -> Tuple[R, R],
++](source: SparseBatch[E], *, context: C = C()) raises -> Tuple[SparseBatch[R], SparseBatch[R]] where _Context[C]:
++    """Map a scalar pair such as float.sin_cos using the supplied scalar context."""
++    var mapped = _map[E, T, C, Tuple[R, R], function](source, context)
++    return _collect_pair(source, mapped)
 --- batch/functions.mojo
 +++ batch/functions.mojo
 @@ -105,7 +105,10 @@
@@ -60,7 +159,7 @@
  from .mask import Mask
  from .mapping import vmap, _AxisLevels, _Axes, _Context, _Outputs, _WholeLiteral
  from .lift import _no_context
-@@ -213,14 +216,30 @@
+@@ -213,27 +216,49 @@
      return result^ if len(plan.shape) else result.reshape(plan.shape)
 
 
@@ -95,8 +194,38 @@
 +        return rebind_var[_Stored[X, R]](sparse_map[function](rebind[SparseBatch[E]](source), context=context))
 
 
- def _map1_pair[
-@@ -313,31 +332,33 @@
+-def _map1_pair[
+-    V: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
+-    R: type_of(Tuple), E: ImplicitlyCopyable & Deinitable, //,
+-    function: def(V, /, *, context: C) raises thin -> R, X: ImplicitlyCopyable & Deinitable,
+-](values: Batch[E], context: C) raises -> Tuple[Batch[X], Batch[X]] where _Context[C]:
+-    """A function with two results of family X."""
+-    var plan = _BroadcastPlan(values.shape())
+-    var first, second = rebind_var[Tuple[Batch[X], Batch[X]]](
+-        vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
+-    )
+-    return (_mapped_result(plan, first^), _mapped_result(plan, second^))
++def _map1_pair[
++    V: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
++    R: _BatchElement & ImplicitlyCopyable & Deinitable, X: _UnaryBatch, //,
++    function: def(V, /, *, context: C) raises thin -> Tuple[R, R],
++](source: X, context: C) raises -> Tuple[_Stored[X, R], _Stored[X, R]] where _Context[C]:
++    comptime Pair = Tuple[_Stored[X, R], _Stored[X, R]]
++    comptime if X == Batch[X.Element]:
++        ref values = rebind[Batch[X.Element]](source)
++        var plan = _BroadcastPlan(values.shape())
++        var first, second = rebind_var[Tuple[Batch[R], Batch[R]]](
++            vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
++        )
++        return rebind_var[Pair]((_mapped_result(plan, first^), _mapped_result(plan, second^)))
++    else:
++        comptime E = downcast[X.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
++        comptime assert X == SparseBatch[E]
++        return rebind_var[Pair](sparse_map[function](rebind[SparseBatch[E]](source), context=context))
+
+
+ def _map2[
+@@ -313,44 +338,47 @@
 
 
  def _unary[
@@ -137,4 +266,29 @@
 +        return rebind_var[_UnaryResult[V]](_map1[real](values, rebind[Optional[ArithmeticContext]](context)))
 
 
- def _real_unary_pair[
+-def _real_unary_pair[
+-    T: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
+-    real: def(RV, /, *, context: Optional[ArithmeticContext]) raises thin -> Tuple[Float, Float],
+-    ball: def(BV, /, *, context: Optional[BallContext]) raises thin -> Tuple[Ball, Ball],
+-](values: Batch[T], context: _ContextOf[T]) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:
+-    comptime Pair = Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]
+-    comptime if T == Ball:
+-        return rebind_var[Pair](_map1_pair[ball, Ball](values, rebind[Optional[BallContext]](context)))
+-    else:
+-        comptime assert _Real[T], "This function takes Integer, Rational, Float or Ball elements."
+-        return rebind_var[Pair](_map1_pair[real, Float](values, rebind[Optional[ArithmeticContext]](context)))
++def _real_unary_pair[
++    V: _UnaryBatch, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
++    real: def(RV, /, *, context: Optional[ArithmeticContext]) raises thin -> Tuple[Float, Float],
++    ball: def(BV, /, *, context: Optional[BallContext]) raises thin -> Tuple[Ball, Ball],
++](values: V, context: _ContextOf[V.Element]) raises -> Tuple[_UnaryResult[V], _UnaryResult[V]]:
++    comptime T = V.Element
++    comptime Pair = Tuple[_UnaryResult[V], _UnaryResult[V]]
++    comptime if T == Ball:
++        return rebind_var[Pair](_map1_pair[ball](values, rebind[Optional[BallContext]](context)))
++    else:
++        comptime assert _Real[T], "This function takes Integer, Rational, Float or Ball elements."
++        return rebind_var[Pair](_map1_pair[real](values, rebind[Optional[ArithmeticContext]](context)))
+
+
+ def _binary[

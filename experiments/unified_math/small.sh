@@ -10,9 +10,13 @@ for variant in original explicit unified; do
     include=build/unified
     cp "$tools/small.mojo" "$out/measure.mojo"
     case "$variant" in
-        original) include=src ;;
+        original)
+            include=src
+            # The baseline lacks a sparse pair mapper. Keep both results live.
+            sed -i 's/sparse_map\[float\.sin_cos\](x)/(sparse_map[float.sin](x), sparse_map[float.cos](x))/' "$out/measure.mojo"
+            ;;
         unified)
-            sed -i 's/batch\.sin(/sin(/g; s/sparse_map\[float\.sin\]/sin/g; s/sparse_map\[float\.exp\]/exp/g' "$out/measure.mojo"
+            sed -i -E 's/batch\.(sin|sin_cos)\(/\1(/g; s/sparse_map\[float\.(sin|sin_cos|exp)\]/\1/g' "$out/measure.mojo"
             ;;
     esac
     echo "Building $variant"

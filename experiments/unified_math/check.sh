@@ -32,6 +32,7 @@ reject "error: no matching function in call to 'sin'" \
        "error: no matching function in call to 'add'"
 
 if [[ "${1:-}" == --sparse ]]; then
+    python3 "$tools/test_catalog.py"
     # Compile these independently. One failed specialization can otherwise
     # prevent all later calls in the same file from being checked.
     sparse_reject() {
@@ -51,12 +52,9 @@ MOJO
             exit 1
         fi
     }
-    pair="sin_cos does not support SparseBatch. Use sin(x) and cos(x) separately."
     addition="add does not support SparseBatch. For small inputs, convert explicitly with to_dense(max_elements=...)."
-    sparse_reject 'var s, c = sin_cos(x)
-    _ = s
-    _ = c' "$pair"
-    sparse_reject '_ = batch.sin_cos(x)[0]' "$pair"
+    sparse_reject '_ = sin_cos(x, context=BallContext())' "error: no matching function in call to 'sin_cos'"
+    sparse_reject '_ = batch.sin_cos(x)[0]' "This function takes Integer, Rational, Float or Ball elements." Complex
     sparse_reject '_ = add(x, x)' "$addition"
     sparse_reject '_ = add(1, x, context=ArithmeticContext())[0]' "$addition"
     sparse_reject '_ = batch.add(x, Batch[Float](Float(2)))' "$addition"

@@ -1,10 +1,11 @@
 # Unified math namespace experiment
 
-The latest [sparse unary trial](#sparse-unary-experiment) builds on
-`nightly` at `f092658`. It adds 31 sparse operations to the staged namespace.
-The [small-input follow-up](#small-input-follow-up) tests whether the
-namespace itself adds work. The checked-in library under `src/` stays
-identical to that commit.
+The staged [scalar catalog](#scalar-catalog-and-pair-results) generates
+35 operations for scalar, dense and sparse inputs. The four pair operations
+return two independently compressed batches. The library in `src/` stays
+identical to `nightly` at `f092658`. All changes are isolated in the
+experiment. Earlier [small-input measurements](#small-input-follow-up)
+cover the first 31 unary operations.
 
 The original two trials compared the public API at `b700110` with a temporary
 package in `build/unified`. The first trial only appends overloads to
@@ -44,33 +45,73 @@ The implicit result of the last call is `sin(Float(1))`. The one exception
 is `sin(exp(a))` at position 7. Both operations process one fill and one
 exception each. The caller can inspect the result without materializing it.
 
-### How one scalar contract supplies both storage forms
+### Scalar catalog and pair results
 
-1. `unary.py` reads the root scalar declarations in `common/functions.mojo`.
-   It recognizes the existing rounded real and complex signatures and checks
-   the functions they delegate to. The scalar signatures determine the
-   family list. The existing dense call serves as a cross-check. For `sin`
-   the selected functions are the four family declarations of sine. For
-   `erf` the available declarations cover Float and Ball.
-2. The generator emits one `V: _UnaryBatch` signature for both containers.
-   The root entry forwards to the batch entry. The private trait exposes
-   just the element type. Sparse inputs do not implement the dense layout
-   interface. Scalar calls continue to use the original overloads.
-3. `unary.patch` adapts the existing `_unary` and `_real_unary` selectors.
-   Once a selector has chosen the scalar function, `_map1` selects storage
-   at compile time. Dense inputs take its existing `vmap` path and sparse
-   inputs go to `sparse_map`. Both use the same indexed executor. The
-   selector never has to choose a layout or schedule work.
-4. The independent calls in `test_sparse_unified.mojo` cover all 31 matched
-   names. Staging checks for missing or extra names. The reference values
-   come from direct scalar calls. The tests exercise all six input families,
-   exact promotion, signed zero, rank zero, empty axes, full storage and traps.
+[`catalog.py`](catalog.py) records the scalar operation once. For example,
+the following three records describe a single result for all four rounded
+families, a real-only result and two real results in scalar return order.
+
+```python
+Unary("sin", REAL_COMPLEX)
+Unary("erf", REAL)
+Unary("sin_cos", REAL, ("sin", "cos"))
+```
+
+Each record has one numeric operand. The context is a keyword control.
+`REAL` supplies the Float and Ball kernels. The Float adapter also accepts
+Integer and Rational inputs with an explicit arithmetic context.
+`REAL_COMPLEX` adds Complex and ComplexBall. Family records supply the
+argument, context and result types. The family modules continue to own all
+numerical algorithms.
+
+[`unary.py`](unary.py) generates 100 scalar forwarding declarations and
+35 storage-independent batch signatures from these records. The root
+batch overloads forward to the `batch` entry points. During this experiment,
+the generator replaces the old wrappers in the staging tree, keeps their
+docstrings and checks that the signatures and scalar targets agree. An
+unexpected overload or a changed kernel stops staging. The other 33 names
+still use the earlier signature reader.
+
+```mojo
+from apn_mojo import Float, SparseBatch, sin_cos
+
+var x = SparseBatch[Float](
+    shape=[1_000_000, 1_000_000], fill=Float.zero(),
+    indices=[0, 17], values=[Float.zero(negative=True), Float(1)],
+)
+var s, c = sin_cos(x)
+```
+
+Here `s` has a positive-zero fill and entries at 0 and 17. The negative
+zero at 0 is significant. The cosine fill is one and only 17 remains
+stored in `c`. The same API works for `sici`, `shichi` and `fresnel`.
+
+1. The existing family selectors choose the scalar callable. At compile
+   time `_map1` and `_map1_pair` route dense inputs to `vmap` and sparse
+   inputs to `sparse_map`. The executor, worker pool and error ordering
+   are unchanged.
+2. A successful sparse map evaluates the callable once per stored input
+   and once at the first missing position, if any. There are three calls
+   in this trillion-element example. An empty or fully stored input skips
+   the fill. A failure can be replayed to recover the exact diagnostic.
+3. For a pair, the shared indexed executor stores a tuple in each work
+   slot. The same collector reads the slots for each field, using each
+   field's own fill and representation equality. This takes two passes
+   over the compact result and never evaluates the scalar callable again.
+   It requires storage proportional to the number of stored entries and
+   rank. It does not allocate a dense temporary or share the output indices.
+
+The explicit forms `batch.sin_cos(x)` and `sparse_map[float.sin_cos](x)`
+also work. A custom pure unary function returning `Tuple[R, R]` can use
+`sparse_map` with or without a context. Mixed result families, nested
+tuples, sparse masks and sparse broadcasting remain outside this trial.
 
 Run on High-RAM Linux Colab using the locked environment.
 
 ```sh
 pixi run --locked bash experiments/unified_math/check.sh --sparse
 pixi run --locked bash experiments/unified_math/bench.sh --sparse
+pixi run --locked bash experiments/unified_math/small.sh
 ```
 
 The staging command alone is `bash experiments/unified_math/stage.sh --sparse`.
@@ -80,19 +121,70 @@ historical measurements below predate the five added sparse workloads.
 
 ### Limits and next decisions
 
-- The prototype reads specific forwarding forms in this checkout. A
-  production catalog should explicitly describe argument roles, supported
-  families, result arity and context rules, with one source of truth for
-  documentation and generated signatures. The patch is for isolated testing.
-- Tuples, Boolean masks, reductions and binary broadcasting need their own
-  output and alignment contracts. Unsupported sparse calls in the matched
+- The catalog currently covers rounded unary operations. Its migration
+  checks require matching existing declarations, family imports and docs.
+  Extending to new operations will need a policy for creating these from
+  scratch and updating the export inventory.
+- Boolean masks, reductions and binary broadcasting need their own output
+  and alignment contracts. Unsupported sparse calls in the matched
   math surface now fail with [operation-specific diagnostics](#unsupported-sparse-calls).
   Reductions and `batch.where` are outside the generated surface.
 - Keep the existing `value=` scalar and `values=` batch keyword spellings
   for the trial. Resolve that convention and regenerate the public API
   inventory and documentation before rolling out a namespace change.
 
-### Results for the sparse trial
+### Results for the scalar catalog and pairs
+
+Stable Mojo 1.3.0 (421b1046) on High-RAM Linux x86-64 Colab passed
+all 312 repository tests. The 101 core tests used source and the other
+211 used the precompiled package. The 47 optimized experiment tests,
+23 AddressSanitizer checks and four Python catalog tests passed. All
+ten sparse tests passed again with a precompiled consumer. Twelve
+invalid calls produced the expected diagnostics in each import mode.
+macOS ARM64 remains unverified.
+
+The extended `small.sh` workload measures the first six cases again
+alongside five calls to `sin_cos`. Dense pairs use the existing
+`batch.sin_cos` as the baseline. The baseline for sparse pairs is two
+separate calls to `sparse_map`, one for sine and one for cosine. The
+staged explicit version uses `sparse_map[float.sin_cos]`. The unified
+version uses `sin_cos(x)`. All sparse shapes have a trillion positions,
+a zero fill and the indicated number of nonzero entries.
+
+The harness ran all six program orderings ten times per core after a
+warm-up sweep. It used one APN worker and binary64 inputs. To cover the
+second pair of cores after running `small.sh` on CPUs 0 and 1, run
+`taskset -c 2,3 pixi run --locked python3 experiments/unified_math/small.py build/small`.
+The table combines 240 matched triples on one VM. Times are medians in
+nanoseconds. The percentage columns show medians of paired time ratios.
+The last column shows the four per-core medians against the original.
+Positive numbers mean longer calls.
+
+| Workload | Original ns | Explicit ns | Unified ns | Unified vs explicit | Unified vs original | Core medians |
+|---|---:|---:|---:|---:|---:|---:|
+| Scalar | 884.0 | 904.5 | 901.5 | -0.83% | +1.85% | +1.20 to +2.50% |
+| Dense one zero | 964.0 | 937.5 | 939.0 | -0.13% | -2.28% | -3.12 to -1.76% |
+| Rank zero | 2254.0 | 2262.5 | 2307.0 | +2.24% | +2.30% | +1.38 to +2.86% |
+| Dense one nonzero | 1835.0 | 1850.0 | 1895.0 | +2.42% | +2.82% | +1.27 to +3.09% |
+| Sparse two | 2439.0 | 2458.5 | 2458.0 | -0.24% | +0.51% | -0.39 to +1.80% |
+| Sparse chain | 6710.5 | 6691.0 | 6674.5 | -0.41% | -0.56% | -2.04 to -0.15% |
+| Pair dense one zero | 1167.0 | 1169.0 | 1169.0 | +0.53% | +0.69% | -0.17 to +1.27% |
+| Pair dense 64 | 111921.0 | 114273.0 | 114431.0 | +0.01% | +1.66% | +1.27 to +2.34% |
+| Pair sparse constant | 391.0 | 332.0 | 332.5 | +0.31% | -14.49% | -14.79 to -14.19% |
+| Pair sparse two | 5008.5 | 4890.5 | 4906.5 | +0.03% | -2.20% | -2.49 to -1.06% |
+| Pair sparse 64 | 116863.0 | 120152.0 | 120045.5 | +0.37% | +2.54% | +1.28 to +2.89% |
+
+The two staged programs had byte-identical executable `.text` sections.
+The sparse pair saved 14.49% on a constant input and 2.20% with two
+entries. With 64 entries it took 2.54% longer, with an increase on every
+core. The dense pair of length 64 took 1.66% longer. The current Float
+kernel computes two rounded values internally. One sparse map shares
+scheduling and input access, but it also stores pairs before collecting
+each component. This benchmark cannot apportion those costs. Keep
+Option B experimental and profile tuple storage, collection and the
+scalar kernel before making a throughput claim.
+
+### Results for the earlier 31-operation sparse trial
 
 All runs used stable Mojo 1.3.0 (421b1046) on High-RAM Linux x86-64 Colab.
 All 312 repository tests passed. The 101 core tests used the staged source
@@ -153,8 +245,8 @@ Those results motivated the follow-up below. macOS ARM64 remains untested.
 
 ### Unsupported sparse calls
 
-With `--sparse`, the generator covers the 46 unsupported signatures
-across 37 operation names in the root and `batch` namespaces. Only a
+With `--sparse`, the generator covers the 42 unsupported signatures
+across 33 operation names in the root and `batch` namespaces. Only a
 mapped operand can trigger a sparse diagnostic. Contexts and branch
 numbers cannot. Sparse inputs remain outside the dense map argument
 trait, keeping the rejection overloads disjoint from valid generic calls.
@@ -163,7 +255,7 @@ Copying the default numeric context formulas into the rejection overloads
 exceeded the 12 GB compiler limit during package precompilation. Changing
 the result types alone left that failure in place. The generator now
 handles 13 multi-argument signatures with two forms each, one omitting
-the context and one accepting it explicitly. This gives 59 rejection
+the context and one accepting it explicitly. This gives 55 rejection
 overloads per namespace. A rejected call never evaluates the scalar
 function, so neither form needs to compute a promoted context.
 
@@ -176,15 +268,11 @@ pixi run --locked prlimit --as=12000000000:12000000000 --core=0:0 -- \
     mojo precompile build/unified/apn_mojo -o build/pkg/apn_mojo.mojoc
 ```
 
-Mojo reports the explanation in a compile-time constraint note. A tuple
-or indexable return type lets the compiler get as far as the intended
-diagnostic for `var s, c = sin_cos(x)` and `add(1, x)[0]`. The assertions
-prevent these overloads from ever returning or materializing the input.
-
-| Example with sparse `x` | Constraint message |
-|---|---|
-| `sin_cos(x)` | `sin_cos does not support SparseBatch. Use sin(x) and cos(x) separately.` |
-| `batch.add(x, dense)` | `add does not support SparseBatch. For small inputs, convert explicitly with to_dense(max_elements=...).` |
+Mojo reports the explanation in a compile-time constraint note. An
+indexable return type preserves the intended error even for `add(1, x)[0]`.
+For example, `batch.add(x, dense)` with a sparse `x` reports
+`add does not support SparseBatch. For small inputs, convert explicitly with to_dense(max_elements=...).`
+No rejection overload can materialize its input.
 
 The automatic checks also cover a scalar first operand with context, a
 sparse first or fourth operand of `hyp2f1`, and supported operations called
@@ -199,8 +287,9 @@ benchmark, the one-zero vector went from +5.09% on the first VM to
 −4.83% on the second. The rank-zero and sparse chain deltas were +1.40%
 and +0.73% on the second VM. This run used the previous prototype.
 
-The new benchmark isolates each loop and fixes its input, result access
-and iteration count. Run on an otherwise idle Linux VM with GNU binutils.
+The original six workloads in the small benchmark isolate each loop
+and fix its input, result access and iteration count. The current script
+also includes five pair workloads. Run on an otherwise idle Linux VM with GNU binutils.
 
 ```sh
 pixi run --locked bash experiments/unified_math/small.sh
@@ -216,7 +305,7 @@ triples. The script prints the raw samples and compares executable
 `.text` sections. Percentages are medians of the within-triple ratios.
 Positive numbers mean longer calls.
 
-The table uses the final binaries on an idle VM. The last column shows
+The table uses the 31-operation binaries on an idle VM. The last column shows
 an earlier isolated run before simplifying the diagnostic context types.
 The `.text` digest for each variant was unchanged across the two builds.
 
@@ -252,7 +341,7 @@ identical instructions, rank-zero timings differed by 1.64% between those
 spellings. The evidence supports keeping the simpler mapper. It does
 not support attributing the earlier 5.09% change to namespace dispatch.
 
-The final generator passed all 312 repository tests across 27 suites
+The 31-operation generator passed all 312 repository tests across 27 suites
 on Linux x86-64 Colab. The 101 core tests imported source and the
 remaining 211 imported the precompiled package. All 42 experiment
 tests and 18 AddressSanitizer checks passed. The five sparse tests
@@ -318,14 +407,14 @@ functional tests check numerical results independently.
 
 ## Limits of the experiment
 
-The signature reader is specific to this checkout. It tests dispatch using
-the existing lifted operations. It does not implement a production catalog
-or automatically vectorize arbitrary user functions. The staging script
+The fallback signature reader is specific to this checkout. The staged
+catalog covers a subset of the existing lifted operations. Automatic
+vectorization of arbitrary user functions remains outside this experiment. The staging script
 leaves existing keyword names intact, including `value` for scalar sine and
 `values` for batch sine.
 
-A production version should generate both public signatures from one scalar
-contract. Put the two public entry points above the shared mapping machinery.
+A production version should extend the catalog to the remaining operations
+and generate both entry points above the shared mapping machinery.
 Keep the dependency direction of the second trial. Review keyword conventions,
 the public export inventory and the generated API documentation as part of that
 switch. Benchmark results apply to the pinned CPU and sampled inputs only.

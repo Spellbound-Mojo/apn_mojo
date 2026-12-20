@@ -1,7 +1,7 @@
 """Stage a temporary Option B package and root-spelling tests without editing src/ or tests/.
 
-Only understands the signatures in this checkout. This is an experiment to
-isolate overload resolution and ABI effects before designing a math catalog.
+Rounded unary contracts come from catalog.py. The fallback for other
+signatures is intentionally specific to this checkout.
 """
 import argparse
 import hashlib
@@ -10,6 +10,7 @@ import re
 import shutil
 from pathlib import Path
 
+from catalog import contracts
 import unary
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,8 +40,7 @@ def sparse_rejection(name, header, types):
         result = "Tuple[_UnaryResult[V], _UnaryResult[V]]"
     else:
         result = "V"
-    hint = ("Use sin(x) and cos(x) separately." if name == "sin_cos" else
-            "For small inputs, convert explicitly with to_dense(max_elements=...).")
+    hint = "For small inputs, convert explicitly with to_dense(max_elements=...)."
     # A rejected operation never uses a promoted numeric context. Expanding
     # _ContextOf[_Quadruple[...]] here can exhaust the precompiler's budget.
     # Accept the two existing ways of calling it, with and without context.
@@ -72,7 +72,7 @@ def additions(batch, catalog):
         header = match[0]
         imports[name] = f"    {name} as _batch_{name},"
         if name in catalog:
-            defs.append(unary.signature(name) + f"\n    return _batch_{name}(values, context=context)")
+            defs.append(unary.signature(catalog[name]) + f"\n    return _batch_{name}(values, context=context)")
             continue
         if types:
             gate = " or ".join(f"_Batched[{t}]" for t in types)
@@ -121,26 +121,25 @@ if __name__ == "__main__":
     (PKG / "common/_adapters.mojo").unlink(missing_ok=True)
     shutil.copytree(ROOT / "src/apn_mojo", PKG, dirs_exist_ok=True)
     scalar = PKG / "common/functions.mojo"
-    catalog = dict(unary.contracts(scalar.read_text())) if args.sparse else {}
+    catalog = contracts() if args.sparse else {}
     overloads, names, rejections = additions((PKG / "batch/functions.mojo").read_text(), catalog)
-    with scalar.open("a") as f:
-        f.write("\n\n" + overloads)
-    # The package must match the baseline byte for byte except the appended
-    # API declarations. No alternative executor, mapper or kernel is allowed.
+    # Verify the clean copy before applying the reviewed storage patch.
     original = ROOT / "src/apn_mojo"
     paths = {p.relative_to(original) for p in original.rglob("*.mojo")}
     if paths != {p.relative_to(PKG) for p in PKG.rglob("*.mojo")}:
         raise ValueError("Unexpected module in the staged package")
     for path in paths:
-        suffix = ("\n\n" + overloads).encode() if PKG / path == scalar else b""
-        if (PKG / path).read_bytes() != (original / path).read_bytes() + suffix:
+        if (PKG / path).read_bytes() != (original / path).read_bytes():
             raise ValueError(f"Unexpected source change in {path}")
     if args.sparse:
         checked = (Path(__file__).parent / "test_sparse_unified.mojo").read_text()
-        cases = set(re.findall(r"_check\(math\.(\w+)\(", checked))
+        cases = set(re.findall(r"_(?:check|pair)\(math\.(\w+)\(", checked))
         if not cases or cases != catalog.keys():
             raise ValueError(f"Review sparse test coverage for {sorted(cases ^ catalog.keys())}")
         unary.stage(PKG, catalog)
+    with scalar.open("a") as f:
+        f.write("\n\n" + overloads)
+    if rejections:
         guards = "\n\n\n".join(rejections)
         with (PKG / "batch/functions.mojo").open("a") as f:
             f.write("\n\n" + guards + "\n")

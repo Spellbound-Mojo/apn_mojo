@@ -9,7 +9,10 @@ import sys
 from pathlib import Path
 
 
-WORK = ("scalar", "one zero", "rank zero", "one nonzero", "sparse two", "sparse chain")
+WORK = (
+    "scalar", "one zero", "rank zero", "one nonzero", "sparse two", "sparse chain",
+    "pair dense one zero", "pair dense 64", "pair sparse constant", "pair sparse two", "pair sparse 64",
+)
 VARIANTS = ("original", "explicit", "unified")
 
 

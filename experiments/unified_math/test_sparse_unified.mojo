@@ -3,8 +3,8 @@
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 import apn_mojo as math
 from apn_mojo import (
-    ArithmeticContext, Ball, Batch, Complex, ComplexBall, Float, FloatFormat,
-    Integer, Rational, SparseBatch, batch, cos, exp, float, sin, sparse_map,
+    ArithmeticContext, Ball, BallContext, Batch, Complex, ComplexBall, Float, FloatFormat,
+    Integer, Rational, SparseBatch, batch, cos, exp, float, get_num_threads, set_num_threads, sin, sparse_map,
 )
 
 
@@ -137,6 +137,125 @@ def test_rounded_unary_catalog() raises:
     b = Float(2, context=c)
     x = SparseBatch[Float](shape=[2, 2], fill=a, indices=[2], values=[b])
     _check(math.acosh(x), float.acosh(a), float.acosh(b))
+
+
+def _pair(
+    outputs: Tuple[SparseBatch[Float], SparseBatch[Float]],
+    fill: Tuple[Float, Float], entry: Tuple[Float, Float],
+) raises:
+    _check(outputs[0], fill[0], entry[0])
+    _check(outputs[1], fill[1], entry[1])
+
+
+def test_tuple_catalog() raises:
+    var c = ArithmeticContext(format=FloatFormat.binary64())
+    var a = Float("0.25", context=c)
+    var b = Float("0.5", context=c)
+    var x = SparseBatch[Float](shape=[2, 2], fill=a, indices=[2], values=[b])
+    _pair(math.sin_cos(x), float.sin_cos(a), float.sin_cos(b))
+    _pair(math.sici(x), float.sici(a), float.sici(b))
+    _pair(math.shichi(x), float.shichi(a), float.shichi(b))
+    _pair(math.fresnel(x), float.fresnel(a), float.fresnel(b))
+
+
+def test_independent_fills_and_signed_zero() raises:
+    var zero = Float.zero()
+    var neg = Float.zero(negative=True)
+    var x = SparseBatch[Float](
+        shape=[1_000_000, 1_000_000], fill=zero, indices=[0, 999_999_999_999],
+        values=[neg, Float(1)],
+    )
+    var s, k = math.sin_cos(x)
+    assert_equal(s.shape(), x.shape())
+    assert_equal(k.shape(), x.shape())
+    assert_equal(s.indices(), [0, 999_999_999_999])
+    assert_equal(k.indices(), [999_999_999_999])
+    assert_true(s[0].signbit())
+    assert_true(s.fill_value().value().same_representation(zero))
+    assert_true(k.fill_value().value().same_representation(cos(zero)))
+    var se, ke = sparse_map[float.sin_cos](x)
+    assert_equal(se.indices(), s.indices())
+    assert_equal(ke.indices(), k.indices())
+    assert_true(ke[-1].same_representation(k[-1]))
+    assert_true(sin(k)[57].same_representation(sin(cos(zero))))
+
+
+def test_pair_context_and_promotion() raises:
+    var c = ArithmeticContext(format=FloatFormat(87))
+    var q = Rational(1, 7)
+    var x = SparseBatch[Rational](shape=[], fill=q)
+    with assert_raises(contains="mapped index 0"):
+        _ = math.sin_cos(x)
+    var s, k = batch.sin_cos(x, context=c)
+    var u, v = math.sin_cos(q, context=c)
+    comptime assert type_of(s) == SparseBatch[Float]
+    comptime assert type_of(k) == SparseBatch[Float]
+    assert_equal(s.shape(), [])
+    assert_equal(k[()].precision(), 87)
+    assert_true(s[()].same_representation(u))
+    assert_true(k[()].same_representation(v))
+    var a = Ball(q)
+    var b = Ball(1, q)
+    var balls = SparseBatch[Ball](shape=[3], fill=a, indices=[0], values=[b])
+    var bc = BallContext(80)
+    var bs, bk = math.sin_cos(balls, context=bc)
+    comptime assert type_of(bs) == SparseBatch[Ball]
+    comptime assert type_of(bk) == SparseBatch[Ball]
+    for i in range(3):
+        var rs, rk = math.sin_cos(balls[i], context=bc)
+        assert_true(bs[i].same_representation(rs))
+        assert_true(bk[i].same_representation(rk))
+
+
+def test_pair_unused_fills_and_logical_errors() raises:
+    var trap = ArithmeticContext(trap_invalid=True)
+    var inf = Float.infinity()
+    var a = SparseBatch[Float](shape=[2, 3], fill=inf, indices=[0, 1], values=[Float(1), Float(0)])
+    comptime first_gap = "mapped index 0: vmap failed at mapped index 2"
+    with assert_raises(contains=first_gap):
+        _ = math.sin_cos(a, context=trap)
+    with assert_raises(contains=first_gap):
+        _ = math.sin_cos(a.to_dense(), context=trap)
+    var full = SparseBatch[Float](shape=[2], fill=inf, indices=[0, 1], values=[Float(1), Float(0)])
+    var s, k = math.sin_cos(full, context=trap)
+    assert_true(not s.fill_value() and not k.fill_value())
+    assert_equal(s.stored_count(), 2)
+    assert_equal(k.stored_count(), 2)
+    var u, v = math.sin_cos(SparseBatch[Float](shape=[3, 0, 4], fill=inf), context=trap)
+    assert_true(not u.fill_value() and not v.fill_value())
+    assert_equal(u.shape(), [3, 0, 4])
+    assert_equal(v.shape(), u.shape())
+
+
+def _split(x: Integer) raises -> Tuple[Integer, Integer]:
+    if x < 0:
+        raise Error(String("negative ", x))
+    return (x, Integer(1))
+
+
+def test_parallel_pair_order_and_cleanup() raises:
+    var positions = List[Int]()
+    var values = List[Integer]()
+    for i in range(12000):
+        positions.append(i * 3)
+        values.append(Integer(i + 1))
+    var good = SparseBatch[Integer](shape=[120, 300], fill=0, indices=positions, values=values)
+    values[7890] = -1
+    values[9000] = -2
+    var bad = SparseBatch[Integer](shape=[120, 300], fill=0, indices=positions, values=values)
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            var numbers, ones = sparse_map[_split](good)
+            assert_equal(numbers.indices(), positions)
+            assert_equal(ones.stored_count(), 0)
+            assert_equal(ones.fill_value().value(), 1)
+            assert_equal(numbers[78, 270], 7891)
+            with assert_raises(contains="mapped index 78: vmap failed at mapped index 270: negative -1"):
+                _ = sparse_map[_split](bad)
+    finally:
+        set_num_threads(old)
 
 
 def main() raises:
