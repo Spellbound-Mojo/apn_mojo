@@ -3,11 +3,14 @@
 Only understands the signatures in this checkout. This is an experiment to
 isolate overload resolution and ABI effects before designing a math catalog.
 """
+import argparse
 import hashlib
 import json
 import re
 import shutil
 from pathlib import Path
+
+import unary
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build/unified"
@@ -18,7 +21,7 @@ def arguments(text):
     return re.findall(r"(\w+): ", text)
 
 
-def additions(batch):
+def additions(batch, catalog):
     imports = {}
     defs = []
     signature = r"^def ([a-z]\w*)\[([^]]+)\]\(([^)]*(?:\(\)[^)]*)?)\) raises -> [^:]+:"
@@ -30,6 +33,10 @@ def additions(batch):
         # or branch parameters never affect that choice.
         types = re.findall(r"(\w+): _MapArgument", parameters)
         header = match[0]
+        imports[name] = f"    {name} as _batch_{name},"
+        if name in catalog:
+            defs.append(unary.signature(name) + f"\n    return _batch_{name}(values, context=context)")
+            continue
         if types:
             gate = " or ".join(f"_Batched[{t}]" for t in types)
             header = f"{header[:-1]} where ({gate}):"
@@ -45,7 +52,6 @@ def additions(batch):
         passed = arguments(positional) + [f"{k}={k}" for k in arguments(keywords)]
         if not types:
             passed[0] = f"rebind[Batch[V.Element]]({passed[0]})"
-        imports[name] = f"    {name} as _batch_{name},"
         defs.append(f"{header}\n    return _batch_{name}({', '.join(passed)})")
     # Independently check completeness against the reviewed public inventory.
     exports = json.loads((ROOT / "docs/public-exports.json").read_text())["exports"]
@@ -62,13 +68,22 @@ from ..batch.functions import (
     _Batched, _Mapped, _ContextOf, _Pair, _Triple, _Quadruple, _Arithmetic,
     _WithContext, _MagnitudeContext, _Magnitude, _Clipped,
 """ + "\n".join(imports.values()) + "\n)"
+    if catalog:
+        preamble += "\nfrom ..batch.value import _UnaryBatch\nfrom ..batch.functions import _UnaryResult"
     return "\n\n\n".join([preamble, *defs]) + "\n", imports.keys()
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sparse", action="store_true")
+    args = parser.parse_args()
+    # decouple.py adds this one generated module. Restore the staging area
+    # without discarding any unrelated file in the user's build tree.
+    (PKG / "common/_adapters.mojo").unlink(missing_ok=True)
     shutil.copytree(ROOT / "src/apn_mojo", PKG, dirs_exist_ok=True)
     scalar = PKG / "common/functions.mojo"
-    overloads, names = additions((PKG / "batch/functions.mojo").read_text())
+    catalog = dict(unary.contracts(scalar.read_text())) if args.sparse else {}
+    overloads, names = additions((PKG / "batch/functions.mojo").read_text(), catalog)
     with scalar.open("a") as f:
         f.write("\n\n" + overloads)
     # The package must match the baseline byte for byte except the appended
@@ -81,6 +96,12 @@ if __name__ == "__main__":
         suffix = ("\n\n" + overloads).encode() if PKG / path == scalar else b""
         if (PKG / path).read_bytes() != (original / path).read_bytes() + suffix:
             raise ValueError(f"Unexpected source change in {path}")
+    if args.sparse:
+        checked = (Path(__file__).parent / "test_sparse_unified.mojo").read_text()
+        cases = set(re.findall(r"_check\(math\.(\w+)\(", checked))
+        if not cases or cases != catalog.keys():
+            raise ValueError(f"Review sparse test coverage for {sorted(cases ^ catalog.keys())}")
+        unary.stage(PKG, catalog)
     print(f"{len(names)} names, {overloads.count('def ')} batch overloads", flush=True)
     print("Generated overloads SHA-256", hashlib.sha256(overloads.encode()).hexdigest())
     pattern = re.compile(r"\bbatch\.(" + "|".join(names) + r")\(")

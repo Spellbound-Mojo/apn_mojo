@@ -3,12 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tools=experiments/unified_math
-python3 "$tools/stage.py"
-case "${1:-}" in
-    --decoupled) python3 "$tools/decouple.py" ;;
-    "") ;;
-    *) echo "usage: $0 [--decoupled]" >&2; exit 2 ;;
-esac
+bash "$tools/stage.sh" "$@"
 mojo --version
 for version in A B B A A B; do
     source_dir=src
@@ -16,6 +11,9 @@ for version in A B B A A B; do
     if [[ "$version" == B ]]; then
         source_dir=build/unified
         sed -i 's/from apn_mojo import batch as ops/import apn_mojo as ops/' build/bench.mojo
+        if [[ "${1:-}" == --sparse ]]; then
+            sed -i 's/sparse_map\[float.sin\]/ops.sin/g; s/sparse_map\[float.exp\]/ops.exp/g' build/bench.mojo
+        fi
     fi
     echo "Build $version"
     time prlimit --as=12000000000:12000000000 --core=0:0 -- mojo build -j4 -O3 --Werror \

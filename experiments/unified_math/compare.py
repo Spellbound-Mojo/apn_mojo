@@ -10,6 +10,8 @@ WORKLOADS = (
     "sin scalar zero", "sin scalar", "sin one zero", "sin rank zero",
     "sin 64", "sin transposed 4x4x4", "sin_cos 64",
     "add scalar to 4096", "add row to 128x32", "add scalar integers",
+    "sin sparse constant", "sin sparse 2", "sin sparse 64", "sin fully stored 64",
+    "sin(exp) sparse 2",
 )
 
 
@@ -21,7 +23,7 @@ def compare(a, b, pairs=60):
         for exe in ((a, b) if pair % 2 == 0 else (b, a)):
             data = subprocess.check_output([exe], text=True)
             *times, checksum = map(int, data.split())
-            assert len(times) == len(WORKLOADS) and checksum == 16200256330, data
+            assert len(times) == len(WORKLOADS) and checksum == 16200256330 + 5000 + 2000 + 2 * 32 * 64 + 800, data
             sample[exe] = times
         if pair >= 4:
             records.append((sample[a], sample[b]))

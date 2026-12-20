@@ -1,0 +1,125 @@
+--- batch/value.mojo
++++ batch/value.mojo
+@@ -757,9 +757,14 @@
+     return _shape_like(result^, shape)
+
+
+-trait _BatchShape(ImplicitlyCopyable, Sized):
+-    """A batch of any family; its rank and shape are runtime values."""
++trait _UnaryBatch(ImplicitlyCopyable):
++    """An input to elementwise unary math, independent of its storage."""
++
+     comptime Element: ImplicitlyCopyable & Deinitable
++
++
++trait _BatchShape(_UnaryBatch, Sized):
++    """Dense inputs expose the layout needed by vmap."""
+
+     def ndim(self) -> Int: ...
+
+--- batch/sparse.mojo
++++ batch/sparse.mojo
+@@ -10,7 +10,7 @@
+ from .mapping import _Context, _flat_failure, _scalar_argument, _without_context
+ from ._values import _Values
+ from .shape_errors import shape_size
+-from .value import Batch, _coordinates
++from .value import Batch, _UnaryBatch, _coordinates
+
+
+ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
+@@ -44,7 +44,7 @@
+             self.gap += 1
+
+
+-struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](ImplicitlyCopyable, Sized):
++struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBatch, Sized):
+     """A tensor storing one fill value and the positions that differ from it.
+
+     Positions are zero-based flat indices in row-major order. A single
+@@ -55,6 +55,8 @@
+     Parameters:
+         T: A numeric Batch element type.
+     """
++
++    comptime Element = Self.T
+
+     var _data: ArcPointer[_Entries[Self.T]]
+
+--- batch/functions.mojo
++++ batch/functions.mojo
+@@ -105,7 +105,10 @@
+     betainc as _ball_betainc,
+ )
+ from ._layout import _BroadcastPlan
+-from .value import Batch, _BatchShape, _ElementOf, _Sum, _Quotient, _broadcast_operand, _plan_pair, _shape_of
++from .sparse import SparseBatch, sparse_map
++from ..common._traits import _BatchElement
++from std.builtin.rebind import downcast
++from .value import _UnaryBatch, Batch, _BatchShape, _ElementOf, _Sum, _Quotient, _broadcast_operand, _plan_pair, _shape_of
+ from .mask import Mask
+ from .mapping import vmap, _AxisLevels, _Axes, _Context, _Outputs, _WholeLiteral
+ from .lift import _no_context
+@@ -312,32 +315,54 @@
+ # of the same shape; the families a function lacks have shapes of their own.
+
+
++comptime _UnaryResult[V: _UnaryBatch] = (
++    Batch[_Mapped[V.Element]] if _Batched[V] else SparseBatch[_Mapped[V.Element]]
++)
++
++
++def _apply_unary[
++    V: _UnaryBatch, A: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
++    R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
++    function: def(A, /, *, context: C) raises thin -> R,
++](values: V, context: C) raises -> _UnaryResult[V] where _Context[C]:
++    """After family selection, only the storage determines traversal."""
++    comptime assert R == _Mapped[V.Element]
++    comptime if V == Batch[V.Element]:
++        return rebind_var[_UnaryResult[V]](_map1[function](rebind[Batch[V.Element]](values), context))
++    else:
++        comptime E = downcast[V.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
++        comptime assert V == SparseBatch[E]
++        return rebind_var[_UnaryResult[V]](sparse_map[function](rebind[SparseBatch[E]](values), context=context))
++
++
+ def _unary[
+-    T: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable,
++    V: _UnaryBatch, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable,
+     CV: ImplicitlyCopyable & Deinitable, KV: ImplicitlyCopyable & Deinitable, //,
+     real: def(RV, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
+     ball: def(BV, /, *, context: Optional[BallContext]) raises thin -> Ball,
+     complex: def(CV, /, *, context: _ComplexContextArgument) raises thin -> Complex,
+     complex_ball: def(KV, /, *, context: Optional[BallContext]) raises thin -> ComplexBall,
+-](values: Batch[T], context: _ContextOf[T]) raises -> Batch[_Mapped[T]]:
++](values: V, context: _ContextOf[V.Element]) raises -> _UnaryResult[V]:
++    comptime T = V.Element
+     comptime if T == ComplexBall:
+-        return rebind_var[Batch[_Mapped[T]]](_map1[complex_ball](values, rebind[Optional[BallContext]](context)))
++        return _apply_unary[complex_ball](values, rebind[Optional[BallContext]](context))
+     elif T == Complex:
+-        return rebind_var[Batch[_Mapped[T]]](_map1[complex](values, rebind[_ComplexContextArgument](context)))
++        return _apply_unary[complex](values, rebind[_ComplexContextArgument](context))
+     else:
+         return _real_unary[real, ball](values, context)
+
+
+ def _real_unary[
+-    T: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
++    V: _UnaryBatch, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
+     real: def(RV, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
+     ball: def(BV, /, *, context: Optional[BallContext]) raises thin -> Ball,
+-](values: Batch[T], context: _ContextOf[T]) raises -> Batch[_Mapped[T]]:
++](values: V, context: _ContextOf[V.Element]) raises -> _UnaryResult[V]:
++    comptime T = V.Element
+     comptime if T == Ball:
+-        return rebind_var[Batch[_Mapped[T]]](_map1[ball](values, rebind[Optional[BallContext]](context)))
++        return _apply_unary[ball](values, rebind[Optional[BallContext]](context))
+     else:
+         comptime assert _Real[T], "This function takes Integer, Rational, Float or Ball elements."
+-        return rebind_var[Batch[_Mapped[T]]](_map1[real](values, rebind[Optional[ArithmeticContext]](context)))
++        return _apply_unary[real](values, rebind[Optional[ArithmeticContext]](context))
+
+
+ def _real_unary_pair[
