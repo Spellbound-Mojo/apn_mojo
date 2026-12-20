@@ -112,6 +112,7 @@ Run on High-RAM Linux Colab using the locked environment.
 pixi run --locked bash experiments/unified_math/check.sh --sparse
 pixi run --locked bash experiments/unified_math/bench.sh --sparse
 pixi run --locked bash experiments/unified_math/small.sh
+pixi run --locked bash experiments/unified_math/profile_pairs.sh
 ```
 
 The staging command alone is `bash experiments/unified_math/stage.sh --sparse`.
@@ -180,9 +181,9 @@ entries. With 64 entries it took 2.54% longer, with an increase on every
 core. The dense pair of length 64 took 1.66% longer. The current Float
 kernel computes two rounded values internally. One sparse map shares
 scheduling and input access, but it also stores pairs before collecting
-each component. This benchmark cannot apportion those costs. Keep
-Option B experimental and profile tuple storage, collection and the
-scalar kernel before making a throughput claim.
+each component. The [follow-up profile](PAIR_PROFILE.md) measures those costs
+separately and compares the current collector with two single-pass
+variants. Keep the shared two-pass collector in the experiment.
 
 ### Results for the earlier 31-operation sparse trial
 
