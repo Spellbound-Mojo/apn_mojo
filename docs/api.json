@@ -15030,6 +15030,240 @@
     "_MapArgument"
    ]
   },
+  "batch.SparseBatch": {
+   "aliases": [],
+   "description": "Positions are zero-based flat indices in row-major order. A single\nindex selects a flat position. Multiple indices select one coordinate\nper axis. Copies share immutable storage. Only `to_dense` allocates\nstorage for the whole shape.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "__init__": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Dimensions in axis order. An empty list means rank zero.",
+        "name": "shape",
+        "type": "List[Int]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The value at every position omitted from indices.",
+        "name": "fill",
+        "type": "Self.T",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Strictly increasing nonnegative flat positions.",
+        "name": "indices",
+        "type": "List[Int]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Absolute values at the supplied positions. Entries that\n    match the fill in representation are removed.",
+        "name": "values",
+        "type": "List[Self.T]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "For invalid shapes, positions, counts or storage sizes.",
+      "returns": null,
+      "signature": "def __init__(out self, *, shape: List[Int], fill: Self.T, indices: List[Int] = List[Int](), values: List[Self.T] = List[Self.T](),) raises",
+      "summary": "Build a sparse batch from sorted exceptions to a fill."
+     }
+    ],
+    "fill_value": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The fill, or None when every position is stored or the shape is empty.",
+       "type": "Optional[Self.T]"
+      },
+      "signature": "def fill_value(self) -> Optional[Self.T]",
+      "summary": "The value represented by omitted positions."
+     }
+    ],
+    "from_dense": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The dense batch.",
+        "name": "source",
+        "type": "Batch[Self.T]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The exact representation to omit.",
+        "name": "fill",
+        "type": "Self.T",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "On a checked size error.",
+      "returns": {
+       "doc": "A sparse batch with the same shape and elements.",
+       "type": "Self"
+      },
+      "signature": "def from_dense(source: Batch[Self.T], *, fill: Self.T) raises -> Self",
+      "summary": "Compress a batch in logical order, including a strided view."
+     }
+    ],
+    "indices": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A copy of the sorted row-major indices.",
+       "type": "List[Int]"
+      },
+      "signature": "def indices(self) -> List[Int]",
+      "summary": "The explicit positions."
+     }
+    ],
+    "ndim": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The number of axes.",
+       "type": "Int"
+      },
+      "signature": "def ndim(self) -> Int",
+      "summary": "The rank."
+     }
+    ],
+    "shape": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An independent list of dimensions.",
+       "type": "List[Int]"
+      },
+      "signature": "def shape(self) -> List[Int]",
+      "summary": "The logical shape."
+     }
+    ],
+    "size": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The product of the dimensions, including implicit elements.",
+       "type": "Int"
+      },
+      "signature": "def size(self) -> Int",
+      "summary": "The number of logical elements."
+     }
+    ],
+    "stored_count": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The number of stored exceptions, including any explicit zeros.",
+       "type": "Int"
+      },
+      "signature": "def stored_count(self) -> Int",
+      "summary": "The space used for explicit elements."
+     }
+    ],
+    "to_dense": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Optional upper bound on the number of elements to allocate.",
+        "name": "max_elements",
+        "type": "Optional[Int]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the requested size exceeds the limit or addressable storage.",
+      "returns": {
+       "doc": "A dense batch of the same shape.",
+       "type": "Batch[Self.T]"
+      },
+      "signature": "def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Batch[Self.T]",
+      "summary": "Materialize all logical positions in row-major order."
+     }
+    ],
+    "values": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A copy of the values in the same order as `indices()`.",
+       "type": "List[Self.T]"
+      },
+      "signature": "def values(self) -> List[Self.T]",
+      "summary": "The explicit entries."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "A numeric Batch element type.",
+     "inferred": false,
+     "name": "T",
+     "type": "_BatchElement & ImplicitlyCopyable & Deinitable",
+     "variadic": false
+    }
+   ],
+   "provider": "batch/sparse",
+   "signature": "struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](ImplicitlyCopyable, Sized)",
+   "summary": "A tensor storing one fill value and the positions that differ from it.",
+   "traits": [
+    "Copyable",
+    "ImplicitlyCopyable",
+    "Sized"
+   ]
+  },
   "batch.abs": {
    "description": "",
    "kind": "function",
@@ -19507,6 +19741,130 @@
     }
    ],
    "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.sparse_map": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The sparse batch.",
+       "name": "source",
+       "type": "SparseBatch[E]",
+       "variadic": false
+      }
+     ],
+     "description": "The fill is evaluated once at the first omitted coordinate, when one\nexists. A failed call may be repeated for diagnostics. Results matching\nthe new fill in representation are omitted.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The input element family, inferred.",
+       "inferred": true,
+       "name": "E",
+       "type": "_BatchElement & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The scalar function's argument type, inferred.",
+       "inferred": true,
+       "name": "T",
+       "type": "ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The scalar result family, inferred.",
+       "inferred": true,
+       "name": "R",
+       "type": "_BatchElement & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "A unary scalar function, such as `integer.abs`.",
+       "inferred": false,
+       "name": "function",
+       "type": "def(T) raises thin -> R",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a checked size error or the earliest failing logical element.",
+     "returns": {
+      "doc": "A sparse batch of the same shape.",
+      "type": "SparseBatch[R]"
+     },
+     "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, function: def(T) raises thin -> R, ](source: SparseBatch[E]) raises -> SparseBatch[R]",
+     "summary": "Apply a pure scalar function to a sparse batch of any rank."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "source",
+       "type": "SparseBatch[E]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "C",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "E",
+       "type": "_BatchElement & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "T",
+       "type": "ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "C",
+       "type": "ImplicitlyCopyable & Deinitable & Defaultable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "R",
+       "type": "_BatchElement & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "function",
+       "type": "def(T, /, *, context: C) raises thin -> R",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "SparseBatch[R]"
+     },
+     "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, function: def(T, /, *, context: C) raises thin -> R, ](source: SparseBatch[E], *, context: C = C()) raises -> SparseBatch[R] where _Context[C]",
+     "summary": "Apply a pure unary function such as `float.sin` with its scalar context."
+    }
+   ],
+   "provider": "batch/sparse",
    "summary": ""
   },
   "batch.sqrt": {
@@ -30937,6 +31295,30 @@
       "summary": "Parse an Integer from text; the same contract as the text constructor."
      }
     ],
+    "same_representation": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The value to compare.",
+        "name": "other",
+        "type": "Self",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True when the two exact numbers are equal.",
+       "type": "Bool"
+      },
+      "signature": "def same_representation(self, other: Self) -> Bool",
+      "summary": "Compare exact values for storage, independently of allocation."
+     }
+    ],
     "sign": [
      {
       "args": [],
@@ -32775,6 +33157,30 @@
       },
       "signature": "def round(self) raises -> Integer",
       "summary": "Round to the nearest Integer, and a half to the even neighbour."
+     }
+    ],
+    "same_representation": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The value to compare.",
+        "name": "other",
+        "type": "Self",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True when the two exact numbers are equal.",
+       "type": "Bool"
+      },
+      "signature": "def same_representation(self, other: Self) -> Bool",
+      "summary": "Compare exact values for storage, independently of allocation."
      }
     ],
     "sign": [

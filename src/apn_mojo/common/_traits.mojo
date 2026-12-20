@@ -22,6 +22,10 @@ trait _BatchElement(_MapArgument):
     that searches the list. A family's values are vmap arguments.
     """
 
+    def same_representation(self, other: Self) -> Bool:
+        """Whether either value can replace the other in storage."""
+        ...
+
     @staticmethod
     def _placeholder() -> Self:
         """Zero, without heap storage: it fills a batch position with no
