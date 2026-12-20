@@ -227,6 +227,35 @@ def test_pair_unused_fills_and_logical_errors() raises:
     assert_equal(v.shape(), u.shape())
 
 
+def test_lifted_sin_cos_matches_individual_scalars() raises:
+    var ctx = ArithmeticContext(format=FloatFormat(81))
+    var positions = List[Int]()
+    var values = List[Float]()
+    var fill = Float("0.3125")
+    for i in range(4096):
+        positions.append(i * 2)
+        values.append(-fill if i % 2 == 0 else Float(1))
+    var xs = SparseBatch[Float](shape=[128, 64], fill=fill, indices=positions, values=values)
+    var dense = xs.to_dense()
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            var s, c = math.sin_cos(xs, context=ctx)
+            var ds, dc = math.sin_cos(dense, context=ctx)
+            assert_equal(s.stored_count(), 4096)
+            assert_equal(c.stored_count(), 2048)
+            assert_true(s.fill_value().value().same_representation(float.sin(fill, context=ctx)))
+            assert_true(c.fill_value().value().same_representation(float.cos(fill, context=ctx)))
+            for i in range(len(dense)):
+                var expected_s = float.sin(dense[i], context=ctx)
+                var expected_c = float.cos(dense[i], context=ctx)
+                assert_true(s[i].same_representation(expected_s) and ds[i].same_representation(expected_s))
+                assert_true(c[i].same_representation(expected_c) and dc[i].same_representation(expected_c))
+    finally:
+        set_num_threads(old)
+
+
 def _split(x: Integer) raises -> Tuple[Integer, Integer]:
     if x < 0:
         raise Error(String("negative ", x))

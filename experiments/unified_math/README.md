@@ -2,10 +2,11 @@
 
 The staged [scalar catalog](#scalar-catalog-and-pair-results) generates
 35 operations for scalar, dense and sparse inputs. The four pair operations
-return two independently compressed batches. The library in `src/` stays
-identical to `nightly` at `f092658`. All changes are isolated in the
-experiment. Earlier [small-input measurements](#small-input-follow-up)
-cover the first 31 unary operations.
+return two independently compressed batches. The namespace and sparse pair
+overloads remain staged in `build/unified`. On this branch the library in
+`src/` now [shares sine and cosine evaluation](CALL_PROFILE.md#library-implementation)
+inside the Float scalar function. Measurements below predate that change.
+The catalog used `nightly` at `f092658` as its baseline.
 
 The original two trials compared the public API at `b700110` with a temporary
 package in `build/unified`. The first trial only appends overloads to
@@ -178,15 +179,15 @@ Positive numbers mean longer calls.
 The two staged programs had byte-identical executable `.text` sections.
 The sparse pair saved 14.49% on a constant input and 2.20% with two
 entries. With 64 entries it took 2.54% longer, with an increase on every
-core. The dense pair of length 64 took 1.66% longer. The current Float
-kernel computes two rounded values internally. One sparse map shares
+core. The dense pair of length 64 took 1.66% longer. The original Float
+implementation evaluated the same point kernel twice. One sparse map shares
 scheduling and input access, but it also stores pairs before collecting
 each component. The [follow-up profile](PAIR_PROFILE.md) measures those costs
 separately and compares the current collector with two single-pass
 variants. Keep the shared two-pass collector in the experiment.
 The [scalar profile](CALL_PROFILE.md) compares call order, scalar
 composition and a single sine/cosine kernel evaluation per precision
-step. The last variant exists only in the profiler.
+step. That last variant now runs in the scalar library on this branch.
 
 ### Results for the earlier 31-operation sparse trial
 

@@ -108,6 +108,12 @@ def _round_certified[E: _Enclosure](f: E, target: ArithmeticContext, guard_bits:
         w = _next_precision(p, w)
 
 
+@always_inline
+def _can_round_near(base: Float, tiny: Int, target: ArithmeticContext) -> Bool:
+    """Whether the open interval up to the perturbation misses all rounding boundaries."""
+    return tiny <= base._exponent - max(target.format().precision() + 1, base.precision()) - 3
+
+
 def _round_near(
     base: Float, upward: Bool, tiny: Int, target: ArithmeticContext,
 ) raises -> Optional[_RoundedBinary]:
@@ -135,8 +141,7 @@ def _round_near(
     Raises:
         On a trap.
     """
-    var p = target.format().precision()
-    if tiny > base._exponent - max(p + 1, base.precision()) - 3:
+    if not _can_round_near(base, tiny, target):
         return None
     var step = Float(_rounded=_RoundedBinary(
         1, False, Integer(1), tiny, FloatFormat(1), NumericStatus(),
@@ -146,50 +151,52 @@ def _round_near(
 
 
 trait _PairEnclosure(ImplicitlyCopyable):
-    """A complex function at a fixed exact argument, enclosed part by part at
-    any precision."""
+    """Two outputs that share an enclosure evaluation at each working precision."""
 
-    def enclosure(self, precision: Int) raises -> Tuple[Ball, Ball]:
-        """Balls containing the real and imaginary parts of the exact value."""
-        ...
+    # Ordered scalar results must finish the first operation before reporting
+    # failure of the second. A complex result is one operation.
+    comptime ordered: Bool
 
-    def describe(self) raises -> String:
-        """The function and argument, for the budget error."""
+    def enclosure(self, precision: Int) raises -> Tuple[Ball, Ball]: ...
+
+    def describe(self, first_pending: Bool) raises -> String:
+        """Identify the operation that exhausted the precision budget."""
         ...
 
 
 def _round_certified_pair[E: _PairEnclosure](
     f: E,
-    real_target: ArithmeticContext,
-    imag_target: ArithmeticContext,
+    first_target: ArithmeticContext,
+    second_target: ArithmeticContext,
     guard_bits: Int = 0,
 ) raises -> Tuple[_RoundedBinary, _RoundedBinary]:
-    """Z2 for a complex value: each part correctly rounded in its own context,
-    with the precision schedule and budget of `_round_certified`. A part that
-    certifies is kept while the other needs more precision.
-
-    Past the budget, a part whose enclosure still contains 0 points to a
-    structural zero the function's rules missed, and the error says so."""
-    var p = max(real_target.format().precision(), imag_target.format().precision())
-    var budget = min(real_target._budget(), imag_target._budget())
+    """Certify each part independently, keeping a result through retries of its peer."""
+    var p = max(first_target.format().precision(), second_target.format().precision())
+    var budget = min(first_target._budget(), second_target._budget())
     var w = _initial_precision(p, guard_bits)
-    var real = Optional[_RoundedBinary]()
-    var imag = Optional[_RoundedBinary]()
+    var first = Optional[_RoundedBinary]()
+    var second = Optional[_RoundedBinary]()
     var zero_part = False
     while True:
         if w > budget:
-            var description = f.describe()
+            var description = f.describe(not first)
             if zero_part:
                 description += " (a part's enclosure still contains 0: a structural zero rule is missing)"
             raise _budget_error(description, budget)
         var pair = f.enclosure(w)
-        if not real:
-            real = _certify(pair[0], real_target)
-        if not imag:
-            imag = _certify(pair[1], imag_target)
-        if real and imag:
-            return (_finish_round(real.take(), real_target, False), _finish_round(imag.take(), imag_target, False))
-        zero_part = (not real and _encloses_zero(pair[0])) or (not imag and _encloses_zero(pair[1]))
+        if not first:
+            first = _certify(pair[0], first_target)
+        if not second:
+            second = _certify(pair[1], second_target)
+        if first and second:
+            return (_finish_round(first.take(), first_target, False), _finish_round(second.take(), second_target, False))
+        comptime if E.ordered:
+            # A first-result trap must precede a later retry or budget failure
+            # of the second. The second result stays quiet until both certify.
+            if first:
+                first_target._check_status(first.value().status)
+        else:
+            zero_part = (not first and _encloses_zero(pair[0])) or (not second and _encloses_zero(pair[1]))
         w = _next_precision(p, w)
 
 

@@ -136,6 +136,8 @@ struct _ComplexKernel(_PairEnclosure):
     """A complex function, by code, at exact arguments `x + iy` (and `a + ib`
     for pow)."""
 
+    comptime ordered = False
+
     var code: Int
     var x: Float
     var y: Float
@@ -168,7 +170,8 @@ struct _ComplexKernel(_PairEnclosure):
             result = _ball_acos(z, context=c)
         return (result.real(), result.imag())
 
-    def describe(self) raises -> String:
+    def describe(self, first_pending: Bool = True) raises -> String:
+        _ = first_pending
         return String("complex ", _function_name(self.code), " at Complex(", self.x, ", ", self.y, ")")
 
 

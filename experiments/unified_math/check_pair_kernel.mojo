@@ -3,7 +3,6 @@
 from std.memory import bitcast
 from std.testing import assert_equal, assert_true
 from apn_mojo import ArithmeticContext, Float, FloatFormat, float
-from profile_pairs import _shared
 
 
 def main() raises:
@@ -22,7 +21,7 @@ def main() raises:
                 var bits = (UInt64(sign) << 63) | (UInt64(exponent) << 52) | fraction
                 var x = Float(bitcast[DType.float64](bits), context=ctx)
                 assert_true(x.is_finite() and not x.is_zero())
-                var s, c = _shared(x)
+                var s, c = float.sin_cos(x)
                 assert_true(s.same_representation(float.sin(x)))
                 assert_true(c.same_representation(float.cos(x)))
                 checked += 1

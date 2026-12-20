@@ -20,7 +20,7 @@ from .value import Float
 from .context import ArithmeticContext
 from ._arithmetic import _FloatArgument
 from ._functions import _rootn_float
-from ._elementary import _real_rounded, _atan2_rounded, _pow_rounded
+from ._elementary import _real_rounded, _sin_cos_rounded, _atan2_rounded, _pow_rounded
 from ..ball._kernels import (
     _EXP, _EXPM1, _EXP2, _LOG, _LOG1P, _LOG2, _LOG10, _SIN, _COS, _TAN, _ATAN, _ASIN, _ACOS,
     _SINH, _COSH, _TANH, _ASINH, _ACOSH, _ATANH,
@@ -422,7 +422,8 @@ def sin_cos(value: _FloatArgument, *, context: Optional[ArithmeticContext] = Non
         On a trapped condition, past the budget, or for exact operands without
         a context.
     """
-    return (Float(_rounded=_real_rounded(_SIN, value, context)), Float(_rounded=_real_rounded(_COS, value, context)))
+    var s, c = _sin_cos_rounded(value, context)
+    return (Float(_rounded=s^), Float(_rounded=c^))
 
 
 def atan2(y: _FloatArgument, x: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:

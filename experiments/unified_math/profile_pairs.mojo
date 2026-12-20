@@ -4,15 +4,12 @@ from std.sys import argv, size_of
 from std.testing import assert_equal, assert_raises, assert_true
 from std.time import perf_counter_ns
 from apn_mojo import (
-    ArithmeticContext, Ball, Float, FloatFormat, SparseBatch, cos, float, set_num_threads, sin, sin_cos, sparse_map,
+    ArithmeticContext, Float, FloatFormat, SparseBatch, cos, float, set_num_threads, sin, sin_cos, sparse_map,
 )
 # The profiler needs the exact boundaries on either side of the existing executor.
 from apn_mojo.batch._values import _Values
 from apn_mojo.batch.sparse import _Entries, _collect, _collect_pair, _map
-from apn_mojo.ball._certified import _PairEnclosure, _round_certified_pair
-from apn_mojo.ball._trig import _kernel_sin_cos
-from apn_mojo.float._arithmetic import _FloatArgument, _call_context
-from apn_mojo.float._elementary import _exact_float
+from apn_mojo.float._arithmetic import _FloatArgument
 
 comptime Sparse = SparseBatch[Float]
 comptime Pair = Tuple[Float, Float]
@@ -23,32 +20,6 @@ comptime Context = Optional[ArithmeticContext]
 def _composed(value: _FloatArgument, *, context: Context = None) raises -> Pair:
     """Match float.sin_cos's input adaptation and context, calling each public scalar."""
     return (float.sin(value, context=context), float.cos(value, context=context))
-
-
-@fieldwise_init
-struct _SinCosTrial(_PairEnclosure):
-    """Give the existing pair certification loop both results of the same kernel."""
-
-    var x: Float
-    var budget: Int
-
-    def enclosure(self, precision: Int) raises -> Tuple[Ball, Ball]:
-        return _kernel_sin_cos(self.x, precision, self.budget)
-
-    def describe(self) raises -> String:
-        return String("sin_cos at ", self.x)
-
-
-def _shared(value: _FloatArgument, *, context: Context = None) raises -> Pair:
-    """Benchmark only. Restrict the trial to finite nonzero binary64 with default controls."""
-    if not context and value.value.kind == 1 and value.format and value.format.value() == FloatFormat.binary64():
-        var x = _exact_float(value)
-        if x:
-            var target = _call_context(value, context)
-            var kernel = _SinCosTrial(x.take(), target._budget())
-            var s, c = _round_certified_pair(kernel, target, target)
-            return (Float(_rounded=s^), Float(_rounded=c^))
-    return float.sin_cos(value, context=context)
 
 
 def _pairs[
@@ -119,9 +90,6 @@ def _verify(x: Sparse, pairs: _Values[Pair]) raises -> Int:
     var explicit_s, explicit_c = sparse_map[float.sin_cos](x)
     _check(explicit_s, s)
     _check(explicit_c, c)
-    var shared_s, shared_c = sparse_map[_shared](x)
-    _check(shared_s, s)
-    _check(shared_c, c)
     comptime for i in range(2):
         var a, b = _together[Bool(i)](x, pairs)
         _check(a, s)
@@ -163,13 +131,10 @@ def _time[mode: StaticString](
     x: Sparse, slots: List[Float], pairs: _Values[Pair], s: _Values[Float], c: _Values[Float],
     stored: Int, repetitions: Int,
 ) raises:
-    comptime one_loop = (
-        mode == "interleaved" or mode == "scalar_composed" or mode == "scalar_pair" or mode == "scalar_shared"
-    )
-    comptime mapping = mode == "map" or mode == "map_pair" or mode == "map_composed" or mode == "map_shared"
+    comptime one_loop = mode == "interleaved" or mode == "scalar_composed" or mode == "scalar_pair"
     var n = repetitions
     var expected = stored
-    comptime if mode == "pack" or mode == "pack_pair" or mapping:
+    comptime if mode == "pack" or mode == "pack_pair" or mode == "map" or mode == "map_pair" or mode == "map_composed":
         expected = 2
     comptime if mode == "scalar" or one_loop:
         expected = 2 * len(slots)
@@ -192,8 +157,6 @@ def _time[mode: StaticString](
                     pair = (float.sin(v), float.cos(v))
                 elif mode == "scalar_composed":
                     pair = _composed(v)
-                elif mode == "scalar_shared":
-                    pair = _shared(v)
                 else:
                     pair = float.sin_cos(v)
                 checksum += Int(pair[0].is_finite()) + Int(pair[1].is_finite())
@@ -204,8 +167,6 @@ def _time[mode: StaticString](
             checksum += _observe(a, b)
         elif mode == "map_composed":
             checksum += _observe(_pairs[_composed](x))
-        elif mode == "map_shared":
-            checksum += _observe(_pairs[_shared](x))
         elif mode == "map_pair":
             checksum += _observe(_pairs[float.sin_cos](x))
         else:
@@ -224,8 +185,6 @@ def _time[mode: StaticString](
                 result = sparse_map[float.sin_cos](x)
             elif mode == "full_composed":
                 result = sparse_map[_composed](x)
-            elif mode == "full_shared":
-                result = sparse_map[_shared](x)
             else:
                 comptime assert mode == "full_together" or mode == "full_reserve"
                 result = _together[mode == "full_reserve"](x, _pairs(x))
@@ -236,9 +195,9 @@ def _time[mode: StaticString](
 
 
 comptime MODES = (
-    "scalar", "interleaved", "scalar_composed", "scalar_pair", "scalar_shared", "pack", "pack_pair",
-    "map", "map_composed", "map_pair", "map_shared", "collect", "collect_pair", "together", "reserve",
-    "full", "full_pair", "full_explicit", "full_composed", "full_shared", "full_together", "full_reserve",
+    "scalar", "interleaved", "scalar_composed", "scalar_pair", "pack", "pack_pair",
+    "map", "map_composed", "map_pair", "collect", "collect_pair", "together", "reserve",
+    "full", "full_pair", "full_explicit", "full_composed", "full_together", "full_reserve",
 )
 
 
@@ -278,7 +237,6 @@ def _sample(x: Sparse, reps: Int, reverse: Bool, *, mixed: Bool = False) raises:
     var pairs = _pairs(x)
     var s, c = _singles(x)
     var composed = _pairs[_composed](x)
-    var shared = _pairs[_shared](x)
     var stored = _verify(x, pairs)
     ref data = x._data[]
     var slots = data.values.copy()
@@ -286,7 +244,6 @@ def _sample(x: Sparse, reps: Int, reverse: Bool, *, mixed: Bool = False) raises:
         slots.insert(data.gap, data.fill.value())
     assert_equal(len(pairs), len(slots))
     assert_equal(len(composed), len(slots))
-    assert_equal(len(shared), len(slots))
     assert_equal(len(s), len(slots))
     assert_equal(len(c), len(slots))
     for i in range(len(slots)):
@@ -294,8 +251,6 @@ def _sample(x: Sparse, reps: Int, reverse: Bool, *, mixed: Bool = False) raises:
         assert_true(pairs[i][1].same_representation(c[i]))
         assert_true(composed[i][0].same_representation(s[i]))
         assert_true(composed[i][1].same_representation(c[i]))
-        assert_true(shared[i][0].same_representation(s[i]))
-        assert_true(shared[i][1].same_representation(c[i]))
     if reps == 0:
         return
     print("case", x.stored_count(), stored, len(slots), Int(mixed))
@@ -324,8 +279,6 @@ def main() raises:
             _ = sparse_map[_composed](bad, context=trap)
         with assert_raises(contains="mapped index 1"):
             _ = sparse_map[float.sin_cos](bad, context=trap)
-        with assert_raises(contains="mapped index 1"):
-            _ = sparse_map[_shared](bad, context=trap)
         var target = ArithmeticContext(format=FloatFormat(87))
         var exact = Sparse(shape=[5], fill=v, indices=[0, 3], values=[zero, negative])
         var a, b = sparse_map[_composed](exact, context=target)
@@ -333,9 +286,6 @@ def main() raises:
         _check(a, r)
         _check(b, t)
         assert_equal(a[0].precision(), 87)
-        var shared_s, shared_c = sparse_map[_shared](exact, context=target)
-        _check(shared_s, r)
-        _check(shared_c, t)
         var edges = List[Float]()
         var positions = List[Int]()
         for text in ["0x1p-1074", "-0x1p-1022", "0x1p-60", "0.5", "1.5707963267948966", "0x1p+900"]:

@@ -13,8 +13,7 @@ import time
 COMPARISONS = (
     ("scalar", "scalar_pair"), ("scalar", "interleaved"), ("interleaved", "scalar_pair"),
     ("interleaved", "scalar_composed"), ("scalar_composed", "scalar_pair"),
-    ("grouped", "alternating"), ("scalar_pair", "scalar_shared"), ("map_pair", "map_shared"),
-    ("full_explicit", "full_shared"), ("full", "full_shared"),
+    ("grouped", "alternating"),
     ("pack", "pack_pair"), ("map", "map_pair"), ("map_composed", "map_pair"),
     ("full_composed", "full_explicit"), ("full_explicit", "full_pair"),
     ("collect", "collect_pair"), ("collect_pair", "together"), ("together", "reserve"),

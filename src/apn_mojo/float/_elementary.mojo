@@ -32,9 +32,9 @@ from ._input import _FloatInput
 from ..integer._word_math import _trailing_zero_bits
 from ..ball.value import Ball, _BallArgument
 from ..ball.context import BallContext
-from ..ball._certified import _Enclosure, _round_certified, _round_near
+from ..ball._certified import _Enclosure, _round_certified, _round_certified_pair, _can_round_near, _round_near
 from ..ball._kernels import (
-    _RealKernel, _integral, _power_of_two, _power_of_ten,
+    _RealKernel, _SinCosKernel, _integral, _power_of_two, _power_of_ten,
     _SQRT, _EXP, _EXPM1, _EXP2, _LOG, _LOG1P, _LOG2, _LOG10, _SIN, _COS, _TAN, _ATAN, _ASIN, _ACOS,
     _SINH, _COSH, _TANH, _ASINH, _ACOSH, _ATANH, _POW, _ATAN2, _ROOTN,
     _PI, _HALF_PI, _QUARTER_PI, _THREE_QUARTER_PI, _function_name,
@@ -172,6 +172,20 @@ def _has_tiny_form(code: Int) -> Bool:
     return code == _EXP or code == _EXP2 or code == _COS or code == _COSH or code == _EXPM1 or code == _LOG1P or code == _SIN or code == _ATAN or code == _TANH or code == _ASINH or code == _TAN or code == _ASIN or code == _SINH or code == _ATANH
 
 
+@always_inline
+def _real_at_zero(code: Int, negative: Bool, target: ArithmeticContext) raises -> _RoundedBinary:
+    """Zero-input rules shared by unary functions and paired outputs."""
+    if code == _EXP or code == _EXP2 or code == _COS or code == _COSH:
+        return _exactly(Integer(1), target)
+    if code == _LOG or code == _LOG2 or code == _LOG10:
+        return _special(2, True, 8, target)
+    if code == _ACOS:
+        return _signed_constant(_HALF_PI, False, target)
+    if code == _ACOSH:
+        return _invalid(target)
+    return _special(0, negative, 0, target)
+
+
 def _real_rounded(
     code: Int, value: _FloatArgument, context: Optional[ArithmeticContext], guard_bits: Int = 0,
 ) raises -> _RoundedBinary:
@@ -181,17 +195,8 @@ def _real_rounded(
     if v.kind == 3:
         return _special(3, False, 0, target)
     var negative = v.negative
-    # Zeros.
     if v.kind == 0:
-        if code == _EXP or code == _EXP2 or code == _COS or code == _COSH:
-            return _exactly(Integer(1), target)
-        if code == _LOG or code == _LOG2 or code == _LOG10:
-            return _special(2, True, 8, target)
-        if code == _ACOS:
-            return _signed_constant(_HALF_PI, False, target)
-        if code == _ACOSH:
-            return _invalid(target)
-        return _special(0, negative, 0, target)
+        return _real_at_zero(code, negative, target)
     # Infinities.
     if v.kind == 2:
         if code == _EXP or code == _EXP2:
@@ -307,6 +312,31 @@ def _real_rounded(
     if target.format()._is_exact():
         raise _inexact_error(_function_name(code))
     return _round_certified(_RealKernel.unary(code, x, target._budget()), target, guard_bits)
+
+
+def _sin_cos_rounded(
+    value: _FloatArgument, context: Optional[ArithmeticContext], guard_bits: Int = 0,
+) raises -> Tuple[_RoundedBinary, _RoundedBinary]:
+    """Share one point kernel while preserving the semantics of sine followed by cosine."""
+    var target = _call_context(value, context)
+    if value.value.kind == 0:
+        var negative = value.value.negative
+        return (_real_at_zero(_SIN, negative, target), _real_at_zero(_COS, negative, target))
+    if value.value.kind == 1:
+        var point = _exact_float(value)
+        if point and not target.format()._is_exact():
+            ref x = point.value()
+            # Each shortcut can decide its own result without spending any
+            # precision budget. Let the scalar path handle either in order.
+            if x._exponent >= 0 or not (
+                _can_round_near(x, _tiny(_SIN, x)[1], target)
+                or _can_round_near(_unit(False), _tiny(_COS, x)[1], target)
+            ):
+                return _round_certified_pair(_SinCosKernel(x, target._budget()), target, target, guard_bits)
+
+    # Infinities, NaNs, tiny arguments, exact working arithmetic and non-dyadic
+    # rationals retain the existing scalar rules and error order.
+    return (_real_rounded(_SIN, value, context, guard_bits), _real_rounded(_COS, value, context, guard_bits))
 
 
 def _atan2_rounded(

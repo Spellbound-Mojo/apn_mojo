@@ -1,13 +1,98 @@
 # Where sparse sine and cosine spend time
 
-**Keep the two-pass sparse collector. Share the numerical work inside
-the Float scalar kernel.** With 64 repeated nonzero entries this trial
-reduced full sparse call time by 45–47%. Merely changing the spelling
-of the two scalar calls gave no consistent improvement. The shared
-kernel is a benchmark callback only. The staged package and the library
-still use the original scalar function.
+## Library implementation
 
-## Results on High-RAM Colab
+The [Float scalar function](../../src/apn_mojo/float/elementary.mojo)
+now computes the sine and cosine enclosures together at each working
+precision. The [rounding driver](../../src/apn_mojo/ball/_certified.mojo)
+retains a certified component while its peer needs more precision.
+Dense and sparse callers inherit this change through their existing
+scalar callbacks. The executor, tuple buffer, fill handling and two-pass
+collector are unchanged.
+
+- The [scalar dispatcher](../../src/apn_mojo/float/_elementary.mojo)
+  shares the kernel for finite nonzero points with an exact binary
+  representation, including dyadic rationals in a supplied context.
+  It selects the output format once for signed zeros and reuses the
+  unary zero rules. Tiny inputs eligible for either shortcut, infinities,
+  NaNs, exact working arithmetic and other rationals keep the individual
+  rules.
+- Sine has priority. A sine trap takes effect even if cosine still
+  needs more precision. If the budget runs out, the error names the
+  first unfinished operation. Complex functions retain their original
+  rule of certifying both components before applying traps.
+- The [scalar tests](../../tests/test_elementary.mojo) check values and
+  flags in 1,370 sine and cosine MPFR cases, five rounding modes,
+  different precisions, narrow exponents and both retry orders.
+  [Lifted tests](test_sparse_unified.mojo) compare each output with
+  scalar references, including independent pruning, on one and four
+  workers.
+
+### Timings for the integrated scalar function
+
+Mojo 1.3.0 (421b1046) on High-RAM Linux x86-64 Colab, AMD EPYC 7B12,
+`-O3`, floating-point contraction disabled. The two callbacks in
+[the driver](profile_pairs.mojo) use the same adapted argument and
+`sparse_map`. The reference calls `float.sin` and `float.cos`. The pair
+calls `float.sin_cos`. Both collect and release both sparse outputs.
+The table gives median microseconds and the median paired change over
+80 measurements per case on four physical cores, one worker at a time.
+
+| Stored inputs | Separate calls (µs) | Pair (µs) | Change |
+|---|---:|---:|---:|
+| Zero fill only | 0.357 | 0.342 | −4.23% |
+| 2 | 4.762 | 2.892 | −39.21% |
+| 64 repeated | 115.592 | 65.160 | −43.56% |
+| 64 varied | 146.601 | 79.744 | −45.55% |
+| 1,024 repeated | 1,835.619 | 1,030.255 | −44.15% |
+| 4,096 repeated | 7,389.226 | 4,156.683 | −43.79% |
+| 64, half negative zero | 63.239 | 36.847 | −41.73% |
+| 4,096, all negative zero | 592.715 | 549.290 | −7.91% |
+
+At 64 repeated entries the scalar loop took 46.58% less time and the
+mapper before collection took 45.98% less. The middle half of full-call
+savings spanned 42.87–44.27%. The unified expression `sin_cos(x)`
+also took 43.56% less time than two independent root calls.
+
+Run the [profiling commands](PAIR_PROFILE.md#reproduce-on-high-ram-linux-colab)
+with the current checkout. Compare `scalar_composed` with `scalar_pair`,
+`map_composed` with `map_pair` and `full_composed` with `full_explicit`.
+The `--check-kernel` option now checks the public scalar implementation.
+Keep measurements from different builds separate.
+
+### Lifted calls and verification
+
+A separate Colab timing run used the same machine after all builds
+finished. It compared the staged `sin_cos(x)` with the same dense or
+sparse mapper calling the two scalar functions. It cycled through
+64 exact binary fractions `(2*i - 63) / 16` to make 4,096 inputs.
+The sparse case used the even positions of an 8,192-element vector
+with a positive-zero fill. Each measurement averaged three calls.
+The process ran on four physical cores, alternating the order of the
+two implementations and keeping 20 paired observations after two
+warmups. The table shows median milliseconds and median paired change.
+
+| Layout | Workers | Separate calls (ms) | Pair (ms) | Change |
+|---|---:|---:|---:|---:|
+| Dense | 1 | 9.114 | 4.732 | −48.06% |
+| Sparse | 1 | 9.452 | 5.090 | −45.99% |
+| Dense | 4 | 3.192 | 1.884 | −40.61% |
+| Sparse | 4 | 3.518 | 2.134 | −36.46% |
+
+All 314 repository tests, 48 staged tests and four catalog checks
+passed. AddressSanitizer covered 47 tests and the profiler. The
+binary64 exponent check matched both outputs on all 8,184 normal
+inputs. These measurements cover one Linux x86-64 VM. The integrated
+implementation has no ARM64 timings yet.
+
+## Original benchmark trial
+
+Commit `7427cb8` contains the earlier benchmark-only callback `_shared`.
+The following measurements and disassembly refer to that commit. The
+trial reduced full sparse time by 45–47% on 64 repeated nonzero entries.
+Changing the spelling of the scalar calls gave no consistent improvement.
+
+### Trial results on High-RAM Colab
 
 Stable Mojo 1.3.0 (421b1046) on Linux x86-64 with `-O3` and floating-point
 contraction disabled. Both VMs used one APN worker. The final driver
@@ -37,7 +122,7 @@ small increase on both hosts. Call order can account for a small gap
 without any sparse storage. These controls do not identify a specific
 hardware cause.
 
-### End-to-end sparse calls
+### End-to-end sparse calls in the trial
 
 The times below are medians for `sparse_map[float.sin_cos]` and
 `sparse_map[_shared]`. The percentage uses matched observations,
@@ -60,7 +145,7 @@ independent root calls, the trial saved 46.59% and 44.45% respectively.
 The zero-only workloads exercise the fallback. They include the extra
 dispatch with no calculation to share.
 
-## Controlled comparisons
+### Controlled comparisons in the trial
 
 The [original profile](PAIR_PROFILE.md) changed both the spelling of
 the scalar calls and their order. The [expanded driver](profile_pairs.mojo)
@@ -86,8 +171,8 @@ on alternate runs.
   `sparse_map[float.sin_cos](x)`. Both include the same output release,
   fill handling and pruning.
 
-The [Float implementation](../../src/apn_mojo/float/elementary.mojo)
-rounds the two results with separate calls to `_real_rounded`. On the
+The original [Float implementation](../../src/apn_mojo/float/elementary.mojo)
+rounded the two results with separate calls to `_real_rounded`. On the
 ordinary finite point path, [each call](../../src/apn_mojo/ball/_kernels.mojo)
 computes `_kernel_sin_cos` and selects one of its two enclosures.
 The trial passes both to the existing
@@ -95,15 +180,15 @@ The trial passes both to the existing
 At each working precision it calls the kernel once. An output that
 already rounds unambiguously is kept if the other needs more precision.
 
-## Scope and reproduction
+### Trial scope and reproduction
 
 Follow the [Colab commands](PAIR_PROFILE.md#reproduce-on-high-ram-linux-colab)
-with the updated driver and runner. Use `--combine` only for runs of
-one binary on the same VM. The varied 64-entry case uses the exact
+from commit `7427cb8` to reproduce the original trial. Use `--combine`
+only for runs of one binary on the same VM. The varied 64-entry case uses the exact
 binary fractions `(2*i - 63) / 16` in increasing order. The repeated
 case uses 0.3125. Both include one additional call on the zero fill.
 
-The shared calculation is restricted to finite nonzero binary64
+The trial restricted the shared calculation to finite nonzero binary64
 inputs with implicit context. Zeros, special values, other formats and
 explicit contexts delegate to the original scalar function. The
 driver checks both outputs against separate sine and cosine calls,
@@ -128,13 +213,3 @@ has no subnormal values. The check verifies the conversion of the
 smallest and largest positive native subnormals separately. Agreement
 with the existing scalar functions is a regression check. They use the
 same underlying trigonometric kernel.
-
-## Before integration
-
-Keep the scalar function as the only entry point for this optimization.
-Retain the existing zero and tiny-argument shortcuts. Generalizing the
-pair certification loop needs care with traps and budget diagnostics.
-The existing sine call can raise before cosine starts, whereas the
-complex pair driver waits for both parts to certify. Check that order,
-precision retries, rounding modes and exact operands before broadening
-the trial. Dense and threaded throughput and macOS ARM64 remain untested.

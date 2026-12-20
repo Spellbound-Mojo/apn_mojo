@@ -22,7 +22,7 @@ from ..integer._word_math import _trailing_zero_bits
 from .context import BallContext
 from .value import Ball, _BallArgument
 from ._arithmetic import _hull, _directed, _scale2, _product, _negate
-from ._certified import _Enclosure
+from ._certified import _Enclosure, _PairEnclosure
 from ._constants import _pi, _e, _ln2, _log2_10, _euler_gamma, _catalan
 from ._exp import _kernel_exp, _kernel_expm1, _kernel_exp2, _kernel_sinh, _kernel_cosh, _kernel_tanh
 from ._log import _kernel_log, _kernel_log1p, _kernel_log2, _kernel_log10, _kernel_asinh, _kernel_acosh, _kernel_atanh
@@ -164,6 +164,22 @@ def _point_kernel(code: Int, x: Float, y: Float, n: Int, w: Int, budget: Int) ra
     if _is_constant(code):
         return _constant_kernel(code, w)
     raise Error(String("No kernel for function code ", code))
+
+
+@fieldwise_init
+struct _SinCosKernel(_PairEnclosure):
+    """Both point enclosures, with the same diagnostics as the individual functions."""
+
+    comptime ordered = True
+
+    var x: Float
+    var budget: Int
+
+    def enclosure(self, precision: Int) raises -> Tuple[Ball, Ball]:
+        return _kernel_sin_cos(self.x, precision, self.budget)
+
+    def describe(self, first_pending: Bool) raises -> String:
+        return _RealKernel.unary(_SIN if first_pending else _COS, self.x, self.budget).describe()
 
 
 @fieldwise_init

@@ -10,8 +10,9 @@ from apn_mojo import float
 from apn_mojo import ball
 from apn_mojo import exp, sin_cos, rootn, atan2
 from apn_mojo.float.status import NumericStatus
+from apn_mojo.float.context import _exact_context
 from apn_mojo.float._rounding import _RoundedBinary
-from apn_mojo.float._elementary import _real_rounded, _pow_rounded, _atan2_rounded
+from apn_mojo.float._elementary import _real_rounded, _sin_cos_rounded, _pow_rounded, _atan2_rounded
 from apn_mojo.float._functions import _rootn_float
 from apn_mojo.ball._kernels import (
     _EXP, _EXPM1, _EXP2, _LOG, _LOG1P, _LOG2, _LOG10, _SIN, _COS, _TAN, _ATAN, _ASIN, _ACOS,
@@ -120,6 +121,10 @@ def test_correct_rounding_against_mpfr() raises:
         var description = line
         assert_true(_matches(result, fields, at, p), String(name, " value: ", description, " got ", Float(_rounded=result)))
         assert_equal(_flags(result.status), fields[at + 4], String(name, " flags: ", description))
+        if name == "sin" or name == "cos":
+            var pair = _sin_cos_rounded(args[0], context)
+            var part = pair[0] if name == "sin" else pair[1]
+            assert_true(_matches(part, fields, at, p) and part.status == result.status, String("sin_cos: ", description))
         if index % 7 == 0 and name != "rootn":
             var retried = _evaluate(name, args, n, context, 1)
             assert_true(_matches(retried, fields, at, p) and retried.status == result.status, String(name, " retry: ", description))
@@ -260,6 +265,8 @@ def test_domains_and_budgets() raises:
     var huge = Float(Integer(1) << 1000000, context=ArithmeticContext(format=FloatFormat(53)))
     with assert_raises(contains="precision budget exceeded: sin"):
         _ = float.sin(huge, context=ArithmeticContext(format=FloatFormat(53)))
+    with assert_raises(contains="precision budget exceeded: sin at"):
+        _ = float.sin_cos(huge)
     var unit = ball.sin(Ball(huge))
     assert_true(unit.midpoint().is_zero() and unit.radius() == Float(1))
     # A tight budget raises at once for any non-exact input.
@@ -284,6 +291,65 @@ def test_exact_rationals_and_dispatch() raises:
     assert_true(pair[0] == float.sin(Float(1)) and pair[1] == float.cos(Float(1)))
     assert_true(rootn(Float(-27), 3) == Float(-3))
     assert_true(atan2(Float(0), Float(-1)) == float.atan2(Float(0), Float(-1)))
+
+
+def test_sin_cos_ordered_retries() raises:
+    # At 54 working bits only sine certifies for the first input and
+    # only cosine for the second. A second-result trap must wait for sine.
+    var fmt = FloatFormat(53)
+    var tight = ArithmeticContext(format=fmt, max_precision=54)
+    var trap = ArithmeticContext(format=fmt, max_precision=54, trap_inexact=True)
+    var sine_first = Float("1.25390625")
+    var cosine_first = Float("1.7265625")
+    with assert_raises(contains="precision budget exceeded: cos at"):
+        _ = _sin_cos_rounded(sine_first, tight, guard_bits=1)
+    with assert_raises(contains="trapped inexact"):
+        _ = _sin_cos_rounded(sine_first, trap, guard_bits=1)
+    with assert_raises(contains="precision budget exceeded: sin at"):
+        _ = _sin_cos_rounded(cosine_first, trap, guard_bits=1)
+    var ctx = ArithmeticContext(format=fmt)
+    for x in [sine_first, cosine_first]:
+        var s, c = _sin_cos_rounded(x, ctx, guard_bits=1)
+        var ref_s = _real_rounded(_SIN, x, ctx)
+        var ref_c = _real_rounded(_COS, x, ctx)
+        assert_true(s.status == ref_s.status and c.status == ref_c.status)
+        assert_true(Float(_rounded=s^).same_representation(Float(_rounded=ref_s^)))
+        assert_true(Float(_rounded=c^).same_representation(Float(_rounded=ref_c^)))
+
+
+def test_sin_cos_contexts_and_shortcuts() raises:
+    var tiny = Float("-0x1p-500")
+    var zero = Float.zero(negative=True)
+    for mode in _modes():
+        var tight = ArithmeticContext(format=FloatFormat(53), rounding=mode, max_precision=1)
+        for x in [tiny, zero, Float.infinity(), Float.nan()]:
+            var s, c = float.sin_cos(x, context=tight)
+            assert_true(s.same_representation(float.sin(x, context=tight)))
+            assert_true(c.same_representation(float.cos(x, context=tight)))
+        # Only sine underflows in this narrow format. Check each status
+        # even when a directed mode rounds the result away from zero.
+        var narrow = ArithmeticContext(format=FloatFormat(24, emin=-1), rounding=mode)
+        var small = Float("-0.0625")
+        var low, high = _sin_cos_rounded(small, narrow)
+        assert_true(low.status.underflow() and not high.status.underflow())
+        assert_true(Float(_rounded=low^).same_representation(float.sin(small, context=narrow)))
+        assert_true(Float(_rounded=high^).same_representation(float.cos(small, context=narrow)))
+        for p in [2, 24, 53, 113, 257]:
+            var ctx = ArithmeticContext(format=FloatFormat(p), rounding=mode)
+            for q in [Rational(1, 3), Rational(-5, 16), Rational(9, 1)]:
+                var s, c = float.sin_cos(q, context=ctx)
+                assert_true(s.same_representation(float.sin(q, context=ctx)))
+                assert_true(c.same_representation(float.cos(q, context=ctx)))
+    with assert_raises(contains="Exact operands do not select a Float format"):
+        _ = float.sin_cos(Rational(1, 3))
+    with assert_raises(contains="Cannot compute sin exactly"):
+        _ = float.sin_cos(Float(1), context=_exact_context())
+    with assert_raises(contains="precision budget exceeded: sin at"):
+        _ = float.sin_cos(Float(1), context=ArithmeticContext(max_precision=1))
+    with assert_raises(contains="trapped invalid"):
+        _ = float.sin_cos(Float.infinity(), context=ArithmeticContext(trap_invalid=True))
+    with assert_raises(contains="trapped underflow"):
+        _ = float.sin_cos(tiny, context=ArithmeticContext(format=FloatFormat(24, emin=-20), trap_underflow=True))
 
 
 def test_determinism_through_vmap() raises:
