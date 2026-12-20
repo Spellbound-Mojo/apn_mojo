@@ -60,30 +60,45 @@
  from .mask import Mask
  from .mapping import vmap, _AxisLevels, _Axes, _Context, _Outputs, _WholeLiteral
  from .lift import _no_context
-@@ -312,32 +315,54 @@
- # of the same shape; the families a function lacks have shapes of their own.
+@@ -213,14 +216,30 @@
+     return result^ if len(plan.shape) else result.reshape(plan.shape)
 
 
-+comptime _UnaryResult[V: _UnaryBatch] = (
-+    Batch[_Mapped[V.Element]] if _Batched[V] else SparseBatch[_Mapped[V.Element]]
++# Exclude mapped operands explicitly so generic dense calls can never
++# also select a sparse diagnostic during overload resolution.
++comptime _Sparse[V: AnyType] = conforms_to(V, _UnaryBatch) and not conforms_to(V, _MapArgument)
++comptime _Stored[V: _UnaryBatch, R: _BatchElement & ImplicitlyCopyable & Deinitable] = (
++    Batch[R] if _Batched[V] else SparseBatch[R]
 +)
++comptime _UnaryResult[V: _UnaryBatch] = _Stored[V, _Mapped[V.Element]]
 +
 +
-+def _apply_unary[
-+    V: _UnaryBatch, A: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
-+    R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
-+    function: def(A, /, *, context: C) raises thin -> R,
-+](values: V, context: C) raises -> _UnaryResult[V] where _Context[C]:
-+    """After family selection, only the storage determines traversal."""
-+    comptime assert R == _Mapped[V.Element]
-+    comptime if V == Batch[V.Element]:
-+        return rebind_var[_UnaryResult[V]](_map1[function](rebind[Batch[V.Element]](values), context))
+ def _map1[
+     V: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
+-    R: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable & Deinitable, //,
++    R: _BatchElement & ImplicitlyCopyable & Deinitable, X: _UnaryBatch, //,
+     function: def(V, /, *, context: C) raises thin -> R,
+-](values: Batch[E], context: C) raises -> Batch[R] where _Context[C]:
+-    var plan = _BroadcastPlan(values.shape())
+-    var result = vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
+-    return _mapped_result(plan, rebind_var[Batch[R]](result^))
++](source: X, context: C) raises -> _Stored[X, R] where _Context[C]:
++    """Use the selected scalar function with the input's storage."""
++    comptime if X == Batch[X.Element]:
++        ref values = rebind[Batch[X.Element]](source)
++        var plan = _BroadcastPlan(values.shape())
++        var result = vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
++        return rebind_var[_Stored[X, R]](_mapped_result(plan, rebind_var[Batch[R]](result^)))
 +    else:
-+        comptime E = downcast[V.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
-+        comptime assert V == SparseBatch[E]
-+        return rebind_var[_UnaryResult[V]](sparse_map[function](rebind[SparseBatch[E]](values), context=context))
-+
-+
++        comptime E = downcast[X.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
++        comptime assert X == SparseBatch[E]
++        return rebind_var[_Stored[X, R]](sparse_map[function](rebind[SparseBatch[E]](source), context=context))
+
+
+ def _map1_pair[
+@@ -313,31 +332,33 @@
+
+
  def _unary[
 -    T: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable,
 +    V: _UnaryBatch, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable,
@@ -97,10 +112,10 @@
 +    comptime T = V.Element
      comptime if T == ComplexBall:
 -        return rebind_var[Batch[_Mapped[T]]](_map1[complex_ball](values, rebind[Optional[BallContext]](context)))
-+        return _apply_unary[complex_ball](values, rebind[Optional[BallContext]](context))
++        return rebind_var[_UnaryResult[V]](_map1[complex_ball](values, rebind[Optional[BallContext]](context)))
      elif T == Complex:
 -        return rebind_var[Batch[_Mapped[T]]](_map1[complex](values, rebind[_ComplexContextArgument](context)))
-+        return _apply_unary[complex](values, rebind[_ComplexContextArgument](context))
++        return rebind_var[_UnaryResult[V]](_map1[complex](values, rebind[_ComplexContextArgument](context)))
      else:
          return _real_unary[real, ball](values, context)
 
@@ -115,11 +130,11 @@
 +    comptime T = V.Element
      comptime if T == Ball:
 -        return rebind_var[Batch[_Mapped[T]]](_map1[ball](values, rebind[Optional[BallContext]](context)))
-+        return _apply_unary[ball](values, rebind[Optional[BallContext]](context))
++        return rebind_var[_UnaryResult[V]](_map1[ball](values, rebind[Optional[BallContext]](context)))
      else:
          comptime assert _Real[T], "This function takes Integer, Rational, Float or Ball elements."
 -        return rebind_var[Batch[_Mapped[T]]](_map1[real](values, rebind[Optional[ArithmeticContext]](context)))
-+        return _apply_unary[real](values, rebind[Optional[ArithmeticContext]](context))
++        return rebind_var[_UnaryResult[V]](_map1[real](values, rebind[Optional[ArithmeticContext]](context)))
 
 
  def _real_unary_pair[

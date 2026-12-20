@@ -2,7 +2,9 @@
 
 The latest [sparse unary trial](#sparse-unary-experiment) builds on
 `nightly` at `f092658`. It adds 31 sparse operations to the staged namespace.
-The checked-in library under `src/` stays identical to that commit.
+The [small-input follow-up](#small-input-follow-up) tests whether the
+namespace itself adds work. The checked-in library under `src/` stays
+identical to that commit.
 
 The original two trials compared the public API at `b700110` with a temporary
 package in `build/unified`. The first trial only appends overloads to
@@ -55,10 +57,10 @@ exception each. The caller can inspect the result without materializing it.
    just the element type. Sparse inputs do not implement the dense layout
    interface. Scalar calls continue to use the original overloads.
 3. `unary.patch` adapts the existing `_unary` and `_real_unary` selectors.
-   Once a selector has chosen the scalar function, `_apply_unary` checks
-   the storage type at compile time and delegates to the existing dense
-   `_map1` or `sparse_map`. Both still use the same worker pool. No new
-   numeric implementation, loop over tensor elements or scheduler is needed.
+   Once a selector has chosen the scalar function, `_map1` selects storage
+   at compile time. Dense inputs take its existing `vmap` path and sparse
+   inputs go to `sparse_map`. Both use the same indexed executor. The
+   selector never has to choose a layout or schedule work.
 4. The independent calls in `test_sparse_unified.mojo` cover all 31 matched
    names. Staging checks for missing or extra names. The reference values
    come from direct scalar calls. The tests exercise all six input families,
@@ -83,10 +85,9 @@ historical measurements below predate the five added sparse workloads.
   families, result arity and context rules, with one source of truth for
   documentation and generated signatures. The patch is for isolated testing.
 - Tuples, Boolean masks, reductions and binary broadcasting need their own
-  output and alignment contracts. Sparse `sin_cos(x)` and `add(x, x)` fail
-  compilation today. Their diagnostic comes from the attempted Float
-  conversion. Provide a direct explanation of unsupported storage before
-  promoting this namespace.
+  output and alignment contracts. Unsupported sparse calls in the matched
+  math surface now fail with [operation-specific diagnostics](#unsupported-sparse-calls).
+  Reductions and `batch.where` are outside the generated surface.
 - Keep the existing `value=` scalar and `values=` batch keyword spellings
   for the trial. Resolve that convention and regenerate the public API
   inventory and documentation before rolling out a namespace change.
@@ -148,8 +149,117 @@ On this host, the largest paired median increase was 5.09% for a dense
 vector containing one zero. The chained sparse case took 2.41% longer.
 Both increased on all four cores. These measurements include code layout
 and the surrounding benchmark. They do not isolate dispatch cost.
-Keep the experiment separate until a second host and isolated small-call
-benchmarks clarify those changes. macOS ARM64 remains untested.
+Those results motivated the follow-up below. macOS ARM64 remains untested.
+
+### Unsupported sparse calls
+
+With `--sparse`, the generator covers the 46 unsupported signatures
+across 37 operation names in the root and `batch` namespaces. Only a
+mapped operand can trigger a sparse diagnostic. Contexts and branch
+numbers cannot. Sparse inputs remain outside the dense map argument
+trait, keeping the rejection overloads disjoint from valid generic calls.
+
+Copying the default numeric context formulas into the rejection overloads
+exceeded the 12 GB compiler limit during package precompilation. Changing
+the result types alone left that failure in place. The generator now
+handles 13 multi-argument signatures with two forms each, one omitting
+the context and one accepting it explicitly. This gives 59 rejection
+overloads per namespace. A rejected call never evaluates the scalar
+function, so neither form needs to compute a promoted context.
+
+To reproduce the precompile check on Colab after staging with `--sparse`,
+run the following in the locked environment.
+
+```sh
+mkdir -p build/pkg
+pixi run --locked prlimit --as=12000000000:12000000000 --core=0:0 -- \
+    mojo precompile build/unified/apn_mojo -o build/pkg/apn_mojo.mojoc
+```
+
+Mojo reports the explanation in a compile-time constraint note. A tuple
+or indexable return type lets the compiler get as far as the intended
+diagnostic for `var s, c = sin_cos(x)` and `add(1, x)[0]`. The assertions
+prevent these overloads from ever returning or materializing the input.
+
+| Example with sparse `x` | Constraint message |
+|---|---|
+| `sin_cos(x)` | `sin_cos does not support SparseBatch. Use sin(x) and cos(x) separately.` |
+| `batch.add(x, dense)` | `add does not support SparseBatch. For small inputs, convert explicitly with to_dense(max_elements=...).` |
+
+The automatic checks also cover a scalar first operand with context, a
+sparse first or fourth operand of `hyp2f1`, and supported operations called
+with an incompatible context or element family. The latter keep their
+own errors.
+
+### Small-input follow-up
+
+Repeated on a second High-RAM Linux x86-64 Colab VM with stable Mojo
+1.3.0 (421b1046). In 60 alternating pairs with the original mixed
+benchmark, the one-zero vector went from +5.09% on the first VM to
+−4.83% on the second. The rank-zero and sparse chain deltas were +1.40%
+and +0.73% on the second VM. This run used the previous prototype.
+
+The new benchmark isolates each loop and fixes its input, result access
+and iteration count. Run on an otherwise idle Linux VM with GNU binutils.
+
+```sh
+pixi run --locked bash experiments/unified_math/small.sh
+```
+
+It builds three programs at `-O3` from the same file path. **Original**
+uses the library from `src`. **Explicit** uses the staged package with
+`batch.sin` and `sparse_map`. **Unified** uses the same staged package
+with root `sin` and `exp`. All three use the same scalar spelling, one
+APN worker and binary64 inputs. Each of two cores runs all six orderings
+once for warm-up and ten times for measurement. This gives 120 matched
+triples. The script prints the raw samples and compares executable
+`.text` sections. Percentages are medians of the within-triple ratios.
+Positive numbers mean longer calls.
+
+The table uses the final binaries on an idle VM. The last column shows
+an earlier isolated run before simplifying the diagnostic context types.
+The `.text` digest for each variant was unchanged across the two builds.
+
+| Workload | Original ns | Explicit ns | Unified ns | Unified vs explicit | Unified vs original | Earlier vs original |
+|---|---:|---:|---:|---:|---:|---:|
+| Scalar | 882.0 | 882.0 | 883.5 | +0.06% | +0.11% | +0.29% |
+| Vector with one zero | 851.0 | 847.0 | 852.0 | −0.30% | −0.41% | −0.92% |
+| Rank zero | 2178.0 | 2165.0 | 2188.0 | +1.64% | +0.70% | +0.18% |
+| Vector with one nonzero | 1769.0 | 1774.5 | 1768.5 | +0.09% | −0.34% | −0.54% |
+| Sparse with two entries | 2419.5 | 2417.5 | 2419.0 | +0.27% | +0.27% | +0.93% |
+| Sparse chain with two entries | 6609.5 | 6602.5 | 6578.0 | −0.75% | −0.66% | +0.70% |
+
+Each workload uses sine except the chain, which computes `sin(exp(x))`.
+The time columns show medians across runs. A ratio of those medians can
+differ from the median paired change, even in sign. All six paired
+medians versus the original are within 1% in both isolated runs. This
+does not establish a speedup or a bound on other workloads.
+
+In the earlier sparse trial, both staged spellings emitted an extra
+`Batch` move in the dense loop. The loop grew from 6,601 to 6,617 bytes,
+with seven static move calls instead of six and 80 extra bytes of stack
+space. This does not establish a tensor data copy. Forcing the helper
+and family selectors to inline left the executable instructions unchanged.
+Allowing the global `Batch` move constructor to inline grew that loop
+to 6,924 bytes and affected unrelated code.
+
+Moving the storage choice into `_map1` removes the intermediate return
+through `_apply_unary`. The dense loop returns to 6,601 bytes, six
+move calls and the original stack frame. This keeps the global move
+policy and execution infrastructure intact. The two staged spellings
+produce byte-identical executable `.text` in this benchmark. Even with
+identical instructions, rank-zero timings differed by 1.64% between those
+spellings. The evidence supports keeping the simpler mapper. It does
+not support attributing the earlier 5.09% change to namespace dispatch.
+
+The final generator passed all 312 repository tests across 27 suites
+on Linux x86-64 Colab. The 101 core tests imported source and the
+remaining 211 imported the precompiled package. All 42 experiment
+tests and 18 AddressSanitizer checks passed. The five sparse tests
+also passed against the package. All 12 invalid calls failed with the
+expected messages through both source and package imports. These
+checks cover representative invalid calls across the generated surface.
+macOS ARM64 remains unverified.
 
 ## What the compiler accepted
 

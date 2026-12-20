@@ -32,24 +32,38 @@ reject "error: no matching function in call to 'sin'" \
        "error: no matching function in call to 'add'"
 
 if [[ "${1:-}" == --sparse ]]; then
+    # Compile these independently. One failed specialization can otherwise
+    # prevent all later calls in the same file from being checked.
     sparse_reject() {
         cat > "$out/reject.mojo" <<MOJO
-from apn_mojo import SparseBatch, Float, Complex, sin_cos, add, sin, erf, BallContext
+from apn_mojo import (
+    ArithmeticContext, BallContext, Batch, Complex, Float, SparseBatch,
+    add, batch, erf, hyp2f1, sin, sin_cos,
+)
+
 
 def main() raises:
     var x = SparseBatch[${3:-Float}](shape=[2], fill=${3:-Float}(0))
-    _ = $1
+    $1
 MOJO
         reject "$2"
+        if grep -E "Float expects Integer|cannot unpack value|is not subscriptable|ambiguous call" "$out/reject.log"; then
+            exit 1
+        fi
     }
-    # With no sparse overload the scalar adapter rejects the attempted
-    # conversion during specialization. Check these calls independently.
-    scalar_input="constraint failed: Float expects Integer, Rational, or a supported native numeric value"
-    sparse_reject 'sin_cos(x)' "$scalar_input"
-    sparse_reject 'add(x, x)' "$scalar_input"
-    sparse_reject 'sin(x, context=BallContext())' "error: no matching function in call to 'sin'"
-    sparse_reject 'erf(x)' \
-        "This function takes Integer, Rational, Float or Ball elements." Complex
+    pair="sin_cos does not support SparseBatch. Use sin(x) and cos(x) separately."
+    addition="add does not support SparseBatch. For small inputs, convert explicitly with to_dense(max_elements=...)."
+    sparse_reject 'var s, c = sin_cos(x)
+    _ = s
+    _ = c' "$pair"
+    sparse_reject '_ = batch.sin_cos(x)[0]' "$pair"
+    sparse_reject '_ = add(x, x)' "$addition"
+    sparse_reject '_ = add(1, x, context=ArithmeticContext())[0]' "$addition"
+    sparse_reject '_ = batch.add(x, Batch[Float](Float(2)))' "$addition"
+    sparse_reject '_ = hyp2f1(1, 2, 3, x)' "hyp2f1 does not support SparseBatch."
+    sparse_reject '_ = batch.hyp2f1(x, 2, 3, 4, context=ArithmeticContext())' "hyp2f1 does not support SparseBatch."
+    sparse_reject '_ = sin(x, context=BallContext())' "error: no matching function in call to 'sin'"
+    sparse_reject '_ = erf(x)' "This function takes Integer, Rational, Float or Ball elements." Complex
     "${compile[@]}" -O3 "$tools/test_sparse_unified.mojo" -o "$out/sparse"
     "$out/sparse"
 fi
