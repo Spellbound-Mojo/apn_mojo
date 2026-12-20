@@ -15,6 +15,9 @@
     "docs/examples/batch_quickstart.mojo": {
       "stdout": "roots: [1.0, 2.0, 3.0, 4.0]\nsum: 10.0\n"
     },
+    "docs/examples/batch_sparse.mojo": {
+      "stdout": "logical elements 1000000000000\nstored entries 2\nimplicit value 1.0\nremaining indices [1]\ndense result [[3, 0, 3], [3, 3, 3]]\n"
+    },
     "docs/examples/batch_threads.mojo": {
       "stdout": "configured threads: 2\ncalling thread only: 1\nsame total: True\n"
     },

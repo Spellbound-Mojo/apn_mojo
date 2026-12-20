@@ -14,6 +14,7 @@ the package root.
 """
 
 from .value import Batch
+from .sparse import SparseBatch, sparse_map
 from .mask import Mask
 from .shape_errors import shape_size, broadcast_shape
 from .mapping import vmap

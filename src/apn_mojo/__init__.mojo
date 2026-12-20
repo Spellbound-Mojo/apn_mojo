@@ -99,6 +99,7 @@ from .ball.significance import bits_to_digits, digits_to_bits, radius_for_relati
 from .rational.math import pow_rational, root_exact
 from .integer.division import div_rem_floor, div_rem_trunc, div_rem_euclid
 from .batch.value import Batch
+from .batch.sparse import SparseBatch, sparse_map
 from .batch.mask import Mask
 from .batch.mapping import vmap
 from .batch.lift import lift

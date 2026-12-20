@@ -13,6 +13,33 @@ batch. Arithmetic operators work element by element. Both `values + 3` and
 `values + Batch[Integer]([3])` add three to each entry. For two vectors,
 the lengths must match or one of them must be one.
 
+## Sparse batches with a fill value
+
+Use `SparseBatch[T]` when many elements have the same representation.
+Supply the shape, a fill and the exceptions in strictly increasing flat
+row-major order. The exceptions hold actual values, so a zero can be
+explicit. To compress an existing batch or a view, use
+`SparseBatch[Float].from_dense(xs, fill=Float(0))`.
+
+Pass a pure unary scalar function to `sparse_map`. For example, applying
+`exp` to a tensor with a zero fill gives a tensor with a fill of one.
+For exact inputs to a rounded function, supply the output context as in
+`sparse_map[float.sin](xs, context=c)`.
+
+<!-- example: docs/examples/batch_sparse.mojo -->
+
+A single index selects a flat element. Multiple indices select a coordinate.
+Use `stored_count()` to count exceptions and `size()` to count all positions.
+`fill_value()` is empty when there are no implicit positions. The mapping
+skips unused fills, even if the function would raise on that value.
+Compression distinguishes positive and negative zero and preserves each
+element's precision.
+
+Only call `to_dense()` when the whole tensor fits in memory. Pass
+`max_elements=` to reject a large expansion before allocating it. This
+first sparse interface supports scalar numeric results. For binary
+broadcasting, masks and reductions, explicitly materialize small inputs.
+
 ## Snapshots and slicing
 
 Indexing returns an independent value. Slices such as `values[:]`,

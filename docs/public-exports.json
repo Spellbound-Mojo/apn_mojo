@@ -3113,6 +3113,75 @@
       },
       "provider": "batch/mask"
     },
+    "batch.SparseBatch": {
+      "kind": "type",
+      "declarations": [
+        "struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](ImplicitlyCopyable, Sized):"
+      ],
+      "methods": {
+        "__init__": [
+          {
+            "signature": "def __init__( out self, *, shape: List[Int], fill: Self.T, indices: List[Int] = List[Int](), values: List[Self.T] = List[Self.T](), ) raises:",
+            "sha256": "8b9765c306e3051be4b46c9892ca1432de951cf29651339d0551a9887fc84d5c"
+          }
+        ],
+        "from_dense": [
+          {
+            "signature": "def from_dense(source: Batch[Self.T], *, fill: Self.T) raises -> Self:",
+            "sha256": "ca33311e01d475a03f811133bb068cf1232b9599175399e164727b3bd2f6f626"
+          }
+        ],
+        "shape": [
+          {
+            "signature": "def shape(self) -> List[Int]:",
+            "sha256": "e81995732e65defac2a885b49e1b7bdb55772914f940383c698ece15238ed144"
+          }
+        ],
+        "ndim": [
+          {
+            "signature": "def ndim(self) -> Int:",
+            "sha256": "27935b0d76a155df104479fc5cd66912851538eda5eefd8f2b86e5ac8af64950"
+          }
+        ],
+        "size": [
+          {
+            "signature": "def size(self) -> Int:",
+            "sha256": "bd0bd729f49d8a5c1a31160f78fa4170415e4f72dcfde9fc3212e7ad0b3bca6f"
+          }
+        ],
+        "stored_count": [
+          {
+            "signature": "def stored_count(self) -> Int:",
+            "sha256": "b0965167418007fbf0e9ec3edc2f43429780e9b97e504b4a7cd9e2dbb10a3c13"
+          }
+        ],
+        "fill_value": [
+          {
+            "signature": "def fill_value(self) -> Optional[Self.T]:",
+            "sha256": "d00ac46e4cacd279891554c2e313b20530dd68b31917e73855482970689fce33"
+          }
+        ],
+        "indices": [
+          {
+            "signature": "def indices(self) -> List[Int]:",
+            "sha256": "f555896a743fa3aa977e6926dc2a68340f2eecf771c6751b657fe4c3ab6c4a33"
+          }
+        ],
+        "values": [
+          {
+            "signature": "def values(self) -> List[Self.T]:",
+            "sha256": "eb655c7b5019f13796a1fcf1868d4ebfa7473b57d042ff1e6dd1d530699ca526"
+          }
+        ],
+        "to_dense": [
+          {
+            "signature": "def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Batch[Self.T]:",
+            "sha256": "3f7b243f3a219b14c0f9fb710a0c35cecf26771d0e24b1ee99b65b8af00efda3"
+          }
+        ]
+      },
+      "provider": "batch/sparse"
+    },
     "batch.abs": {
       "kind": "function",
       "overloads": [
@@ -3942,6 +4011,20 @@
         }
       ],
       "provider": "batch/functions"
+    },
+    "batch.sparse_map": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, function: def(T) raises thin -> R, ](source: SparseBatch[E]) raises -> SparseBatch[R]:",
+          "sha256": "7f5cb5d1d355876be6a5bd67463358d65175436cfae31c5f4d37bbc0054eaf88"
+        },
+        {
+          "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, function: def(T, /, *, context: C) raises thin -> R, ](source: SparseBatch[E], *, context: C = C()) raises -> SparseBatch[R] where _Context[C]:",
+          "sha256": "0a4ffa29dfdd8c6cdf17ae37e03aadab143c02229ec221e8f84a5d220f0b866b"
+        }
+      ],
+      "provider": "batch/sparse"
     },
     "batch.sqrt": {
       "kind": "function",
@@ -6644,6 +6727,12 @@
             "sha256": "12cfc8c022c19e55b438480d1decb56a9dafb021980b14491bac8272d9a9fe2d"
           }
         ],
+        "same_representation": [
+          {
+            "signature": "def same_representation(self, other: Self) -> Bool:",
+            "sha256": "c2e34c92c55eccfb2a81f84c927561a45ae1977964fe49316befd837f85f2350"
+          }
+        ],
         "sign": [
           {
             "signature": "def sign(self) -> Int:",
@@ -7170,6 +7259,12 @@
           {
             "signature": "def sign(self) -> Int:",
             "sha256": "a69800af853f1bcf1b3353129ba32fa268f76fd9ea177e52ff9b8984b050cd6b"
+          }
+        ],
+        "same_representation": [
+          {
+            "signature": "def same_representation(self, other: Self) -> Bool:",
+            "sha256": "c2e34c92c55eccfb2a81f84c927561a45ae1977964fe49316befd837f85f2350"
           }
         ],
         "floor": [

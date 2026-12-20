@@ -435,6 +435,17 @@ struct Integer(
     def __ge__[B: _ExactBatchComparison](self, rhs: B) raises -> Mask:
         return rhs._compare_integer(self, 3)
 
+    def same_representation(self, other: Self) -> Bool:
+        """Compare exact values for storage, independently of allocation.
+
+        Args:
+            other: The value to compare.
+
+        Returns:
+            True when the two exact numbers are equal.
+        """
+        return self == other
+
     def __eq__(self, rhs: Self) -> Bool:
         return self._compare(rhs) == 0
 
