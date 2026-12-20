@@ -11,8 +11,9 @@ changes confined to the benchmark.
 Keep Option B's shared executor, tuple buffer and two-pass collector.
 The 64-entry slowdown already appears in the scalar loop. Tuple
 packing has a measurable cost, but switching to one collection pass
-slowed collection on every nonconstant workload. The next experiment
-should isolate the scalar call pattern before changing storage.
+slowed collection on every nonconstant workload. The
+[scalar follow-up](CALL_PROFILE.md) isolates the call order and
+benchmarks sharing the numerical work inside the scalar operation.
 
 ## Results on 2026-12-20
 
@@ -46,9 +47,8 @@ Its magnitude differs from the earlier 2.54% across separate programs.
 The scalar control also showed a penalty on all four cores, from
 1.17% to 1.64%, without any sparse storage. It changes both evaluation
 order and the scalar entry point. These results leave the exact cause
-open. A useful next comparison is `float.sin_cos(v)` versus
-`(float.sin(v), float.cos(v))` in the same single loop, then through
-the same pair mapper. That holds the order and destination fixed.
+open. The [next profile](CALL_PROFILE.md) holds the order and
+destination fixed while changing the scalar expression.
 
 ### Collection alternatives and scaling
 
@@ -83,6 +83,9 @@ measurements cover one worker and binary64 inputs on this host.
 Other numeric families, threaded throughput and macOS ARM64 remain open.
 
 ## Reproduce on High-RAM Linux Colab
+
+This report used commit `7c95495`. The same commands also run the
+expanded profiler. Keep logs from different binaries and hosts separate.
 
 ```sh
 pixi run --locked bash experiments/unified_math/profile_pairs.sh --asan

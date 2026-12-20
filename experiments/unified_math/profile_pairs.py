@@ -11,12 +11,17 @@ import time
 
 
 COMPARISONS = (
-    ("scalar", "scalar_pair"), ("pack", "pack_pair"), ("map", "map_pair"),
+    ("scalar", "scalar_pair"), ("scalar", "interleaved"), ("interleaved", "scalar_pair"),
+    ("interleaved", "scalar_composed"), ("scalar_composed", "scalar_pair"),
+    ("grouped", "alternating"), ("scalar_pair", "scalar_shared"), ("map_pair", "map_shared"),
+    ("full_explicit", "full_shared"), ("full", "full_shared"),
+    ("pack", "pack_pair"), ("map", "map_pair"), ("map_composed", "map_pair"),
+    ("full_composed", "full_explicit"), ("full_explicit", "full_pair"),
     ("collect", "collect_pair"), ("collect_pair", "together"), ("together", "reserve"),
     ("collect_pair", "reserve"), ("full", "full_pair"), ("full_pair", "full_together"),
     ("full_together", "full_reserve"), ("full_pair", "full_reserve"),
 )
-CASES = ("0", "2", "64", "1024", "4096", "64-prune", "4096-prune")
+CASES = ("0", "2", "64", "64-mixed", "1024", "4096", "64-prune", "4096-prune")
 
 
 def sample(executable, order):
@@ -29,8 +34,10 @@ def sample(executable, order):
         if name in ("bytes", "capacity"):
             continue
         if name == "case":
-            count, retained, slots = map(int, numbers)
+            count, retained, slots, mixed = map(int, numbers)
             case = str(count) if retained == 2 * count else f"{count}-prune"
+            if mixed:
+                case += "-mixed"
             assert slots == count + 1 and case not in rows
             assert retained == {"64-prune": 96, "4096-prune": 4096}.get(case, count * 2)
             rows[case] = {}

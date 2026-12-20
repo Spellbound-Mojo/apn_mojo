@@ -184,6 +184,9 @@ scheduling and input access, but it also stores pairs before collecting
 each component. The [follow-up profile](PAIR_PROFILE.md) measures those costs
 separately and compares the current collector with two single-pass
 variants. Keep the shared two-pass collector in the experiment.
+The [scalar profile](CALL_PROFILE.md) compares call order, scalar
+composition and a single sine/cosine kernel evaluation per precision
+step. The last variant exists only in the profiler.
 
 ### Results for the earlier 31-operation sparse trial
 
