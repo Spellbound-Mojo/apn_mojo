@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run on an otherwise idle Linux Colab VM inside the locked Pixi environment.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+tools=experiments/unified_math
+python3 "$tools/stage.py"
+case "${1:-}" in
+    --decoupled) python3 "$tools/decouple.py" ;;
+    "") ;;
+    *) echo "usage: $0 [--decoupled]" >&2; exit 2 ;;
+esac
+mojo --version
+for version in A B B A A B; do
+    source_dir=src
+    cp "$tools/timing.mojo" build/bench.mojo
+    if [[ "$version" == B ]]; then
+        source_dir=build/unified
+        sed -i 's/from apn_mojo import batch as ops/import apn_mojo as ops/' build/bench.mojo
+    fi
+    echo "Build $version"
+    time prlimit --as=12000000000:12000000000 --core=0:0 -- mojo build -j4 -O3 --Werror \
+        --fp-mode=contract=off -I "$source_dir" build/bench.mojo -o "build/$version"
+    size "build/$version"
+    wc -c "build/$version"
+done
+python3 "$tools/compare.py" build/A build/B
