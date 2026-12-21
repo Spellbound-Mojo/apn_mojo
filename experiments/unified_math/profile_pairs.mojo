@@ -1,4 +1,4 @@
-"""Attribute sparse sin_cos costs inside the staged package, with one APN worker."""
+"""Attribute sparse sin_cos costs inside the package, with one APN worker."""
 
 from std.sys import argv, size_of
 from std.testing import assert_equal, assert_raises, assert_true

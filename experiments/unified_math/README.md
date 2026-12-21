@@ -1,15 +1,16 @@
 # Unified math namespace
 
-The [math catalog](../../scripts/math_api/catalog.py) supplies 68 names,
-244 scalar adapters and 77 lifted overloads in each namespace. The
-[maintainer guide](../../scripts/math_api/README.md) covers regeneration.
+The [math catalog](../../scripts/math_api/catalog.py) defines 68 names. It
+generates 244 scalar adapters at the root and 77 lifted overloads in each
+namespace. The [maintainer guide](../../scripts/math_api/README.md) covers
+regeneration.
 Consumers import directly from `src` or a precompiled package. Both public
 spellings use the same batch implementation. The shared Float
 [sine and cosine kernel](CALL_PROFILE.md#library-implementation) is part
 of the package.
 
-The same expression works on Float scalars and on
-broadcastable Float batches of different ranks.
+The same expression works on Float scalars and broadcastable Float
+batches of different ranks.
 
 ```mojo
 from apn_mojo import sin, cos, exp
@@ -149,7 +150,7 @@ position, without evaluating any extra element. As with numeric results,
 `fill_value()` returns None if there are no omitted positions.
 See the [mask tests](../../tests/test_sparse_masks.mojo) for edge cases.
 
-Run on High-RAM Linux Colab using the locked environment.
+Use the locked environment on Linux. Run timings on an idle host.
 
 ```sh
 pixi run --locked bash experiments/unified_math/check.sh
@@ -161,6 +162,39 @@ pixi run --locked bash experiments/unified_math/profile_pairs.sh
 By default the benchmark compares the explicit and unified spellings of
 the same package. Set `BASELINE_SRC` to an older checkout's `src` directory
 for the explicit side of `bench.sh` and the original variant of `small.sh`.
+For the sparse pair cases, the original variant computes sine and cosine
+separately. Both candidate variants use one call to the pair kernel.
+
+### Public package comparison
+
+We compared `19cc05e` with `f092658` on an Intel Core i9-9980HK running Linux
+x86-64 and stable Mojo 1.3.0 (421b1046). Both builds used `-O3` and
+`--fp-mode=contract=off`. The main benchmark ran on one logical CPU with one
+APN worker, four warm-up pairs and 60 measured pairs in alternating order.
+Both binaries returned the expected checksum on every run.
+
+| Workload | Baseline median | Unified median | Median paired time change |
+|---|---:|---:|---:|
+| Scalar sine | 712 ns | 716.5 ns | +0.85% |
+| Rank-zero sine | 2,176 ns | 2,163 ns | −0.30% |
+| Sine on 64 elements | 65,609.5 ns | 66,096.5 ns | +0.86% |
+| Sine and cosine on 64 elements | 132,200.5 ns | 72,004.5 ns | −45.47% |
+| Add a scalar to 4,096 integers | 58,807 ns | 58,626.5 ns | −0.15% |
+| Sparse sine with two exceptions | 2,194 ns | 2,206 ns | +0.64% |
+
+The other nine workloads also stayed within 1% by median paired time.
+The candidate executable grew from 2,172,432 to 2,175,648 bytes.
+Three isolated warm builds per version took a median of 8.155 seconds
+for the baseline and 7.951 seconds for the candidate. The initial builds
+overlapped with the tests and are excluded from this comparison.
+
+The separate small-input benchmark used all six orders of the three
+variants, with 60 measured triples on each of two physical cores. The
+explicit and unified calls in the candidate produced byte-identical
+`.text` sections. Their median paired times differed by at most 0.53%.
+The shared Float pair kernel accounts for the main speedup. For 64 sparse
+exceptions, the single pair call took 41.44% less time than the two
+separate baseline maps.
 
 ### Historical verification at `74c10a5`
 

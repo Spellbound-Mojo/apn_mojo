@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build each spelling from the same path. Use Linux Colab inside locked Pixi.
+# Build each spelling from the same path. Use the locked Pixi environment on Linux.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tools=experiments/unified_math

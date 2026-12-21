@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on an otherwise idle Linux Colab VM inside the locked Pixi environment.
+# Run on an otherwise idle Linux host inside the locked Pixi environment.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tools=experiments/unified_math

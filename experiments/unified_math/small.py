@@ -32,7 +32,7 @@ def inspect(folder):
         print(variant, "dense loop bytes", size, "Batch move call sites", moves)
     explicit = (folder / "explicit.text").read_bytes()
     unified = (folder / "unified.text").read_bytes()
-    print("Identical staged .text sections", explicit == unified, flush=True)
+    print("Identical explicit and unified .text sections", explicit == unified, flush=True)
 
 
 def sample(folder, cpu, rounds=10):

@@ -15,7 +15,7 @@ vectors, matrices and higher-rank arrays.
 
 Copying a batch shares its storage. An update installs a new value for the
 destination without changing earlier copies or views. Each stored element is
-a scalar handle: `Integer`, `Rational`, `Float`, `Complex` or `Ball`. Mapped
+a scalar handle of type `Integer`, `Rational`, `Float`, `Complex`, `Ball` or `ComplexBall`. Mapped
 functions can borrow these handles directly and move results into output lists.
 Float and Complex elements retain their own formats and special values.
 
@@ -78,6 +78,39 @@ fails before computing a size. Otherwise, any empty axis remains in the result;
 a nonempty result's dimension product cannot exceed the source product. This
 lets the plan reuse the source's addressability guarantee.
 
+## From a scalar function to a batch
+
+The mathematical catalog in `scripts/math_api/catalog.py` describes each
+operation's operands, supported families and result policy. The generated
+declarations live in the package. For example, `sin(value=x)` resolves to a
+family kernel for a scalar and forwards to `batch.sin(value=x)` for a batch.
+The root and batch spellings share the same family selection and execution
+code. A rank-zero batch keeps its shape and storage type.
+
+The mapper selects storage at compile time. Dense inputs use the broadcast
+planner and the existing operators or `vmap`. With one `SparseBatch`, the
+mapper binds the remaining scalar operands in their original positions.
+For example, `subtract(left=one, right=x)` applies the scalar function
+to `one` and each represented value of `x`, in that order. Controls such
+as `context` and the degree of `rootn` are shared across calls.
+
+### Sparse execution
+
+A sparse batch stores its shape, a fill and sorted flat exceptions. The
+indexed executor visits each stored value and inserts one call for the fill
+at the first gap. This puts failures in logical order. Empty and fully
+explicit inputs skip the fill entirely. A failing call may be replayed to
+recover its diagnostic, so custom callbacks must be pure.
+
+The collector drops results that match the output fill in representation.
+This preserves differences such as the sign of zero. For a function such as
+`sin_cos`, the executor computes each pair once and the collector builds
+each result with its own fill and exceptions. A Boolean result uses a
+`SparseMask` whose indices identify positions opposite to its fill.
+These paths allocate space proportional to the represented inputs and
+rank. Combining a sparse input with a second batch requires explicit
+conversion. See [sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value).
+
 ## Operator rules
 
 Elementwise arithmetic, comparisons and updates call scalar kernels through
@@ -86,7 +119,7 @@ numeric comparisons align trailing dimensions at every rank. Dimensions
 must match or have size one. Broadcasting uses views over the input storage.
 In-place updates preserve the destination shape.
 
-Operators, elementwise `batch.*` functions and direct `lift` calls use
+Dense operators, dense elementwise `batch.*` functions and direct `lift` calls use
 `_BroadcastPlan` in `batch/_layout.mojo`. The plan checks the final shape
 and element count. Each input view retains its offset and uses a zero
 stride on expanded axes. Equal vectors go straight to the flat kernel.

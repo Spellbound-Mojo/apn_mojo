@@ -93,6 +93,8 @@ Use this map to locate an implementation within `src/apn_mojo/`:
 | `exact_complex/value.mojo`, `exact_complex/math.mojo` | Exact complex numbers with Rational parts, exact square roots and the stable hash. |
 | `integer/factorization.mojo` | Factorization within a budget (Pollard-Brent rho), the prime sieve and `next_prime`. |
 | `batch/value.mojo`, `batch/mask.mojo`, `batch/_slices.mojo` | Batches, views, iteration, indexing, shape propagation, broadcasting, updates, and selection masks. |
+| `batch/sparse.mojo`, `batch/sparse_mask.mojo` | Sparse values and predicates, fill evaluation and exception collection. |
+| `batch/functions.mojo` | Family selection and [dense and sparse dispatch](batches.md#from-a-scalar-function-to-a-batch) for elementwise math. |
 | `batch/_families.mojo`, `batch/_array.mojo`, `batch/_layout.mojo`, `batch/_tensor.mojo` | The list of element families, untyped array descriptors, runtime memory layouts, and 1-D contiguous vectors. |
 | `batch/_parallel.mojo`, `batch/mapping.mojo`, `batch/lift.mojo` | Shared elementwise execution, public `vmap` and `lift`, and transactional results. |
 | `batch/_lanes.mojo`, `batch/lift.mojo`, `batch/_exact_reduce.mojo`, `batch/_float_folds.mojo` | Reduction execution driver, lifted function decorators, and built-in reduction kernels. |
@@ -101,7 +103,7 @@ Use this map to locate an implementation within `src/apn_mojo/`:
 | `common/keys.mojo`, `common/_stable_hash.mojo` | Representation keys and the APNH-64 stable hash. |
 | `integer/powers.mojo`, `integer/primality.mojo` | Exact roots, perfect powers, and deterministic or probable-prime tests. |
 | `float/neighbors.mojo`, `float/shortest.mojo` | Adjacent values, spacing, and shortest decimal output. |
-| `common/functions.mojo` | Package-level root dispatchers (`add`, `subtract`, `multiply`, `divide`, `sqrt`, `pow_int`, `abs`, and the elementary and special functions) delegating to each family's declaration. |
+| `common/functions.mojo`, `common/_adapters.mojo` | Generated root overloads route scalars to family kernels and batches to the batch functions. Shared scalar adapters implement one-argument `zeta` and combinations with repetition. |
 | `common/conversion.mojo`, `common/_sizes.mojo`, `common/_memory.mojo` | Conversion policies and quotas, checked addressable sizes, and diagnostic memory accounting. |
 | `common/_text.mojo`, `common/_json.mojo` | ASCII parsing, JSON tokenization, and schema validation shared across numeric families. |
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on Linux Colab inside the repository's locked Pixi environment.
+# Run on Linux inside the repository's locked Pixi environment.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python3 scripts/math_api/generate.py --check
