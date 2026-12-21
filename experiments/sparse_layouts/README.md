@@ -246,3 +246,40 @@ Trials with 2 and 4 MiB blocks and a collector that moved both components
 in a single pass produced mixed timing results. The moving collector
 helped fully explicit pairs but slowed broadcast operations. The selected
 implementation keeps the two independent pruning passes per block.
+
+## Retaining scalar results across blocks
+
+The block measurements above compare `38b6188` with `c2725f4`. To reproduce
+the follow-up, use `c2725f4` as the baseline in the same commands. The
+`prefix` file in each build directory shows the effect of keeping the
+first *k* exceptions and pruning the rest. Each line gives the case, *k*,
+sample number, peak bytes, retained bytes and instrumented nanoseconds.
+Use the separate timing binary for elapsed time.
+
+An isolated four-worker identity map on 131,072 stored Floats spent
+about 2 ms in the executor. Giving the collector the exact final capacity
+in advance reduced the whole call from 10.60 to 6.60 ms. That control
+knows the final count because it always returns its input.
+
+The general collector takes ownership of whole blocks of retained scalar
+values. It moves them into the output once a majority has survived or a
+block contains a value that can be pruned. Subsequent blocks use ordinary
+collection. The 1 MiB limit still applies to each newly evaluated block.
+It excludes the retained prefix, which already belongs to the result.
+
+On the same Colab runtime, peak allocation for the identity map fell from
+15.50 to 15.00 MiB. Pruning all entries still peaked at 1.00 MiB and
+keeping every 64th entry at 1.23 MiB. The 12 prefix cases retained exactly
+the same number of bytes as before. A long retained prefix followed by
+pruning can temporarily cost more. Keeping just the first 65,536 entries
+increased the peak from 8.25 to 10.00 MiB during the move.
+
+| Median ms per call | 1 worker before | 1 worker after | 4 workers before | 4 workers after |
+|---|---:|---:|---:|---:|
+| Scalar, all retained | 21.15 | 10.65 | 17.96 | 7.65 |
+| Scalar, all pruned | 12.17 | 12.15 | 9.29 | 9.15 |
+| Scalar, one in 64 retained | 15.99 | 15.99 | 11.09 | 11.44 |
+| Broadcast add | 8.99 | 8.16 | 6.07 | 4.73 |
+
+A separate comparison with the pre-block code at `38b6188` gave 12.47 ms
+before and 7.63 ms after for the four-worker identity map.

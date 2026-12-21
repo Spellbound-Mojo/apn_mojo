@@ -18,3 +18,5 @@ for mode in memory time; do
 done
 "$out/memory" 1 2 > "$out/bytes"
 awk '$4 <= 0 || $5 <= 0 || $5 > $4 {exit 1} END {if (NR != 44) exit 1}' "$out/bytes"
+"$out/memory" 1 2 prefix > "$out/prefix"
+awk '$4 <= 0 || $5 <= 0 || $5 > $4 {exit 1} END {if (NR != 24) exit 1}' "$out/prefix"

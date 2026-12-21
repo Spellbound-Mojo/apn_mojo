@@ -119,6 +119,16 @@ The limit excludes heap storage owned by the numbers, the coordinate plan
 and the output lists. A fully explicit input lets the collector reserve
 the exact output length.
 
+For a scalar output spanning several blocks, a long prefix can survive
+pruning intact. The collector takes ownership of these blocks and uses
+the original indices until it knows how much space to reserve. Once
+more than half the input exceptions survive, the full exception count
+is a safe upper bound below twice the known output length. If pruning
+starts sooner, the collector reserves just the usual power-of-two capacity
+for the retained prefix. In either case it moves those values into the
+final list once and collects subsequent blocks normally. During the move
+the retained blocks and the destination allocation briefly coexist.
+
 Usually the first block contains the fill. When a longer prefix of stored
 positions precedes it, the mapper evaluates the pure fill callback first
 and skips its slot later. This lets the collector prune the prefix as it

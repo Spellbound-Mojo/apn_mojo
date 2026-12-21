@@ -70,20 +70,29 @@ def _unary(n: Int, layout: StaticString, samples: Int) raises:
     assert_equal(x.stored_count(), n)
 
 
-def _mostly_pruned(n: Int, samples: Int) raises:
+def _mostly_pruned(n: Int, samples: Int, *, prefix: Int = -1) raises:
     var indices = List[Int](capacity=n)
     var values = List[Float](capacity=n)
     for i in range(n):
         indices.append(2 * i + 1)
-        values.append(Float(-2 if i % 64 == 0 else -1))
+        var keep = i < prefix if prefix >= 0 else i % 64 == 0
+        values.append(Float(-2 if keep else -1))
     var x = SparseBatch[Float](shape=[2 * n], fill=Float(1), indices=indices, values=values)
     for i in range(samples):
         var t = _start()
         var folded = sparse_map[float.abs](x)
-        _stop(t, "one-in-64", n, i)
-        assert_equal(folded.stored_count(), n // 64)
-        assert_equal(folded[2 * (n - 64) + 1], Float(2))
-        assert_equal(folded[2 * n - 1], Float(1))
+        if prefix >= 0:
+            _stop(t, "prefix", prefix, i)
+            assert_equal(folded.stored_count(), prefix)
+            if prefix:
+                assert_equal(folded[2 * prefix - 1], Float(2))
+            if prefix < n:
+                assert_equal(folded[2 * prefix + 1], Float(1))
+        else:
+            _stop(t, "one-in-64", n, i)
+            assert_equal(folded.stored_count(), n // 64)
+            assert_equal(folded[2 * (n - 64) + 1], Float(2))
+            assert_equal(folded[2 * n - 1], Float(1))
     assert_equal(x.stored_count(), n)
 
 
@@ -120,6 +129,10 @@ def _broadcast(rows: Int, width: Int, samples: Int) raises:
 def main() raises:
     set_num_threads(Int(argv()[1]))
     var samples = Int(argv()[2])
+    if len(argv()) == 4 and argv()[3] == "prefix":
+        for keep in [0, 1, 14561, 14562, 14563, 29124, 29125, 32768, 65536, 72814, 100000, 131072]:
+            _mostly_pruned(131072, samples, prefix=keep)
+        return
     for n in [64, 4096, 131072]:
         _unary(n, "early", samples)
         _unary(n, "late", samples)

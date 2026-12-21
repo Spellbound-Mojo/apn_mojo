@@ -186,20 +186,52 @@ def test_logical_order_across_the_fill() raises:
 def test_parallel_exceptions_keep_their_logical_positions() raises:
     var positions = List[Int]()
     var values = List[Integer]()
-    for i in range(12000):
+    # Fail while the first fully retained block still owns its values.
+    for i in range(150000):
         positions.append(i * 3)
-        values.append(Integer(-i if i == 7890 or i == 9000 else i + 1))
-    var x = SparseBatch[Integer](shape=[120, 300], fill=0, indices=positions, values=values)
+        values.append(Integer(-i if i == 77890 or i == 79000 else i + 1))
+    var x = SparseBatch[Integer](shape=[1500, 300], fill=0, indices=positions, values=values)
     var old = get_num_threads()
     try:
         for workers in [1, 4]:
             set_num_threads(workers)
-            with assert_raises(contains="mapped index 78: vmap failed at mapped index 270: negative -7890"):
+            with assert_raises(contains="mapped index 778: vmap failed at mapped index 270: negative -77890"):
                 _ = sparse_map[_reject_negative](x)
             var a = sparse_map[integer.abs](x)
-            assert_equal(a.stored_count(), 12000)
-            assert_equal(a[78, 270], 7890)
-            assert_equal(x[78, 270], -7890)
+            assert_equal(a.stored_count(), 150000)
+            assert_equal(a[778, 270], 77890)
+            assert_equal(x[778, 270], -77890)
+    finally:
+        set_num_threads(old)
+
+
+def test_scalar_prefix_before_and_after_first_prune() raises:
+    # Exercise a gap in the first block and a fill fetched in advance.
+    # The first pruned entry can precede or follow the majority threshold.
+    var n = 65_536
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            for gap in [5, 20_000]:
+                var indices = List[Int](capacity=n)
+                for i in range(n):
+                    indices.append(i + Int(i >= gap))
+                for keep in [24_000, 52_000, n]:
+                    var values = List[Float](capacity=n)
+                    for i in range(n):
+                        values.append(Float(-2 if i < keep else -1))
+                    values[n - 1] = Float(-3)
+                    var x = SparseBatch[Float](shape=[n + 1], fill=Float(1), indices=indices, values=values)
+                    var y = sparse_map[float.abs](x)
+                    assert_equal(y.stored_count(), min(n, keep + 1))
+                    assert_equal(y[gap], Float(1))
+                    assert_equal(y[gap + 1], Float(2))
+                    assert_equal(y[keep], Float(2) if keep < n else Float(3))
+                    if keep < n:
+                        assert_equal(y[keep + 1], Float(1))
+                    assert_equal(y[n], Float(3))
+                    assert_equal(x[n], Float(-3))
     finally:
         set_num_threads(old)
 

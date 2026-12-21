@@ -602,6 +602,51 @@ def _late_fill[K: _ElementKernel, E: _ElementErrors](
         raise error^
 
 
+def _flush_prefix[R: _BatchElement & ImplicitlyCopyable & Deinitable](
+    mut out_data: _Entries[R], mut blocks: List[List[R]], indices: List[Int], count: Int,
+) raises:
+    """Move the retained prefix into the final lists with one allocation each."""
+    # With a majority retained, the input length costs less than twice the
+    # known output. On an earlier prune, match normal list growth instead.
+    var capacity = len(indices)
+    if count <= capacity // 2:
+        capacity = 1
+        while capacity < count:
+            capacity *= 2
+    out_data.reserve(capacity)
+    for i in range(count):
+        out_data.indices.append(indices[i])
+    for var block in blocks^:
+        out_data.values.extend(block^)
+    blocks = List[List[R]]()
+
+
+def _retain_prefix[R: _BatchElement & ImplicitlyCopyable & Deinitable](
+    mut out_data: _Entries[R], mut blocks: List[List[R]], indices: List[Int],
+    gap: Int, start: Int, var mapped: _Values[R],
+) raises:
+    """Keep whole scalar blocks only while every exception survives pruning."""
+    var end = start + len(mapped)
+    var has_fill = start <= gap < end
+    if has_fill:
+        out_data.fill = mapped[gap - start]
+    for j in range(len(mapped)):
+        if start + j != gap and mapped[j].same_representation(out_data.fill.value()):
+            if len(blocks):
+                _flush_prefix(out_data, blocks, indices, start - Int(start > gap))
+            _append_block[0](out_data, indices, gap, start, mapped)
+            return
+    # These values are all part of the output. Transfer ownership instead
+    # of copying each number and then releasing the original on its worker.
+    var block = mapped^.take_list()
+    if has_fill:
+        _ = block.pop(gap - start)
+    blocks.append(block^)
+    var retained = end - Int(end > gap)
+    if retained > len(indices) // 2:
+        _flush_prefix(out_data, blocks, indices, retained)
+
+
 def _map_blocks[K: _ElementKernel, R: _BatchElement & ImplicitlyCopyable & Deinitable, pair: Bool, E: _ElementErrors](
     job: K.Job, errors: E, shape: List[Int], size: Int, indices: List[Int], gap: Int,
 ) raises -> _NumericResult[R, pair]:
@@ -624,14 +669,20 @@ def _map_blocks[K: _ElementKernel, R: _BatchElement & ImplicitlyCopyable & Deini
         first.fill = _component[R, 0](fill)
         comptime if pair:
             second.value().fill = _component[R, 1](fill)
+    var prefix = List[List[R]]()
     var start = 0
     while start < count:
         var stop = gap if late and start < gap else count
         var length = min(stop - start, limit)
         var mapped = _execute_values[K](job, length, errors, start=start)
-        _append_block[0](first, indices, gap, start, mapped)
         comptime if pair:
+            _append_block[0](first, indices, gap, start, mapped)
             _append_block[1](second.value(), indices, gap, start, mapped)
+        else:
+            if (start == 0 and count > limit and gap < size) or len(prefix):
+                _retain_prefix(first, prefix, indices, gap, start, rebind_var[_Values[R]](mapped^))
+            else:
+                _append_block[0](first, indices, gap, start, mapped)
         start += length
         if late and start == gap:
             start += 1
