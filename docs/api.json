@@ -18377,6 +18377,37 @@
       "summary": "Build a sparse batch from sorted exceptions to a fill."
      }
     ],
+    "at": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Dimension to remove. Negative axes count from the end.",
+        "name": "axis",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Selected position, counting from the end for a negative index.",
+        "name": "index",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the axis or index is out of bounds or the position lists are too large.",
+      "returns": {
+       "doc": "A sparse batch of rank one less, including rank zero for a vector.",
+       "type": "Self"
+      },
+      "signature": "def at(self, axis: Int, index: Int) raises -> Self",
+      "summary": "Select one index along an axis and drop that axis."
+     }
+    ],
     "broadcast_to": [
      {
       "args": [
@@ -18551,6 +18582,30 @@
       "summary": "The rank."
      }
     ],
+    "reshape": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Nonnegative dimensions with the original element count.",
+        "name": "shape",
+        "type": "List[Int]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If a dimension is negative, the size overflows or the element count changes.",
+      "returns": {
+       "doc": "A sparse batch sharing the positions and any lookup index.",
+       "type": "Self"
+      },
+      "signature": "def reshape(self, shape: List[Int]) raises -> Self",
+      "summary": "Change dimensions without changing size or copying positions."
+     }
+    ],
     "shape": [
      {
       "args": [],
@@ -18599,6 +18654,51 @@
       "summary": "The number of logical elements."
      }
     ],
+    "slice": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Dimension to slice. Negative axes count from the end.",
+        "name": "axis",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Inclusive starting position, defaulting to the first in traversal order.",
+        "name": "start",
+        "type": "Optional[Int]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Exclusive bound, defaulting to the end in traversal order.",
+        "name": "stop",
+        "type": "Optional[Int]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Nonzero stride. A negative stride reverses traversal.",
+        "name": "step",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the axis is invalid, the step is zero or the position lists are too large.",
+      "returns": {
+       "doc": "A sparse batch with the selected positions along this axis.",
+       "type": "Self"
+      },
+      "signature": "def slice(self, axis: Int, start: Optional[Int] = None, stop: Optional[Int] = None, step: Int = 1,) raises -> Self",
+      "summary": "Slice one axis with Python bounds, keeping rank."
+     }
+    ],
     "stored_count": [
      {
       "args": [],
@@ -18639,6 +18739,44 @@
       "summary": "Materialize all logical positions in row-major order."
      }
     ],
+    "transpose": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Source axis for each result axis. Negative axes count from the end.",
+        "name": "axes",
+        "type": "List[Int]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the axes do not form a permutation or the position lists are too large.",
+      "returns": {
+       "doc": "A sparse batch with the permuted shape and row-major positions.",
+       "type": "Self"
+      },
+      "signature": "def transpose(self, axes: List[Int]) raises -> Self",
+      "summary": "Permute the axes in logical order."
+     },
+     {
+      "args": [],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the position lists exceed addressable storage.",
+      "returns": {
+       "doc": "A sparse batch with reversed dimensions and row-major positions.",
+       "type": "Self"
+      },
+      "signature": "def transpose(self) raises -> Self",
+      "summary": "Reverse the order of the axes."
+     }
+    ],
     "values": [
      {
       "args": [],
@@ -18653,6 +18791,22 @@
       },
       "signature": "def values(self) -> List[Self.T]",
       "summary": "The explicit entries."
+     }
+    ],
+    "with_lookup_index": [
+     {
+      "args": [],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the index exceeds addressable storage.",
+      "returns": {
+       "doc": "A snapshot sharing the sorted positions. Binary search remains\nin use if the bitmap would exceed the flat coordinate bytes.\nA reshape preserves the index. Reordering positions drops it.",
+       "type": "Self"
+      },
+      "signature": "def with_lookup_index(self) raises -> Self",
+      "summary": "Accelerate repeated point reads with a bounded bitmap index."
      }
     ]
    },
@@ -18747,6 +18901,37 @@
       },
       "signature": "def any(self) -> Bool",
       "summary": "Test whether at least one element is true."
+     }
+    ],
+    "at": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Dimension to remove. Negative axes count from the end.",
+        "name": "axis",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Selected position, counting from the end for a negative index.",
+        "name": "index",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the axis or index is out of bounds or the position lists are too large.",
+      "returns": {
+       "doc": "A sparse mask of rank one less, including rank zero for a vector.",
+       "type": "Self"
+      },
+      "signature": "def at(self, axis: Int, index: Int) raises -> Self",
+      "summary": "Select one index along an axis and drop that axis."
      }
     ],
     "count": [
@@ -18844,6 +19029,30 @@
       "summary": "Read the rank."
      }
     ],
+    "reshape": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Nonnegative dimensions with the original element count.",
+        "name": "shape",
+        "type": "List[Int]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If a dimension is negative, the size overflows or the element count changes.",
+      "returns": {
+       "doc": "A sparse mask sharing the positions and any lookup index.",
+       "type": "Self"
+      },
+      "signature": "def reshape(self, shape: List[Int]) raises -> Self",
+      "summary": "Change dimensions without changing size or copying positions."
+     }
+    ],
     "shape": [
      {
       "args": [],
@@ -18874,6 +19083,51 @@
       },
       "signature": "def size(self) -> Int",
       "summary": "Count all logical positions."
+     }
+    ],
+    "slice": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Dimension to slice. Negative axes count from the end.",
+        "name": "axis",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Inclusive starting position, defaulting to the first in traversal order.",
+        "name": "start",
+        "type": "Optional[Int]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Exclusive bound, defaulting to the end in traversal order.",
+        "name": "stop",
+        "type": "Optional[Int]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Nonzero stride. A negative stride reverses traversal.",
+        "name": "step",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the axis is invalid, the step is zero or the position lists are too large.",
+      "returns": {
+       "doc": "A sparse mask with the selected positions along this axis.",
+       "type": "Self"
+      },
+      "signature": "def slice(self, axis: Int, start: Optional[Int] = None, stop: Optional[Int] = None, step: Int = 1,) raises -> Self",
+      "summary": "Slice one axis with Python bounds, keeping rank."
      }
     ],
     "stored_count": [
@@ -18914,6 +19168,60 @@
       },
       "signature": "def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Mask",
       "summary": "Materialize a packed dense mask."
+     }
+    ],
+    "transpose": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Source axis for each result axis. Negative axes count from the end.",
+        "name": "axes",
+        "type": "List[Int]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the axes do not form a permutation or the position lists are too large.",
+      "returns": {
+       "doc": "A sparse mask with the permuted shape and row-major positions.",
+       "type": "Self"
+      },
+      "signature": "def transpose(self, axes: List[Int]) raises -> Self",
+      "summary": "Permute the axes in logical order."
+     },
+     {
+      "args": [],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the position lists exceed addressable storage.",
+      "returns": {
+       "doc": "A sparse mask with reversed dimensions and row-major positions.",
+       "type": "Self"
+      },
+      "signature": "def transpose(self) raises -> Self",
+      "summary": "Reverse the order of the axes."
+     }
+    ],
+    "with_lookup_index": [
+     {
+      "args": [],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the index exceeds addressable storage.",
+      "returns": {
+       "doc": "A snapshot sharing the sorted positions. Binary search remains\nin use if the bitmap would exceed the flat coordinate bytes.\nA reshape preserves the index. Reordering positions drops it.",
+       "type": "Self"
+      },
+      "signature": "def with_lookup_index(self) raises -> Self",
+      "summary": "Accelerate repeated point reads with a bounded bitmap index."
      }
     ]
    },

@@ -143,11 +143,11 @@ def _align[*Vs: ImplicitlyCopyable & Deinitable](values: Tuple[*Vs]) raises -> _
     comptime for i in range(len(Vs)):
         comptime if _Sparse[Vs[i]]:
             ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]
-            plan.check(data.size, len(data.indices))
+            plan.check(data.size, len(data.indices()))
     comptime for i in range(len(Vs)):
         comptime if _Sparse[Vs[i]]:
             ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]
-            plan.merge(i, data.shape, data.size, data.indices)
+            plan.merge(i, data.shape, data.size, data.indices())
     return plan^
 
 
@@ -158,11 +158,11 @@ def _operand[
     comptime if not _Sparse[V]:
         return _scalar_argument[T](original)
     elif E == _AlignedSlots:
-        ref data = rebind[_SparseOf[V]](original)._data[]
+        ref source = rebind[_SparseOf[V]](original)
         var slot = rebind[_AlignedSlots](element).columns[column]
         if slot < 0:
-            return _scalar_argument[T](data.fill.value())
-        return _scalar_argument[T](data.values[slot])
+            return _scalar_argument[T](source._owner[].fill.value())
+        return _scalar_argument[T](source._read(slot))
     else:
         return _scalar_argument[T](element)
 

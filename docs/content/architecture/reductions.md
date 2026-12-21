@@ -63,8 +63,13 @@ retain their own step-based hooks because their grouping is part of the API.
 
 `_LanePlan` determines the same kept and reduced axes for both storage
 types. The sparse reader in `batch/_sparse_lanes.mojo` maps each stored
-index to a lane and an offset within that lane. It sorts these pairs only
-when the axis permutation changes their order. Between entries the reader
+index to a lane and an offset within that lane. If the positions are
+already in lane order, the reader uses them directly. Otherwise it uses
+the same ordering routine as sparse transpose. For a matrix with at least
+as many stored positions as columns, the routine counts entries per
+column, then places them in column order, preserving row order within
+each column. Wider matrices and higher ranks use a sort, keeping scratch
+space proportional to the stored count. Between entries the reader
 records a fill run with its original start and end. Storage depends on
 the rank and the number of entries, even when the output has many lanes.
 

@@ -107,6 +107,31 @@ This preserves differences such as the sign of zero. For a function such as
 `sin_cos`, the executor computes each pair once and the collector builds
 each result with its own fill and exceptions. A Boolean result uses a
 `SparseMask` whose indices identify positions opposite to its fill.
+
+### Sparse storage and views
+
+`batch/_sparse_layout.mojo` manages the shape, sorted positions and first
+gap for both sparse types. A numeric batch owns a separate immutable list
+of scalar handles and its fill. The explicit constructor validates every
+position and counts retained entries before reserving space for both lists.
+This keeps spare capacity low when many supplied values match the fill.
+
+Reshape shares the position list. A slice, selection or permutation that
+changes positions builds new sorted indices. Numeric views pair each index
+with a slot in the original payload, even after several transformations.
+This keeps each read to one level of indirection. Masks need only the
+indices. A small numeric view can therefore keep a large payload alive.
+Leading-axis and flat selections find their range with two binary searches.
+Other selections can scan all stored positions.
+
+For repeated point reads, `with_lookup_index()` can add a presence bitmap
+and the number of preceding exceptions per 64-bit word. A set bit's rank
+gives the slot in the sorted indices. On a 64-bit host each block costs
+16 bytes. The index is built only if that total fits within the coordinate
+bytes, keeping space proportional to the number of exceptions. Fully
+explicit batches use direct indexing. Mapping, alignment and reductions
+continue to traverse the same sorted lists with or without a bitmap.
+
 ### Alignment and broadcasting
 
 For multiple sparse operands, `batch/functions.mojo` merges shapes with

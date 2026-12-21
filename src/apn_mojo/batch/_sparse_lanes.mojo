@@ -5,7 +5,7 @@ from ..common._sizes import _checked_count, _checked_sum
 from ..common._traits import _BatchElement
 from ._lanes import _LanePlan
 from ._layout import _FlatLayout
-from ._values import _borrow_values
+from ._sparse_layout import _ordered_positions
 from .sparse import SparseBatch
 
 
@@ -22,10 +22,9 @@ struct _Segment(ImplicitlyCopyable):
 
 
 def _lane_order(plan: _LanePlan, indices: List[Int]) raises -> List[Tuple[Int, Int]]:
-    """Map source indices to sorted (lane-major position, source slot) pairs."""
-    var keys = List[Tuple[Int, Int]](capacity=_checked_count(len(indices), size_of[Tuple[Int, Int]]()))
-    if not len(indices):
-        return keys^
+    """Only build a permutation when the source is not already in lane order."""
+    if not len(indices) or plan.count() == 1:
+        return List[Tuple[Int, Int]]()
     # Invert the kept-then-reduced permutation. The resulting view maps
     # original flat coordinates to lane * length + in-lane position.
     var shape = plan.lanes.shape.copy()
@@ -36,11 +35,9 @@ def _lane_order(plan: _LanePlan, indices: List[Int]) raises -> List[Tuple[Int, I
     for i in range(len(plan.reduced)):
         inverse[plan.reduced[i]] = len(plan.kept) + i
     var order = _FlatLayout(shape^).permuted(inverse)
-    for i in range(len(indices)):
-        keys.append((order.position(indices[i]), i))
-    if not order.contiguous:
-        sort(keys[:])
-    return keys^
+    if order.contiguous:
+        return List[Tuple[Int, Int]]()
+    return _ordered_positions(order, indices)
 
 
 struct _SparseRuns[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
@@ -61,15 +58,21 @@ struct _SparseRuns[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
         self.indices = List[Int]()
         self.gap = 0
         self.offsets = [0]
-        self.segments = List[_Segment]()
-        var keys = _lane_order(plan, source._data[].indices)
+        ref positions = source._data[].indices()
+        var count = len(positions)
+        # Every stored position requires at least one segment.
+        self.segments = List[_Segment](capacity=_checked_count(count, size_of[_Segment]()))
+        var keys = _lane_order(plan, positions)
+        var direct = not len(keys)
         var width = plan.length()
         var i = 0
         # Insert one representative at the first missing output, in order.
         # No lane is invented when the output is empty or fully represented.
         var scheduled_fill = False
-        while i < len(keys) or (not scheduled_fill and self.gap < plan.count()):
-            var j = keys[i][0] // width if i < len(keys) else plan.count()
+        while i < count or (not scheduled_fill and self.gap < plan.count()):
+            var j = plan.count()
+            if i < count:
+                j = (positions[i] if direct else keys[i][0]) // width
             if not scheduled_fill and j > self.gap:
                 j = self.gap
                 scheduled_fill = True
@@ -78,11 +81,14 @@ struct _SparseRuns[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
                 if j == self.gap:
                     self.gap += 1
             var k = 0
-            while i < len(keys) and keys[i][0] // width == j:
-                var at = keys[i][0] % width
+            var base = j * width
+            while i < count:
+                var at = (positions[i] if direct else keys[i][0]) - base
+                if at >= width:
+                    break
                 if k < at:
                     self.append(k, at, None)
-                self.append(at, at + 1, keys[i][1])
+                self.append(at, at + 1, i if direct else keys[i][1])
                 k = at + 1
                 i += 1
             if k < width:
@@ -100,7 +106,6 @@ struct _SparseRuns[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
         return start + runs.binary_search_by(lambda (s: _Segment) {k} -> Int: s.compare(k)).value()
 
     def read(self, piece: Int) -> ref[self] Self.T:
-        ref data = self.source._data[]
         if case .some(i) = self.segments[piece].slot:
-            return _borrow_values[origin_of(self)](data.values)[i]
+            return self.source._read(i)
         return self.fill

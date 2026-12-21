@@ -73,6 +73,7 @@ import test_sparse_operands
 import test_sparse_alignment
 import test_sparse_masks
 import test_sparse_reductions
+import test_sparse_views
 import test_root_batch_functions
 import test_root_batch_math
 import test_root_batch_promotions
@@ -85,6 +86,7 @@ def main() raises:
     test_sparse_alignment.main()
     test_sparse_masks.main()
     test_sparse_reductions.main()
+    test_sparse_views.main()
     test_root_batch_functions.main()
     test_root_batch_math.main()
     test_root_batch_promotions.main()

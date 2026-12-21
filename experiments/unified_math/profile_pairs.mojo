@@ -45,7 +45,7 @@ def _together[reserve: Bool](x: Sparse, pairs: _Values[Pair]) raises -> Outputs:
         c = pairs[data.gap][1]
     var left = _Entries[Float](x.shape(), s)
     var right = _Entries[Float](x.shape(), c)
-    var count = len(data.indices)
+    var count = len(data.indices())
     comptime if reserve:
         # This upper bound fits both outputs because the input is already Float.
         left.indices.reserve(count)
@@ -54,8 +54,8 @@ def _together[reserve: Bool](x: Sparse, pairs: _Values[Pair]) raises -> Outputs:
         right.values.reserve(count)
     for i in range(count):
         ref pair = pairs[i if i < data.gap else i + 1]
-        left.append(data.indices[i], pair[0])
-        right.append(data.indices[i], pair[1])
+        left.append(data.indices()[i], pair[0])
+        right.append(data.indices()[i], pair[1])
     return (Sparse(_entries=left^), Sparse(_entries=right^))
 
 
@@ -63,19 +63,19 @@ def _check(actual: Sparse, expected: Sparse) raises:
     ref a = actual._data[]
     ref b = expected._data[]
     assert_equal(a.shape, b.shape)
-    assert_equal(a.indices, b.indices)
+    assert_equal(a.indices(), b.indices())
     assert_equal(a.gap, b.gap)
-    assert_equal(Bool(a.fill), Bool(b.fill))
-    if a.fill:
-        assert_true(a.fill.value().same_representation(b.fill.value()))
-    assert_equal(len(a.values), len(b.values))
-    for i in range(len(a.values)):
-        assert_true(a.values[i].same_representation(b.values[i]))
+    assert_equal(Bool(actual.fill_value()), Bool(expected.fill_value()))
+    if actual.fill_value():
+        assert_true(actual.fill_value().value().same_representation(expected.fill_value().value()))
+    assert_equal(actual.stored_count(), expected.stored_count())
+    for i in range(actual.stored_count()):
+        assert_true(actual._read(i).same_representation(expected._read(i)))
 
 
 def _capacity(x: Sparse) -> Int:
     ref data = x._data[]
-    return data.indices.capacity() * size_of[Int]() + data.values.capacity() * size_of[Float]()
+    return data.indices().capacity() * size_of[Int]() + x._owner[].values.capacity() * size_of[Float]()
 
 
 def _verify(x: Sparse, pairs: _Values[Pair]) raises -> Int:
@@ -239,9 +239,9 @@ def _sample(x: Sparse, reps: Int, reverse: Bool, *, mixed: Bool = False) raises:
     var composed = _pairs[_composed](x)
     var stored = _verify(x, pairs)
     ref data = x._data[]
-    var slots = data.values.copy()
-    if data.fill:
-        slots.insert(data.gap, data.fill.value())
+    var slots = x.values()
+    if x.fill_value():
+        slots.insert(data.gap, x.fill_value().value())
     assert_equal(len(pairs), len(slots))
     assert_equal(len(composed), len(slots))
     assert_equal(len(s), len(slots))

@@ -21,13 +21,14 @@ def _borrow_values[
 ](values: List[T]) -> Span[T, origin]:
     """Read-only access to storage the caller retains for `origin`.
 
-    The caller must own this list, directly or through a retained _Values,
-    and keep its storage and elements unchanged until the borrow ends.
+    The caller must own this list directly or retain its owner, such as
+    _Values or the sparse _Payload. Its storage and elements must stay
+    unchanged until the borrow ends.
     In Mojo 1.3, both list indexing and ImmSpan(values) preserve the list's
     element origin. Returning a reference tied to the enclosing owner still
     requires this cast. It never grants mutable access.
 
-    Span indexing checks bounds; layout walkers may use unsafe_get only for
+    Span indexing checks bounds. Layout walkers may use unsafe_get only for
     validated positions. This view neither copies elements nor retains an
     additional owner. A raw pointer, when needed, keeps the same origin.
     """

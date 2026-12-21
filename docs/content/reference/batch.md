@@ -70,6 +70,26 @@ exact value rounded once, so no rounding error accumulates along a range.
 `cumsum` and `cumprod` keep each running Float or Complex value exact and round
 it once, as `sum` does.
 
+## Sparse views and lookup
+
+These methods return another `SparseBatch[T]` or `SparseMask` of the same
+kind. Axes and indices may be negative. Positions returned by `indices()`
+and coordinates reported in errors refer to the result's row-major order.
+
+| Operation | Result |
+|---|---|
+| `x.reshape(shape)` | Same size and flat order with a new shape. |
+| `x.transpose()`, `x.transpose(axes)` | Reversed axes or a permutation containing each axis once. |
+| `x.at(axis, index)` | One selection with that axis removed. |
+| `x.slice(axis, start=None, stop=None, step=1)` | Same rank with Python slice bounds. A zero step raises. |
+| `x[start:stop:step]` | A one-dimensional sparse slice in flat order. |
+| `x.with_lookup_index()` | A snapshot with optional constant-time point lookup. |
+
+Reshape shares coordinates and any lookup index. Other views may rebuild
+the coordinates, dropping the index. Numeric views share the original
+scalar storage. See [sparse views](../tutorial/batches.md#sparse-views)
+for examples and the lookup space limit.
+
 ## Sparse reductions
 
 | Function imported from `apn_mojo` | Sparse element families | Empty lane |

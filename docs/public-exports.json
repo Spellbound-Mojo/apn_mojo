@@ -3511,6 +3511,40 @@
             "sha256": "eb655c7b5019f13796a1fcf1868d4ebfa7473b57d042ff1e6dd1d530699ca526"
           }
         ],
+        "reshape": [
+          {
+            "signature": "def reshape(self, shape: List[Int]) raises -> Self:",
+            "sha256": "faf935101456ad7ead40ce279ad5c41f1758accd929ff040d2ccb669e7d8989a"
+          }
+        ],
+        "transpose": [
+          {
+            "signature": "def transpose(self, axes: List[Int]) raises -> Self:",
+            "sha256": "d302e8abb8825176567b96da1e4e9fd94be6dc87fb4bcfd1084287ba7f9e5ea1"
+          },
+          {
+            "signature": "def transpose(self) raises -> Self:",
+            "sha256": "d2cc6e1c4ecb0f30001dd20ce31f4d13edbc0dc38f8735cbba71e8cb7b907fca"
+          }
+        ],
+        "at": [
+          {
+            "signature": "def at(self, axis: Int, index: Int) raises -> Self:",
+            "sha256": "a1669edb58a958434a923aeb6f654dca59c7a64c2b50808c592b7aa84b152221"
+          }
+        ],
+        "slice": [
+          {
+            "signature": "def slice( self, axis: Int, start: Optional[Int] = None, stop: Optional[Int] = None, step: Int = 1, ) raises -> Self:",
+            "sha256": "42a867fee76dd59ece39625e1e82c6aea01c79cf0610b92d980fdb14d778df88"
+          }
+        ],
+        "with_lookup_index": [
+          {
+            "signature": "def with_lookup_index(self) raises -> Self:",
+            "sha256": "17fbcf986ccfd5ca7dd0216d6dd604bf7bd1908f3a093659f08a4ca2b2daa9f4"
+          }
+        ],
         "broadcast_to": [
           {
             "signature": "def broadcast_to(self, shape: List[Int], *, max_stored: Int) raises -> Self:",
@@ -3578,6 +3612,40 @@
           {
             "signature": "def indices(self) -> List[Int]:",
             "sha256": "f555896a743fa3aa977e6926dc2a68340f2eecf771c6751b657fe4c3ab6c4a33"
+          }
+        ],
+        "reshape": [
+          {
+            "signature": "def reshape(self, shape: List[Int]) raises -> Self:",
+            "sha256": "faf935101456ad7ead40ce279ad5c41f1758accd929ff040d2ccb669e7d8989a"
+          }
+        ],
+        "transpose": [
+          {
+            "signature": "def transpose(self, axes: List[Int]) raises -> Self:",
+            "sha256": "d302e8abb8825176567b96da1e4e9fd94be6dc87fb4bcfd1084287ba7f9e5ea1"
+          },
+          {
+            "signature": "def transpose(self) raises -> Self:",
+            "sha256": "d2cc6e1c4ecb0f30001dd20ce31f4d13edbc0dc38f8735cbba71e8cb7b907fca"
+          }
+        ],
+        "at": [
+          {
+            "signature": "def at(self, axis: Int, index: Int) raises -> Self:",
+            "sha256": "a1669edb58a958434a923aeb6f654dca59c7a64c2b50808c592b7aa84b152221"
+          }
+        ],
+        "slice": [
+          {
+            "signature": "def slice( self, axis: Int, start: Optional[Int] = None, stop: Optional[Int] = None, step: Int = 1, ) raises -> Self:",
+            "sha256": "42a867fee76dd59ece39625e1e82c6aea01c79cf0610b92d980fdb14d778df88"
+          }
+        ],
+        "with_lookup_index": [
+          {
+            "signature": "def with_lookup_index(self) raises -> Self:",
+            "sha256": "17fbcf986ccfd5ca7dd0216d6dd604bf7bd1908f3a093659f08a4ca2b2daa9f4"
           }
         ],
         "count": [

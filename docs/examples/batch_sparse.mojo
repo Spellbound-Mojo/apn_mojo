@@ -17,6 +17,9 @@ def main() raises:
     print("shifted fill", shifted[0])
     print("zeros", x.is_zero().count())
 
+    var column = x.transpose().at(0, 7)
+    print("sparse column", column.size(), column.stored_count(), column[0])
+
     var rows = sum(x, axis=1)
     print("row totals", rows.size(), rows.stored_count(), rows[0])
     print("nonzero total", sum(x[~x.is_zero()]))

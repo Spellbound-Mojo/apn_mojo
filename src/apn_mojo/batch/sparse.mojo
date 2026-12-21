@@ -1,6 +1,7 @@
 """Immutable sparse batches with an arbitrary scalar fill and sorted exceptions."""
 
 from std.memory import ArcPointer
+from std.builtin.builtin_slice import StridedSlice, ContiguousSlice
 from std.builtin.rebind import downcast
 from std.sys import size_of
 from ..common._sizes import _checked_count, _checked_sum
@@ -10,10 +11,11 @@ from ._layout import _index, _FlatLayout, _BroadcastPlan
 from ._alignment import _Alignment, _AlignedSlots, _expand, _expanded_count, _sparse_failure
 from ._parallel import _ElementErrors, _IndexedKernel, _execute_values
 from .mapping import _Context, _scalar_argument, _without_context
-from ._values import _Values
+from ._values import _Values, _borrow_values
 from .shape_errors import shape_size
 from .value import Batch, _UnaryBatch, _coordinates
-from .sparse_mask import SparseMask, _Exceptions, _check_position
+from .sparse_mask import SparseMask, _check_position
+from ._sparse_layout import _Exceptions
 from ..float.value import Float
 from ..complex.value import Complex
 
@@ -32,7 +34,6 @@ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
     var indices: List[Int]
     var values: List[Self.T]
     var fill: Optional[Self.T]
-    var gap: Int
 
     def __init__(out self, var shape: List[Int], fill: Optional[Self.T]) raises:
         comptime family = _family_of[Self.T]()
@@ -42,7 +43,6 @@ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
         self.indices = List[Int]()
         self.values = List[Self.T]()
         self.fill = fill
-        self.gap = 0
 
     def append(mut self, index: Int, value: Self.T) raises:
         """Append an already validated, increasing position."""
@@ -51,8 +51,17 @@ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
         _ = _checked_count(_checked_sum(len(self.indices), 1), max(size_of[Int](), size_of[Self.T]()))
         self.indices.append(index)
         self.values.append(value)
-        if index == self.gap:
-            self.gap += 1
+
+    def finish(deinit self) -> Tuple[ArcPointer[_Exceptions], ArcPointer[_Payload[Self.T]]]:
+        var layout = ArcPointer(_Exceptions(self.shape^, self.size, self.indices^))
+        var payload = ArcPointer(_Payload[Self.T](self.values^, self.fill^))
+        return (layout, payload)
+
+
+@fieldwise_init
+struct _Payload[T: ImplicitlyCopyable & Deinitable](Movable):
+    var values: List[Self.T]
+    var fill: Optional[Self.T]
 
 
 struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBatch, Sized):
@@ -71,12 +80,25 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
 
     comptime Element = Self.T
 
-    var _data: ArcPointer[_Entries[Self.T]]
+    var _data: ArcPointer[_Exceptions]
+    var _owner: ArcPointer[_Payload[Self.T]]
 
     def __init__(out self, *, var _entries: _Entries[Self.T]):
-        if _entries.gap == _entries.size:
+        if len(_entries.indices) == _entries.size:
             _entries.fill = None
-        self._data = ArcPointer(_entries^)
+        var layout, payload = _entries^.finish()
+        self._data = layout^
+        self._owner = payload^
+
+    def _view(self, var layout: _Exceptions) -> Self:
+        var result = self
+        result._data = ArcPointer(layout^)
+        return result
+
+    @always_inline
+    def _read(self, slot: Int) -> ref[self] Self.T:
+        """Borrow the original payload, including through a composed view."""
+        return _borrow_values[origin_of(self)](self._owner[].values)[self._data[].slot(slot)]
 
     def __init__(
         out self, *, shape: List[Int], fill: Self.T,
@@ -98,11 +120,20 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
             raise Error("Supply one value per sparse index.")
         var data = _Entries[Self.T](shape.copy(), fill)
         var previous = -1
+        var retained = 0
         for i in range(len(indices)):
-            var at = indices[i]
-            _check_position(at, previous, data.size)
-            previous = at
-            data.append(at, values[i])
+            _check_position(indices[i], previous, data.size)
+            previous = indices[i]
+            retained += Int(not values[i].same_representation(fill))
+        # Reserve after validation and pruning. Geometric growth can otherwise
+        # almost double the space of a published exception list.
+        _ = _checked_count(retained, max(size_of[Int](), size_of[Self.T]()))
+        data.indices.reserve(retained)
+        data.values.reserve(retained)
+        for i in range(len(indices)):
+            if retained == len(indices) or not values[i].same_representation(fill):
+                data.indices.append(indices[i])
+                data.values.append(values[i])
         self = Self(_entries=data^)
 
     def is_zero(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
@@ -224,7 +255,7 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         Returns:
             The number of stored exceptions, including any explicit zeros.
         """
-        return len(self._data[].indices)
+        return len(self._data[].indices())
 
     def fill_value(self) -> Optional[Self.T]:
         """The value represented by omitted positions.
@@ -232,7 +263,9 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         Returns:
             The fill, or None when every position is stored or the shape is empty.
         """
-        return self._data[].fill
+        if self.stored_count() == self.size():
+            return None
+        return self._owner[].fill
 
     def indices(self) -> List[Int]:
         """The explicit positions.
@@ -240,7 +273,7 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         Returns:
             A copy of the sorted row-major indices.
         """
-        return self._data[].indices.copy()
+        return self._data[].indices().copy()
 
     def values(self) -> List[Self.T]:
         """The explicit entries.
@@ -248,7 +281,10 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         Returns:
             A copy of the values in the same order as `indices()`.
         """
-        return self._data[].values.copy()
+        var result = List[Self.T](capacity=self.stored_count())
+        for i in range(self.stored_count()):
+            result.append(self._read(i))
+        return result^
 
     def __getitem__(self, mask: SparseMask) raises -> Self:
         """Select a flat vector in row-major order with an equal-shape mask."""
@@ -256,25 +292,119 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         ref choices = mask._data[]
         if data.shape != choices.shape:
             raise Error("Sparse mask shape must match the batch shape.")
-        var selected = _Entries[Self.T]([mask.count()], data.fill)
+        var selected = _Entries[Self.T]([mask.count()], self._owner[].fill)
         var j = 0
-        for i in range(len(data.indices)):
-            var at = data.indices[i]
-            while j < len(choices.indices) and choices.indices[j] < at:
+        for i in range(len(data.indices())):
+            var at = data.indices()[i]
+            while j < len(choices.indices()) and choices.indices()[j] < at:
                 j += 1
-            var flipped = j < len(choices.indices) and choices.indices[j] == at
+            var flipped = j < len(choices.indices()) and choices.indices()[j] == at
             if mask._fill != flipped:
                 # j counts earlier flips. With a true fill they are exclusions.
-                selected.append(at - j if mask._fill else j, data.values[i])
+                selected.append(at - j if mask._fill else j, self._read(i))
         return Self(_entries=selected^)
+
+    def reshape(self, shape: List[Int]) raises -> Self:
+        """Change dimensions without changing size or copying positions.
+
+        Args:
+            shape: Nonnegative dimensions with the original element count.
+
+        Returns:
+            A sparse batch sharing the positions and any lookup index.
+
+        Raises:
+            If a dimension is negative, the size overflows or the element count changes.
+        """
+        return self._view(self._data[].reshaped(shape))
+
+    def transpose(self, axes: List[Int]) raises -> Self:
+        """Permute the axes in logical order.
+
+        Args:
+            axes: Source axis for each result axis. Negative axes count from the end.
+
+        Returns:
+            A sparse batch with the permuted shape and row-major positions.
+
+        Raises:
+            If the axes do not form a permutation or the position lists are too large.
+        """
+        return self._view(self._data[].transposed[True](axes))
+
+    def transpose(self) raises -> Self:
+        """Reverse the order of the axes.
+
+        Returns:
+            A sparse batch with reversed dimensions and row-major positions.
+
+        Raises:
+            If the position lists exceed addressable storage.
+        """
+        return self._view(self._data[].reversed_axes[True]())
+
+    def at(self, axis: Int, index: Int) raises -> Self:
+        """Select one index along an axis and drop that axis.
+
+        Args:
+            axis: Dimension to remove. Negative axes count from the end.
+            index: Selected position, counting from the end for a negative index.
+
+        Returns:
+            A sparse batch of rank one less, including rank zero for a vector.
+
+        Raises:
+            If the axis or index is out of bounds or the position lists are too large.
+        """
+        return self._view(self._data[].at[True](axis, index))
+
+    def slice(
+        self, axis: Int, start: Optional[Int] = None,
+        stop: Optional[Int] = None, step: Int = 1,
+    ) raises -> Self:
+        """Slice one axis with Python bounds, keeping rank.
+
+        Args:
+            axis: Dimension to slice. Negative axes count from the end.
+            start: Inclusive starting position, defaulting to the first in traversal order.
+            stop: Exclusive bound, defaulting to the end in traversal order.
+            step: Nonzero stride. A negative stride reverses traversal.
+
+        Returns:
+            A sparse batch with the selected positions along this axis.
+
+        Raises:
+            If the axis is invalid, the step is zero or the position lists are too large.
+        """
+        return self._view(self._data[].sliced[True](axis, StridedSlice(start, stop, step)))
+
+    def with_lookup_index(self) raises -> Self:
+        """Accelerate repeated point reads with a bounded bitmap index.
+
+        Returns:
+            A snapshot sharing the sorted positions. Binary search remains
+            in use if the bitmap would exceed the flat coordinate bytes.
+            A reshape preserves the index. Reordering positions drops it.
+
+        Raises:
+            If the index exceeds addressable storage.
+        """
+        return self._view(self._data[].indexed())
+
+    def __getitem__(self, selection: StridedSlice) raises -> Self:
+        """A flat row-major slice as a sparse vector."""
+        return self._view(self._data[].flat_slice[True](selection))
+
+    def __getitem__(self, selection: ContiguousSlice) raises -> Self:
+        return self[StridedSlice(selection.start, selection.end, 1)]
 
     def __getitem__(self, index: Int) raises -> Self.T:
         var target = _index(index, len(self))
         ref data = self._data[]
-        var slot = ImmSpan(data.indices).binary_search_by(lambda (at: Int) {target} -> Int: at - target)
+        var slot = data.find(target)
         if case .some(i) = slot:
-            return data.values[i]
-        return data.fill.value()
+            return self._read(i)
+        return self._owner[].fill.value()
 
     def __getitem__(self, *indices: Int) raises -> Self.T:
         var coordinates = List[Int](capacity=len(indices))
@@ -304,17 +434,17 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         var target = _BroadcastPlan(data.shape, shape)
         if target.shape != shape:
             raise Error("Cannot broadcast to a smaller sparse shape.")
-        var count = _expanded_count(data.size, target.size, len(data.indices))
+        var count = _expanded_count(data.size, target.size, len(data.indices()))
         if count > max_stored:
             raise Error("Sparse broadcast exceeds max_stored.")
         if data.shape == shape:
             return self
         _ = _checked_count(count, max(size_of[Self.T](), 2 * size_of[Int]()))
-        var result = _Entries[Self.T](shape.copy(), data.fill)
+        var result = _Entries[Self.T](shape.copy(), self._owner[].fill)
         if count:
-            var positions = _expand(data.shape, data.indices, shape)
+            var positions = _expand(data.shape, data.indices(), shape)
             for at in positions:
-                result.append(at.index, data.values[at.slot])
+                result.append(at.index, self._read(at.slot))
         return Self(_entries=result^)
 
     def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Batch[Self.T]:
@@ -338,11 +468,11 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         var result = List[Self.T](capacity=data.size)
         var next_entry = 0
         for i in range(data.size):
-            if next_entry < len(data.indices) and data.indices[next_entry] == i:
-                result.append(data.values[next_entry])
+            if next_entry < len(data.indices()) and data.indices()[next_entry] == i:
+                result.append(self._read(next_entry))
                 next_entry += 1
             else:
-                result.append(data.fill.value())
+                result.append(self._owner[].fill.value())
         return Batch[Self.T](_owner=ArcPointer(_Values(result^)), _layout=_FlatLayout(self.shape()))
 
 
@@ -363,7 +493,7 @@ struct _SparseCall[
 
     def failure(self, index: Int, var error: Error) -> Error:
         ref data = self.source._data[]
-        return _sparse_failure(index, data.gap, data.indices, data.shape, error)
+        return _sparse_failure(index, data.gap, data.indices(), data.shape, error)
 
     def repeated(self, index: Int) -> Error:
         return self.failure(index, Error("Inconsistent worker failure. Mapped functions must be pure."))
@@ -376,8 +506,8 @@ def _apply[
 ](job: _SparseCall[E, C], index: Int) raises -> R:
     ref data = job.source._data[]
     if index == data.gap:
-        return function(_scalar_argument[T](data.fill.value()), context=job.context)
-    ref value = data.values[index if index < data.gap else index - 1]
+        return function(_scalar_argument[T](job.source._owner[].fill.value()), context=job.context)
+    ref value = job.source._read(index if index < data.gap else index - 1)
     comptime if T == E:
         return function(rebind[T](value), context=job.context)
     else:
@@ -391,7 +521,7 @@ def _map[
 ](source: SparseBatch[E], context: C) raises -> _Values[R]:
     var job = _SparseCall[E, C](source, context)
     ref data = source._data[]
-    var count = len(data.indices) + Int(data.gap < data.size)
+    var count = len(data.indices()) + Int(data.gap < data.size)
     return _execute_values[_IndexedKernel[_apply[E, T, C, R, function]]](job, count, job)
 
 
@@ -424,7 +554,7 @@ def _collect[
     R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
 ](source: SparseBatch[E], mapped: _Values[V]) raises -> SparseBatch[R]:
     ref data = source._data[]
-    return _collect_values[R, field](data.shape, data.size, data.indices, data.gap, mapped)
+    return _collect_values[R, field](data.shape, data.size, data.indices(), data.gap, mapped)
 
 
 def _apply_aligned[
@@ -525,10 +655,10 @@ def _collect_mask[E: _BatchElement & ImplicitlyCopyable & Deinitable, //](
     # default in that case, even when there are no positions.
     var fill = mapped[data.gap] if data.gap < data.size else False
     var indices = List[Int]()
-    for i in range(len(data.indices)):
+    for i in range(len(data.indices())):
         if mapped[i if i < data.gap else i + 1] != fill:
             _ = _checked_count(_checked_sum(len(indices), 1), size_of[Int]())
-            indices.append(data.indices[i])
+            indices.append(data.indices()[i])
     return SparseMask(_exceptions=_Exceptions(source.shape(), data.size, indices^), fill=fill)
 
 

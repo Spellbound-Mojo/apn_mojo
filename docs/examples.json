@@ -16,7 +16,7 @@
       "stdout": "roots: [1.0, 2.0, 3.0, 4.0]\nsum: 10.0\n"
     },
     "docs/examples/batch_sparse.mojo": {
-      "stdout": "logical elements 1000000000000\nstored entries 2\nimplicit value 1.0\nshifted fill 1.0\nzeros 999999999998\nrow totals 1000000 1 3.0\nnonzero total 3.0\nremaining indices [1]\ndense result [[3, 0, 3], [3, 3, 3]]\naligned indices [1, 2, 4, 5]\nbroadcast sum [[0, 3, -4], [0, 6, -4]]\n"
+      "stdout": "logical elements 1000000000000\nstored entries 2\nimplicit value 1.0\nshifted fill 1.0\nzeros 999999999998\nsparse column 1000000 1 1.0\nrow totals 1000000 1 3.0\nnonzero total 3.0\nremaining indices [1]\ndense result [[3, 0, 3], [3, 3, 3]]\naligned indices [1, 2, 4, 5]\nbroadcast sum [[0, 3, -4], [0, 6, -4]]\n"
     },
     "docs/examples/batch_threads.mojo": {
       "stdout": "configured threads: 2\ncalling thread only: 1\nsame total: True\n"

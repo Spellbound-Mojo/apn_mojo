@@ -1,6 +1,8 @@
 """Boolean sparse output. Every stored position is the opposite of the fill."""
 
 from std.memory import ArcPointer
+from std.builtin.builtin_slice import StridedSlice, ContiguousSlice
+from ._sparse_layout import _Exceptions
 from std.sys import size_of
 from ..common._sizes import _checked_count, _checked_sum
 from ._layout import _index
@@ -14,13 +16,6 @@ def _check_position(at: Int, previous: Int, size: Int) raises:
         raise Error("Sparse index outside the logical shape.")
     if at <= previous:
         raise Error("Sparse indices must be strictly increasing.")
-
-
-@fieldwise_init
-struct _Exceptions(Movable):
-    var shape: List[Int]
-    var size: Int
-    var indices: List[Int]
 
 
 struct SparseMask(ImplicitlyCopyable, Sized):
@@ -52,6 +47,9 @@ struct SparseMask(ImplicitlyCopyable, Sized):
     def __init__(out self, *, var _exceptions: _Exceptions, fill: Bool):
         self._data = ArcPointer(_exceptions^)
         self._fill = fill
+
+    def _view(self, var layout: _Exceptions) -> Self:
+        return Self(_exceptions=layout^, fill=self._fill)
 
     @staticmethod
     def from_dense(source: Mask, *, fill: Bool) raises -> Self:
@@ -107,7 +105,7 @@ struct SparseMask(ImplicitlyCopyable, Sized):
         Returns:
             The number of positions whose value differs from the fill.
         """
-        return len(self._data[].indices)
+        return len(self._data[].indices())
 
     def fill_value(self) -> Optional[Bool]:
         """Read the implicit Boolean value.
@@ -125,11 +123,105 @@ struct SparseMask(ImplicitlyCopyable, Sized):
         Returns:
             A copy of the sorted flat indices in row-major order.
         """
-        return self._data[].indices.copy()
+        return self._data[].indices().copy()
+
+    def reshape(self, shape: List[Int]) raises -> Self:
+        """Change dimensions without changing size or copying positions.
+
+        Args:
+            shape: Nonnegative dimensions with the original element count.
+
+        Returns:
+            A sparse mask sharing the positions and any lookup index.
+
+        Raises:
+            If a dimension is negative, the size overflows or the element count changes.
+        """
+        return self._view(self._data[].reshaped(shape))
+
+    def transpose(self, axes: List[Int]) raises -> Self:
+        """Permute the axes in logical order.
+
+        Args:
+            axes: Source axis for each result axis. Negative axes count from the end.
+
+        Returns:
+            A sparse mask with the permuted shape and row-major positions.
+
+        Raises:
+            If the axes do not form a permutation or the position lists are too large.
+        """
+        return self._view(self._data[].transposed[False](axes))
+
+    def transpose(self) raises -> Self:
+        """Reverse the order of the axes.
+
+        Returns:
+            A sparse mask with reversed dimensions and row-major positions.
+
+        Raises:
+            If the position lists exceed addressable storage.
+        """
+        return self._view(self._data[].reversed_axes[False]())
+
+    def at(self, axis: Int, index: Int) raises -> Self:
+        """Select one index along an axis and drop that axis.
+
+        Args:
+            axis: Dimension to remove. Negative axes count from the end.
+            index: Selected position, counting from the end for a negative index.
+
+        Returns:
+            A sparse mask of rank one less, including rank zero for a vector.
+
+        Raises:
+            If the axis or index is out of bounds or the position lists are too large.
+        """
+        return self._view(self._data[].at[False](axis, index))
+
+    def slice(
+        self, axis: Int, start: Optional[Int] = None,
+        stop: Optional[Int] = None, step: Int = 1,
+    ) raises -> Self:
+        """Slice one axis with Python bounds, keeping rank.
+
+        Args:
+            axis: Dimension to slice. Negative axes count from the end.
+            start: Inclusive starting position, defaulting to the first in traversal order.
+            stop: Exclusive bound, defaulting to the end in traversal order.
+            step: Nonzero stride. A negative stride reverses traversal.
+
+        Returns:
+            A sparse mask with the selected positions along this axis.
+
+        Raises:
+            If the axis is invalid, the step is zero or the position lists are too large.
+        """
+        return self._view(self._data[].sliced[False](axis, StridedSlice(start, stop, step)))
+
+    def with_lookup_index(self) raises -> Self:
+        """Accelerate repeated point reads with a bounded bitmap index.
+
+        Returns:
+            A snapshot sharing the sorted positions. Binary search remains
+            in use if the bitmap would exceed the flat coordinate bytes.
+            A reshape preserves the index. Reordering positions drops it.
+
+        Raises:
+            If the index exceeds addressable storage.
+        """
+        return self._view(self._data[].indexed())
+
+    def __getitem__(self, selection: StridedSlice) raises -> Self:
+        """A flat row-major slice as a sparse vector."""
+        return self._view(self._data[].flat_slice[False](selection))
+
+    def __getitem__(self, selection: ContiguousSlice) raises -> Self:
+        return self[StridedSlice(selection.start, selection.end, 1)]
 
     def __getitem__(self, index: Int) raises -> Bool:
         var target = _index(index, len(self))
-        var found = ImmSpan(self._data[].indices).binary_search_by(lambda (at: Int) {target} -> Int: at - target)
+        var found = self._data[].find(target)
         return self._fill != Bool(found)
 
     def __getitem__(self, *indices: Int) raises -> Bool:
@@ -190,7 +282,7 @@ struct SparseMask(ImplicitlyCopyable, Sized):
         var bits = List[Bool](capacity=_checked_count(len(self), size_of[Bool]()))
         var slot = 0
         for i in range(len(self)):
-            var invert = slot < self.stored_count() and self._data[].indices[slot] == i
+            var invert = slot < self.stored_count() and self._data[].indices()[slot] == i
             bits.append(self._fill != invert)
             slot += Int(invert)
         return Mask(bits, shape=self.shape())

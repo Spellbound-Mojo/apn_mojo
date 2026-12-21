@@ -43,6 +43,24 @@ skips unused fills, even if the function would raise on that value.
 Compression distinguishes positive and negative zero and preserves each
 element's precision.
 
+### Sparse views
+
+In the example, `x.transpose().at(0, 7)` selects column 7. The result has a
+million positions and one stored value. You can also select the column
+directly with `x.at(1, 7)` to skip reordering the other columns.
+
+Both `SparseBatch` and `SparseMask` support the same views. Use
+`x.slice(1, step=-1)` to reverse the columns of each row, or `x[::-1]`
+to reverse the entire row-major sequence into a vector. Use
+`x.reshape([x.size()])` to flatten while sharing the stored positions.
+Numeric views keep the original values alive, even for a small slice.
+
+If you repeatedly read individual positions, try
+`fast = x.with_lookup_index()` **after** selecting the view. It adds a
+bitmap only when it fits within the space of the flat indices. The
+trillion-element example stays on binary search. Mapping and reductions
+already walk the sorted exceptions and need no extra index.
+
 ### Combining sparse batches
 
 Use the named math functions for sparse arithmetic. For example,
