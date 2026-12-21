@@ -8,7 +8,7 @@ from ..common._sizes import _checked_count, _checked_sum
 from ..common._traits import _BatchElement, _MapArgument
 from ._families import _family_of
 from ._layout import _index, _FlatLayout, _BroadcastPlan
-from ._alignment import _Alignment, _AlignedSlots, _expand, _expanded_count, _sparse_failure
+from ._alignment import _Alignment, _AlignedSlots, _Expansion, _expanded_count, _sparse_failure
 from ._parallel import _ElementErrors, _ElementKernel, _IndexedKernel, _execute_values
 from .mapping import _Context, _scalar_argument, _without_context
 from ._values import _Values, _borrow_values
@@ -458,8 +458,10 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         _ = _checked_count(count, max(size_of[Self.T](), 2 * size_of[Int]()))
         var result = _Entries[Self.T](shape.copy(), self._owner[].fill)
         if count:
-            var positions = _expand(data.shape, data.indices(), shape)
-            for at in positions:
+            result.reserve(count)
+            var expansion = _Expansion(data.shape, shape)
+            for _ in range(count):
+                var at = expansion.next(data.indices())
                 result.append(at.index, self._read(at.slot))
         return Self(_entries=result^, _defaults=self._owner[].defaults)
 

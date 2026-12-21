@@ -283,3 +283,26 @@ increased the peak from 8.25 to 10.00 MiB during the move.
 
 A separate comparison with the pre-block code at `38b6188` gave 12.47 ms
 before and 7.63 ms after for the four-worker identity map.
+
+## Streaming broadcast positions
+
+Use `860b82c` as the baseline in the collection commands above. The
+single-axis cases repeat the row from the previous experiment. The nested
+cases repeat a 1×32×1×32 input over a 16×32×16×32 shape. All have 131,072
+expanded exceptions. The two alignment measurements stop after planning.
+The explicit case calls `broadcast_to` and retains the expanded batch.
+
+| Case | Peak before (MiB) | Peak after (MiB) | 1 worker before (ms) | 1 worker after (ms) |
+|---|---:|---:|---:|---:|
+| Single-axis alignment | 7.00 | 5.00 | 1.99 | 1.44 |
+| Nested alignment | 7.00 | 5.00 | 2.06 | 1.54 |
+| Explicit nested expansion | 6.00 | 3.00 | 4.26 | 3.59 |
+| Broadcast multiply | 7.00 | 6.00 | 9.26 | 8.44 |
+| Broadcast add | 10.00 | 10.00 | 8.34 | 7.70 |
+
+The cursor reads original slots in output order, so alignment no longer
+needs a temporary 2 MiB list of repeated positions. The merged plan still
+uses 5 MiB. When multiplication prunes everything, the peak now comes from
+the plan and one 1 MiB result block. Addition retains all exceptions and
+peaks later, when the result lists grow. Explicit expansion reserves its
+known result size and writes directly into the output lists.

@@ -42,37 +42,85 @@ def _expanded_count(size: Int, target_size: Int, stored: Int) -> Int:
     return 0 if target_size == 0 else stored * (target_size // size)
 
 
-def _expand(
-    shape: List[Int], indices: List[Int], target: List[Int],
-) raises -> List[_Position]:
-    """Expand one singleton axis at a time, from the innermost axis out.
+struct _Repeat(Movable):
+    """One expanded axis. A group spans `inner` source positions."""
+    var inner: Int
+    var stride: Int
+    var width: Int
+    var first: Int
+    var stop: Int
+    var remaining: Int
+    var shift: Int
 
-    Entries with the same prefix form a contiguous block. Repeat the block
-    in order, then advance to the next represented prefix. All intermediate
-    products are bounded by the checked, nonempty output size.
+    def __init__(out self, inner: Int, stride: Int, width: Int):
+        self.inner = inner
+        self.stride = stride
+        self.width = width
+        self.first = 0
+        self.stop = 0
+        self.remaining = 0
+        self.shift = 0
+
+
+struct _Expansion(Movable):
+    """Stream a checked nonempty broadcast in row-major order.
+
+    A singleton repeats the sorted exceptions in each source group. The
+    innermost repetition finishes first. Rewinding an outer group restarts
+    only the axes inside it. No expanded coordinate list is needed.
     """
-    var positions = List[_Position](capacity=len(indices))
-    for i in range(len(indices)):
-        positions.append(_Position(indices[i], i))
-    var inner = 1
-    for i in range(len(target)):
-        var width = target[len(target) - 1 - i]
-        if width > 1 and (i >= len(shape) or shape[len(shape) - 1 - i] == 1):
-            var expanded = List[_Position](capacity=_checked_count(len(positions) * width, size_of[_Position]()))
-            var start = 0
-            while start < len(positions):
-                var group = positions[start].index // inner
-                var end = start + 1
-                while end < len(positions) and positions[end].index // inner == group:
-                    end += 1
-                for repeat in range(width):
-                    var shift = (group * (width - 1) + repeat) * inner
-                    for k in range(start, end):
-                        expanded.append(_Position(positions[k].index + shift, positions[k].slot))
-                start = end
-            positions = expanded^
-        inner *= width
-    return positions^
+    var axes: List[_Repeat]
+    var slot: Int
+    var shift: Int
+
+    def __init__(out self, shape: List[Int], target: List[Int]):
+        self.axes = List[_Repeat]()
+        self.slot = 0
+        self.shift = 0
+        var inner = 1
+        var stride = 1
+        for i in range(len(target)):
+            var width = target[len(target) - 1 - i]
+            var source = shape[len(shape) - 1 - i] if i < len(shape) else 1
+            if width > 1 and source == 1:
+                self.axes.append(_Repeat(inner, stride, width))
+            inner *= source
+            stride *= width
+
+    def _advance(mut self, indices: List[Int], at: Int):
+        # Carry past exhausted axes until a group can repeat or a new
+        # source group begins. An empty gap may skip many groups at once.
+        var reset = 0
+        while reset < len(self.axes):
+            ref axis = self.axes[reset]
+            if at < axis.stop:
+                break
+            if axis.remaining:
+                axis.remaining -= 1
+                self.slot = axis.first
+                axis.shift += axis.stride
+                self.shift += axis.stride
+                break
+            self.shift -= axis.shift
+            reset += 1
+        for i in range(reset):
+            ref axis = self.axes[i]
+            var group = indices[self.slot] // axis.inner
+            axis.first = self.slot
+            axis.stop = (group + 1) * axis.inner
+            axis.remaining = axis.width - 1
+            axis.shift = group * axis.remaining * axis.stride
+            self.shift += axis.shift
+
+    @always_inline
+    def next(mut self, indices: List[Int]) -> _Position:
+        """Called exactly _expanded_count times for the same indices."""
+        var at = indices[self.slot] if self.slot < len(indices) else Int.max
+        if len(self.axes) and at >= self.axes[0].stop:
+            self._advance(indices, at)
+        var slot = self.slot
+        self.slot += 1
+        return _Position(indices[slot] + self.shift, slot)
 
 
 struct _Alignment(Copyable, _ElementErrors):
@@ -121,39 +169,30 @@ struct _Alignment(Copyable, _ElementErrors):
             for i in range(len(indices)):
                 self.slots[i].columns[column] = i
             return
-        var expanded = List[_Position]()
-        if self.size != size:
-            expanded = _expand(shape, indices, self.shape)
-        var count = len(expanded) if len(expanded) else len(indices)
+        var count = _expanded_count(size, self.size, len(indices))
         var capacity = min(self.size, _checked_sum(len(self.indices), count))
         _ = _checked_count(capacity, size_of[_AlignedSlots]())
         var merged = List[Int](capacity=capacity)
         var rows = List[_AlignedSlots](capacity=capacity)
+        var expansion = _Expansion(shape, self.shape)
         var i = 0
-        var j = 0
-        self.gap = 0
-        while i < len(self.indices) or j < count:
-            var left = self.indices[i] if i < len(self.indices) else self.size
-            var right = self.size
-            var slot = j
-            if j < count:
-                if len(expanded):
-                    right = expanded[j].index
-                    slot = expanded[j].slot
-                else:
-                    right = indices[j]
-            var at = min(left, right)
+        for _ in range(count):
+            var at = expansion.next(indices)
+            while i < len(self.indices) and self.indices[i] < at.index:
+                merged.append(self.indices[i])
+                rows.append(self.slots[i])
+                i += 1
             var row = _AlignedSlots()
-            if at == left:
+            if i < len(self.indices) and self.indices[i] == at.index:
                 row = self.slots[i].copy()
                 i += 1
-            if at == right:
-                row.columns[column] = slot
-                j += 1
-            merged.append(at)
+            row.columns[column] = at.slot
+            merged.append(at.index)
             rows.append(row^)
-            if at == self.gap:
-                self.gap += 1
+        for j in range(i, len(self.indices)):
+            merged.append(self.indices[j])
+            rows.append(self.slots[j])
+        self.gap = _first_gap(merged, self.size)
         self.indices = merged^
         self.slots = rows^
 

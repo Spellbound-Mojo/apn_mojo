@@ -19,7 +19,7 @@ def allocations(directory):
 
 def compare(old, new):
     before, after = allocations(old), allocations(new)
-    assert len(before) == 22 and before.keys() == after.keys()
+    assert len(before) == 24 and before.keys() == after.keys()
     # Detect missing allocation hooks, including an ABI change that would
     # stop the profiler from seeing the main result buffers.
     for run in [before, after]:

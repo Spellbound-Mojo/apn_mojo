@@ -102,6 +102,36 @@ def test_sparse_broadcast_all_singleton_axis_patterns() raises:
                         assert_equal(z[k], dense[k])
 
 
+def test_broadcast_rewinds_nonempty_groups_across_large_gaps() raises:
+    # Only the first and last source groups have any exceptions. The outer
+    # axes rewind both groups, while the inner axis repeats just one group.
+    var rows = 1_000_000_000
+    var x = SparseBatch[Integer](
+        shape=[rows, 1, 3], fill=0, indices=[0, 2, 3 * rows - 2], values=[7, 8, 9],
+    )
+    var shape: List[Int] = [2, 3, rows, 4, 3]
+    var expected = List[Int]()
+    var values = List[Integer]()
+    for outer in range(6):
+        var start = outer * rows * 12
+        for j in range(4):
+            expected.append(start + 3 * j)
+            expected.append(start + 3 * j + 2)
+            values.append(7)
+            values.append(8)
+        for j in range(4):
+            expected.append(start + (rows - 1) * 12 + 3 * j + 1)
+            values.append(9)
+    var expanded = x.broadcast_to(shape, max_stored=len(expected))
+    var merged = math.add(x, SparseBatch[Integer](shape=shape, fill=0))
+    for result in [expanded, merged]:
+        assert_equal(result.indices(), expected)
+        assert_equal(result.values(), values)
+        assert_equal(result[1, 2, rows - 1, 3, 1], Integer(9))
+    with assert_raises(contains="max_stored"):
+        _ = x.broadcast_to(shape, max_stored=len(expected) - 1)
+
+
 def test_shape_validation_and_expansion_preflight() raises:
     var row = SparseBatch[Integer](shape=[1, 3], fill=1, indices=[2], values=[0])
     var large = SparseBatch[Integer](shape=[1_000_000_000_000, 1], fill=0)

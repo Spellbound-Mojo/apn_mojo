@@ -126,6 +126,32 @@ def _broadcast(rows: Int, width: Int, samples: Int) raises:
     assert_equal(y.stored_count(), 0)
 
 
+def _nested_broadcast(samples: Int) raises:
+    var entries = List[Int]()
+    var values = List[Integer]()
+    for i in range(512):
+        entries.append(i * 2)
+        values.append(Integer(i + 1))
+    var x = SparseBatch[Integer](shape=[1, 32, 1, 32], fill=0, indices=entries, values=values)
+    var y = SparseBatch[Integer](shape=[16, 1, 16, 1], fill=0)
+    var target: List[Int] = [16, 32, 16, 32]
+    var n = 16 * 16 * 512
+    for i in range(samples):
+        var t = _start()
+        var plan = _align((x, y))
+        _stop(t, "nested-alignment", n, i)
+        assert_equal(len(plan.indices), n)
+        assert_equal(plan.indices[n - 1], 2 * n - 2)
+        assert_equal(plan.slots[n - 1].columns[0], 511)
+        t = _start()
+        var expanded = x.broadcast_to(target, max_stored=n)
+        _stop(t, "nested-explicit", n, i)
+        assert_equal(expanded.stored_count(), n)
+        assert_equal(expanded[15, 31, 15, 30], Integer(512))
+        assert_equal(expanded[7, 9, 2, 6], Integer(148))
+    assert_equal(x.stored_count(), 512)
+
+
 def main() raises:
     set_num_threads(Int(argv()[1]))
     var samples = Int(argv()[2])
@@ -139,3 +165,4 @@ def main() raises:
         _unary(n, "full", samples)
     _mostly_pruned(131072, samples)
     _broadcast(256, 1024, samples)
+    _nested_broadcast(samples)

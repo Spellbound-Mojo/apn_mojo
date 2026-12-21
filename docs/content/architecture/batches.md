@@ -177,10 +177,17 @@ positions implied by broadcasting. A nonempty operand with `k` exceptions
 contributes `k * (target_size / input_size - 1)` additional positions.
 This count is independent of the numeric values.
 
-For each expanded singleton axis, the planner repeats ordered blocks of
-exceptions with a common coordinate prefix. Processing axes from the inside
-out preserves row-major order. The planner merges the sorted streams, storing
-each distinct output index and the original slot of each operand there.
+The planner and `broadcast_to` share a cursor over the original sorted
+exceptions. Each expanded axis tracks a group of exceptions with a common
+coordinate prefix. A repeat returns to the group's first slot and adds
+the output stride to the position. When the group finishes, the cursor
+advances the next outer axis and resets the inner groups. It can skip
+empty groups by computing the next group from the next stored index.
+
+The cursor needs one record per expanded axis. Explicit expansion reserves
+the checked output length and writes the positions and values directly.
+For alignment, the planner merges the incoming positions in row-major
+order, storing each distinct output index and its original operand slots.
 An absent slot selects that operand's fill. Scalars retain their argument
 positions. Work and storage scale with represented positions and rank,
 including broadcast repetitions. When an operand already matches the
