@@ -70,6 +70,7 @@ def _merged(left: _SumState, right: _SumState, context: Optional[ArithmeticConte
 struct _FloatSumFold[sparse: Bool = False](_Fold):
     comptime compressed = Self.sparse
     comptime replay_errors = True
+    comptime partition_by_runs = True
     comptime Element = Float
     comptime Partial = _SumState
     comptime Result = Float
@@ -105,6 +106,7 @@ struct _ComplexSumState(ImplicitlyCopyable):
 struct _ComplexSumFold[sparse: Bool = False](_Fold):
     comptime compressed = Self.sparse
     comptime replay_errors = True
+    comptime partition_by_runs = True
     comptime Element = Complex
     comptime Partial = _ComplexSumState
     comptime Result = Complex

@@ -122,7 +122,8 @@ with a slot in the original payload, even after several transformations.
 This keeps each read to one level of indirection. Masks need only the
 indices. A small numeric view can therefore keep a large payload alive.
 Leading-axis and flat selections find their range with two binary searches.
-Other selections can scan all stored positions.
+Negative flat slices visit the selected range backwards to emit sorted
+positions in linear time. Other selections can scan all stored positions.
 
 For repeated point reads, `with_lookup_index()` can add a presence bitmap
 and the number of preceding exceptions per 64-bit word. A set bit's rank
@@ -148,7 +149,10 @@ out preserves row-major order. The planner merges the sorted streams, storing
 each distinct output index and the original slot of each operand there.
 An absent slot selects that operand's fill. Scalars retain their argument
 positions. Work and storage scale with represented positions and rank,
-including broadcast repetitions.
+including broadcast repetitions. When an operand already matches the
+union's sorted positions and needs no expansion, the planner writes
+its column directly into the existing rows. Each slot belongs to the
+operand's view, which resolves it to the original value when read.
 
 One executor call covers the merged positions and, when needed, a single
 representative for the first gap. The existing scalar kernel and output

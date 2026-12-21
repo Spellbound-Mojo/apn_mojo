@@ -41,9 +41,9 @@ trait _ReductionOperation(Movable):
     ) raises -> Self.Value:
         ...
 
-    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Bool:
-        """Replace repeated additions only when every prefix is exact."""
-        return False
+    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Int:
+        """Scale right by a certified prefix length. Zero leaves right unchanged."""
+        return 0
 
     def unchanged(self, previous: Self.Value, updated: Self.Value) -> Bool:
         """Opt into skipping the rest of a repeated input after a fixed point."""
@@ -125,10 +125,12 @@ def _execute_reduction[
             var end = inputs.run_end(base, index)
             var value = operation.element(inputs, base, index)
             comptime if O.Inputs.compressed:
-                if end - index > 1 and operation.scale_exact_run(result, value, end - index):
-                    result = operation.combine(result, value, index, end)
-                    index = end
-                    continue
+                if end - index > 1:
+                    var exact = operation.scale_exact_run(result, value, end - index)
+                    if exact:
+                        result = operation.combine(result, value, index, index + exact)
+                        index += exact
+                        continue
             while index < end:
                 var updated = operation.combine(result, value, index, index + 1)
                 index += 1

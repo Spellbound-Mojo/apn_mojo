@@ -218,7 +218,11 @@ struct _Exceptions(Movable):
             first = _lower_bound(indices, min(s.start, last) * inner)
             end = _lower_bound(indices, (max(s.start, last) + 1) * inner)
         var keys = List[Tuple[Int, Int]]()
-        for i in range(first, end):
+        # A flat reversal is monotone in the opposite traversal order.
+        # Axis slices with inner blocks still need the general permutation.
+        var reverse = s.step < 0 and inner == 1 and width == self.size
+        for offset in range(end - first):
+            var i = end - 1 - offset if reverse else first + offset
             var at = indices[i]
             var row = at // inner
             var delta = row % width - s.start
@@ -230,6 +234,6 @@ struct _Exceptions(Movable):
             var mapped = (row // width * s.count + coordinate) * inner + at % inner
             _ = _checked_count(len(keys) + 1, size_of[Tuple[Int, Int]]())
             keys.append((mapped, i))
-        if s.step < 0:
+        if s.step < 0 and not reverse:
             sort(keys[:])
         return self._project[values](shape^, size, keys)

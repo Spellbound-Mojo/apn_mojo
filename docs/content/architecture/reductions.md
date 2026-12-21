@@ -82,11 +82,15 @@ the rank and the number of entries, even when the output has many lanes.
 The driver schedules each represented lane and the first lane made entirely
 of fills, in output order. If every lane is represented, there is no extra
 evaluation. The sparse map collector uses the representative as the output
-fill and prunes equal representations. The scheduler uses the logical lane
-count to choose chunk boundaries so a compressed layout preserves grouping.
+fill and prunes equal representations. Kernels that depend on grouping
+keep dense chunk boundaries. For round-once Float and Complex sums,
+the scheduler caps partials by the number of segments and available
+workers. A lane with little represented work can run without splitting,
+even when its logical length is enormous.
 
-- Exact sums multiply each value by the length of its run. Float and
-  Complex sums scale the integer significands before accumulation. Repeated
+- Integer sums count all omitted positions in the lane, then add a single
+  weighted fill. Rational sums multiply each value by its run length.
+  Float and Complex sums scale significands before accumulation. Repeated
   class flags and identical formats only need to be merged once.
 - Exact products check for zero across a lane before taking any powers.
   Extrema keep the first logical position of a tie or a Float NaN. Ball
@@ -96,7 +100,13 @@ count to choose chunk boundaries so a compressed layout preserves grouping.
   are integer multiples of a common power of two. The implementation
   bounds every prefix using that grid and the sum of the magnitudes. It
   combines a run in one step only when all prefixes fit the target precision
-  and exponent range. Otherwise it rounds in order. Once a step returns
+  and exponent range. Starting at zero with a signed power of two,
+  a Float sum at precision `p` can also combine the first `2**p` terms
+  if the exponent range covers them. Every smaller positive coefficient
+  fits in `p` bits and the endpoint itself is a power of two. The next
+  addition resumes normal rounding at its original position. Complex
+  sums require both components to certify the whole run.
+  Once a step returns
   the same accumulator, identical inputs repeat the same result, flags
   and direction. A zero fill still gets an addition to establish its sign.
 - A complete subtree inside one fill run has identical halves. The

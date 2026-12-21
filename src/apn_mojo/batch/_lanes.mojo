@@ -11,7 +11,8 @@ combined in order.
 from std.memory import ArcPointer
 from std.builtin.rebind import downcast
 from ._layout import _FlatLayout, _axis
-from ._parallel import _map_tensor
+from ._parallel import _map_tensor, _parallel_ready, _PARALLEL_MIN
+from ..common._threads import _parallel_workers
 from ._tensor import _Tensor
 from ._values import _Values, _borrow_values
 from .mask import Mask
@@ -305,6 +306,7 @@ trait _Fold(_LaneKernel):
 
     # Pure sums can diagnose conflicts hidden at chunk boundaries.
     comptime replay_errors: Bool = False
+    comptime partition_by_runs: Bool = False
     comptime Partial: ImplicitlyCopyable & Deinitable
 
     def reduce_lane(self, lanes: _Lanes[Self.Element, Self.compressed], j: Int) raises -> Self.Result:
@@ -397,16 +399,27 @@ def _run_lanes[K: _LaneKernel](kernel: K, var lanes: _Lanes[K.Element, K.compres
         return _Tensor[K.Result](List[K.Result](), [0])
     comptime if conforms_to(K, _Fold):
         if associative and lanes.plan.count() < _FEW_LANES and lanes.length() >= 2 * _CHUNK:
-            return _run_chunks(kernel, lanes^)
+            # Preserve dense grouping for kernels sensitive to reassociation.
+            # Only exact, round-once sums can use represented work instead.
+            var chunks = min(1 + (lanes.length() - 1) // _CHUNK, 1 + (_TASKS - 1) // lanes.plan.count())
+            comptime if K.compressed and K.partition_by_runs:
+                var runs = len(lanes.values[].segments)
+                var budget = max(_PARALLEL_MIN, min(_TASKS, 16 * _parallel_workers()))
+                chunks = min(chunks, 1 + (budget - 1) // count)
+                chunks = min(chunks, 1 + (runs - 1) // (_CHUNK * count))
+                if _parallel_ready(count * chunks):
+                    return _run_chunks(kernel, lanes^, chunks)
+            else:
+                return _run_chunks(kernel, lanes^, chunks)
     var job = _FoldJob[K](kernel.copy(), lanes^, 0, 1)
     return _map_tensor[_fold_lane[K]](job, count)
 
 
-def _run_chunks[K: _Fold](kernel: K, var lanes: _Lanes[K.Element, K.compressed]) raises -> _Tensor[K.Result]:
+def _run_chunks[K: _Fold](
+    kernel: K, var lanes: _Lanes[K.Element, K.compressed], var chunks: Int,
+) raises -> _Tensor[K.Result]:
     var length = lanes.length()
-    # Match dense grouping even when many lanes share one representative.
     # Subtract before dividing so an Int.max sparse extent is valid.
-    var chunks = min(1 + (length - 1) // _CHUNK, 1 + (_TASKS - 1) // lanes.plan.count())
     var chunk = 1 + (length - 1) // chunks
     chunks = 1 + (length - 1) // chunk
     var job = _FoldJob[K](kernel.copy(), lanes^, chunk, chunks)

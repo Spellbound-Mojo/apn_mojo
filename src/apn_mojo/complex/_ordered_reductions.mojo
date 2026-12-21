@@ -110,15 +110,15 @@ struct _ComplexOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOpera
         var imag = self.imag.combine(left.imag, right.imag, start, end)
         return _ComplexArgument(real=real, imag=imag)
 
-    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Bool:
+    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Int:
         # Both components must pass before changing either input.
         var scaled = right
-        if not self.real.scale_exact_run(left.real, scaled.real, count):
-            return False
-        if not self.imag.scale_exact_run(left.imag, scaled.imag, count):
-            return False
+        if self.real.scale_exact_run(left.real, scaled.real, count) != count:
+            return 0
+        if self.imag.scale_exact_run(left.imag, scaled.imag, count) != count:
+            return 0
         right = scaled^
-        return True
+        return count
 
     def unchanged(self, previous: Self.Value, updated: Self.Value) -> Bool:
         return self.real.unchanged(previous.real, updated.real) and self.imag.unchanged(previous.imag, updated.imag)

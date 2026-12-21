@@ -202,7 +202,7 @@ struct _FloatOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOperati
             )
         return self.record(result, "addition", start, end)
 
-    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Bool:
+    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Int:
         """Prove every nonzero prefix lies on a representable binary grid.
 
         The accumulator and fill are dyadic. Each prefix is a multiple of
@@ -213,20 +213,30 @@ struct _FloatOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOperati
         ref a = left.value
         ref b = right.value
         if a.kind > 1 or b.kind > 1:
-            return False
+            return 0
         if b.kind == 0:
-            return True
+            return count
         var low = b.scale + Int128(_trailing_zero_bits(b.numerator))
         var high = b.scale + Int128(b.numerator.magnitude_bit_length())
+        var fmt = self.target.format()
+        # From zero, multiples of ±2**low through the 2**p-th are
+        # representable: all earlier coefficients fit in p bits and the
+        # endpoint is a power of two. Resume at the first possible rounding.
+        if a.kind == 0 and high == low + 1 and not fmt._is_exact():
+            var p = fmt.precision()
+            if p > 0 and p < 63 and high >= Int128(fmt.emin()) and high + Int128(p) <= Int128(fmt.emax()):
+                var limit = 1 << p
+                if count >= limit:
+                    right.value.numerator = b.numerator * limit
+                    return limit
         high += Int128(Integer(count - 1).magnitude_bit_length())
         if a.kind == 1:
             low = min(low, a.scale + Int128(_trailing_zero_bits(a.numerator)))
             high = 1 + max(high, a.scale + Int128(a.numerator.magnitude_bit_length()))
-        var fmt = self.target.format()
         if low + 1 < Int128(fmt.emin()) or high > Int128(fmt.emax()) or high - low > Int128(fmt.precision()):
-            return False
+            return 0
         right.value.numerator = b.numerator * count
-        return True
+        return count
 
     def unchanged(self, previous: Self.Value, updated: Self.Value) -> Bool:
         # Both accumulators were rounded to the same target. Their exact

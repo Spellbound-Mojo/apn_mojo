@@ -134,12 +134,16 @@ struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
         var base = lanes.base(j)
         var small = Int128(0)
         var large = Integer()
+        var missing = 0
         for k in lanes.pieces(base, start, end):
+            comptime if Self.compressed:
+                if not lanes.values[].segments[k].slot:
+                    var n = lanes.weight(k, start, end)
+                    missing += n
+                    _reduction_checkpoint[Integer, Self.checked](lanes.first(k, start), self.fail, n)
+                    continue
             ref value = lanes.piece(base, k)
-            var n = lanes.weight(k, start, end)
-            if n > 1:
-                large = large + value * n
-            elif value._storage.isa[Int64]():
+            if value._storage.isa[Int64]():
                 small += Int128(value._storage[Int64])
             elif value._storage.isa[UInt64]():
                 small += Int128(value._storage[UInt64])
@@ -155,7 +159,11 @@ struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
                     large = large + value
             else:
                 large = large + value
-            _reduction_checkpoint[Integer, Self.checked](lanes.first(k, start), self.fail, n)
+            _reduction_checkpoint[Integer, Self.checked](lanes.first(k, start), self.fail)
+        # Exact addition allows every gap in the lane to share one product.
+        comptime if Self.compressed:
+            if missing and lanes.values[].fill.__bool__():
+                large = large + lanes.values[].fill * missing
         return large + Integer._from_native_product(small)
 
     def combine(self, left: Integer, right: Integer, lanes: _Lanes[Integer, Self.compressed], j: Int, k: Int) raises -> Integer:

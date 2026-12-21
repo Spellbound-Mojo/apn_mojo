@@ -109,6 +109,17 @@ struct _Alignment(Copyable, _ElementErrors):
         """Merge a sorted operand into the union, preserving original argument order."""
         if not self.size or not len(indices):
             return
+        # Seed the union from the first unexpanded operand. Later operands
+        # with these positions can populate their columns in place.
+        if self.size == size and (not len(self.indices) or self.indices == indices):
+            if not len(self.indices):
+                self.indices = indices.copy()
+                self.slots = List[_AlignedSlots](length=len(indices), fill=_AlignedSlots())
+                while self.gap < len(indices) and indices[self.gap] == self.gap:
+                    self.gap += 1
+            for i in range(len(indices)):
+                self.slots[i].columns[column] = i
+            return
         var expanded = List[_Position]()
         if self.size != size:
             expanded = _expand(shape, indices, self.shape)
