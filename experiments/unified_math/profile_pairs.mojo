@@ -8,13 +8,18 @@ from apn_mojo import (
 )
 # The profiler needs the exact boundaries on either side of the existing executor.
 from apn_mojo.batch._values import _Values
-from apn_mojo.batch.sparse import _Entries, _collect, _collect_pair, _map
+from apn_mojo.batch.sparse import _Entries, _collect_values, _map
 from apn_mojo.float._arithmetic import _FloatArgument
 
 comptime Sparse = SparseBatch[Float]
 comptime Pair = Tuple[Float, Float]
 comptime Outputs = Tuple[Sparse, Sparse]
 comptime Context = Optional[ArithmeticContext]
+
+
+def _collect[V: ImplicitlyCopyable & Deinitable, //, field: Int](x: Sparse, mapped: _Values[V]) raises -> Sparse:
+    ref data = x._data[]
+    return _collect_values[Float, field](data.shape, data.indices(), data.gap, mapped)
 
 
 def _composed(value: _FloatArgument, *, context: Context = None) raises -> Pair:
@@ -172,9 +177,9 @@ def _time[mode: StaticString](
         else:
             var result: Outputs
             comptime if mode == "collect":
-                result = (_collect[Float, 0](x, s), _collect[Float, 0](x, c))
+                result = (_collect[0](x, s), _collect[0](x, c))
             elif mode == "collect_pair":
-                result = _collect_pair(x, pairs)
+                result = (_collect[0](x, pairs), _collect[1](x, pairs))
             elif mode == "together" or mode == "reserve":
                 result = _together[mode == "reserve"](x, pairs)
             elif mode == "full":

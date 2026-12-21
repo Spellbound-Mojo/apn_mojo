@@ -9,7 +9,7 @@ from ..common._traits import _BatchElement, _MapArgument
 from ._families import _family_of
 from ._layout import _index, _FlatLayout, _BroadcastPlan
 from ._alignment import _Alignment, _AlignedSlots, _expand, _expanded_count, _sparse_failure
-from ._parallel import _ElementErrors, _IndexedKernel, _execute_values
+from ._parallel import _ElementErrors, _ElementKernel, _IndexedKernel, _execute_values
 from .mapping import _Context, _scalar_argument, _without_context
 from ._values import _Values, _borrow_values
 from .shape_errors import shape_size
@@ -49,6 +49,11 @@ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
         self.indices = List[Int]()
         self.values = List[Self.T]()
         self.fill = fill
+
+    def reserve(mut self, retained: Int) raises:
+        _ = _checked_count(retained, max(size_of[Int](), size_of[Self.T]()))
+        self.indices.reserve(retained)
+        self.values.reserve(retained)
 
     def append(mut self, index: Int, value: Self.T) raises:
         """Append an already validated, increasing position."""
@@ -137,9 +142,7 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
             retained += Int(not values[i].same_representation(fill))
         # Reserve after validation and pruning. Geometric growth can otherwise
         # almost double the space of a published exception list.
-        _ = _checked_count(retained, max(size_of[Int](), size_of[Self.T]()))
-        data.indices.reserve(retained)
-        data.values.reserve(retained)
+        data.reserve(retained)
         for i in range(len(indices)):
             if retained == len(indices) or not values[i].same_representation(fill):
                 data.indices.append(indices[i])
@@ -553,25 +556,103 @@ def _component[
         return rebind[Tuple[R, R]](value)[field]
 
 
+def _append_block[
+    V: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, field: Int,
+](mut out_data: _Entries[R], indices: List[Int], gap: Int, start: Int, mapped: _Values[V]) raises:
+    """Remove the inserted fill slot when translating both range bounds."""
+    var end = start + len(mapped)
+    if start == 0 and gap == out_data.size:
+        # Without a fill every mapped value is retained.
+        out_data.reserve(len(indices))
+    if start <= gap < end:
+        out_data.fill = _component[R, field](mapped[gap - start])
+    var first = start - Int(start > gap)
+    var stop = end - Int(end > gap)
+    for i in range(first, stop):
+        out_data.append(indices[i], _component[R, field](mapped[_work_index(i, gap) - start]))
+
+
 def _collect_values[
     V: ImplicitlyCopyable & Deinitable, //, R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
-](shape: List[Int], size: Int, indices: List[Int], gap: Int, mapped: _Values[V]) raises -> SparseBatch[R]:
-    """Each output prunes against its own fill, using the same evaluated slots."""
-    var fill = Optional[R]()
-    if gap < size:
-        fill = _component[R, field](mapped[gap])
-    var out_data = _Entries[R](shape.copy(), fill)
-    for i in range(len(indices)):
-        out_data.append(indices[i], _component[R, field](mapped[_work_index(i, gap)]))
+](shape: List[Int], indices: List[Int], gap: Int, mapped: _Values[V]) raises -> SparseBatch[R]:
+    var out_data = _Entries[R](shape.copy(), None)
+    _append_block[field](out_data, indices, gap, 0, mapped)
     return SparseBatch[R](_entries=out_data^)
 
 
-def _collect[
-    E: _BatchElement & ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable, //,
-    R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
-](source: SparseBatch[E], mapped: _Values[V]) raises -> SparseBatch[R]:
+comptime _NumericResult[R: _BatchElement & ImplicitlyCopyable & Deinitable, pair: Bool] = (
+    Tuple[SparseBatch[R], SparseBatch[R]] if pair else SparseBatch[R]
+)
+
+
+def _late_fill[K: _ElementKernel, E: _ElementErrors](
+    job: K.Job, errors: E, gap: Int, limit: Int,
+) raises -> K.Element:
+    """Evaluate a pure fill once without keeping its whole prefix alive.
+
+    A failing fill must yield to an earlier error. Run just the prefix in
+    that case, discarding each successful block before visiting the next.
+    """
+    try:
+        var mapped = _execute_values[K](job, 1, errors, start=gap)
+        return mapped[0]
+    except error:
+        for start in range(0, gap, limit):
+            _ = _execute_values[K](job, min(limit, gap - start), errors, start=start)
+        raise error^
+
+
+def _map_blocks[K: _ElementKernel, R: _BatchElement & ImplicitlyCopyable & Deinitable, pair: Bool, E: _ElementErrors](
+    job: K.Job, errors: E, shape: List[Int], size: Int, indices: List[Int], gap: Int,
+) raises -> _NumericResult[R, pair]:
+    """Collect independent outputs from one evaluation of each block.
+
+    Limit inline staging to 1 MiB. Scalar payloads, final exception lists
+    and any coordinate alignment are separate from this budget.
+    """
+    comptime limit = max(1, 1_048_576 // size_of[K.Element]())
+    var count = _work_count(len(indices), gap, size)
+    var first = _Entries[R](shape.copy(), None)
+    var second: Optional[_Entries[R]] = None
+    comptime if pair:
+        second = _Entries[R](shape.copy(), None)
+    # Ordinarily the first block includes the fill. If a long explicit
+    # prefix precedes it, fetch the fill and skip its slot in the loop.
+    var late = limit <= gap < size
+    if late:
+        var fill = _late_fill[K](job, errors, gap, limit)
+        first.fill = _component[R, 0](fill)
+        comptime if pair:
+            second.value().fill = _component[R, 1](fill)
+    var start = 0
+    while start < count:
+        var stop = gap if late and start < gap else count
+        var length = min(stop - start, limit)
+        var mapped = _execute_values[K](job, length, errors, start=start)
+        _append_block[0](first, indices, gap, start, mapped)
+        comptime if pair:
+            _append_block[1](second.value(), indices, gap, start, mapped)
+        start += length
+        if late and start == gap:
+            start += 1
+    comptime if pair:
+        return (SparseBatch[R](_entries=first^), SparseBatch[R](_entries=second.take()))
+    else:
+        return SparseBatch[R](_entries=first^)
+
+
+def _map_numeric[
+    E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    pair: Bool,
+    function: def(T, /, *, context: C) raises thin -> (Tuple[R, R] if pair else R),
+](source: SparseBatch[E], context: C) raises -> _NumericResult[R, pair]:
+    comptime V = Tuple[R, R] if pair else R
+    var job = _SparseCall[E, C](source, context)
     ref data = source._data[]
-    return _collect_values[R, field](data.shape, data.size, data.indices(), data.gap, mapped)
+    return _map_blocks[_IndexedKernel[_apply[E, T, C, V, function]], R, pair](
+        job, job, data.shape, data.size, data.indices(), data.gap,
+    )
 
 
 def _apply_aligned[
@@ -590,15 +671,9 @@ def _map_aligned[
 ](var alignment: _Alignment, context: C) raises -> SparseBatch[R]:
     var job = (alignment^, context)
     ref plan = job[0]
-    var count = _work_count(len(plan.indices), plan.gap, plan.size)
-    var mapped = _execute_values[_IndexedKernel[_apply_aligned[C, R, function]]](job, count, plan)
-    return _collect_values[R, 0](plan.shape, plan.size, plan.indices, plan.gap, mapped)
-
-
-def _collect_pair[
-    E: _BatchElement & ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
-](source: SparseBatch[E], mapped: _Values[Tuple[R, R]]) raises -> Tuple[SparseBatch[R], SparseBatch[R]]:
-    return (_collect[R, 0](source, mapped), _collect[R, 1](source, mapped))
+    return _map_blocks[_IndexedKernel[_apply_aligned[C, R, function]], R, False](
+        job, plan, plan.shape, plan.size, plan.indices, plan.gap,
+    )
 
 
 def sparse_map[
@@ -627,8 +702,7 @@ def sparse_map[
     Raises:
         On a checked size error or the earliest failing logical element.
     """
-    var mapped = _map[E, T, Bool, R, _without_context[T, R, function]](source, False)
-    return _collect[R, 0](source, mapped)
+    return _map_numeric[E, T, Bool, R, False, _without_context[T, R, function]](source, False)
 
 
 def sparse_map[
@@ -638,8 +712,7 @@ def sparse_map[
     function: def(T, /, *, context: C) raises thin -> R,
 ](source: SparseBatch[E], *, context: C = C()) raises -> SparseBatch[R] where _Context[C]:
     """Apply a pure unary function such as `float.sin` with its scalar context."""
-    var mapped = _map[E, T, C, R, function](source, context)
-    return _collect[R, 0](source, mapped)
+    return _map_numeric[E, T, C, R, False, function](source, context)
 
 
 def sparse_map[
@@ -649,8 +722,7 @@ def sparse_map[
 ](source: SparseBatch[E]) raises -> Tuple[SparseBatch[R], SparseBatch[R]]:
     """Map a scalar pair once per work item and compress the results independently."""
     comptime Pair = Tuple[R, R]
-    var mapped = _map[E, T, Bool, Pair, _without_context[T, Pair, function]](source, False)
-    return _collect_pair(source, mapped)
+    return _map_numeric[E, T, Bool, R, True, _without_context[T, Pair, function]](source, False)
 
 
 def sparse_map[
@@ -660,8 +732,7 @@ def sparse_map[
     function: def(T, /, *, context: C) raises thin -> Tuple[R, R],
 ](source: SparseBatch[E], *, context: C = C()) raises -> Tuple[SparseBatch[R], SparseBatch[R]] where _Context[C]:
     """Map a scalar pair such as float.sin_cos using the supplied scalar context."""
-    var mapped = _map[E, T, C, Tuple[R, R], function](source, context)
-    return _collect_pair(source, mapped)
+    return _map_numeric[E, T, C, R, True, function](source, context)
 
 
 def _collect_mask[E: _BatchElement & ImplicitlyCopyable & Deinitable, //](

@@ -342,13 +342,12 @@ def _reduce_lanes[K: _LaneKernel, V: _UnaryBatch](
         ref source = rebind[SparseBatch[E]](values)
         var plan = _LanePlan.over(_FlatLayout(source.shape()), axes, every)
         var shape = plan.shape(keepdims)
-        var count = plan.count()
         var runs = ArcPointer(_SparseRuns[E](source, plan))
         comptime Reader = _Lanes[K.Element, K.compressed]
         var lanes = Reader(rebind_var[Reader.Storage](runs.copy()), plan^)
         var result = _run_lanes(kernel, lanes^, associative)
         return rebind_var[_Stored[V, K.Result]](
-            _collect_values[R, 0](shape, count, runs[].indices, runs[].gap, result._owner[])
+            _collect_values[R, 0](shape, runs[].indices, runs[].gap, result._owner[])
         )
     else:
         ref batch = rebind[Batch[K.Element]](values)

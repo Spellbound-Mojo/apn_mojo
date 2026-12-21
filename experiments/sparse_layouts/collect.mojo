@@ -1,0 +1,128 @@
+"""Peak requested bytes and elapsed time for sparse lifting. See collect.sh."""
+
+from std.ffi import external_call
+from std.sys import argv
+from std.testing import assert_equal
+from std.time import perf_counter_ns
+from apn_mojo import Float, Integer, SparseBatch, add, float, multiply, set_num_threads, sparse_map
+from apn_mojo.batch.functions import _align
+
+
+def _identity(value: Float) raises -> Float:
+    return value
+
+
+def _pair(value: Float) raises -> Tuple[Float, Float]:
+    return (value, float.abs(value))
+
+
+def _fold(value: Float) raises -> Tuple[Float, Float]:
+    var folded = float.abs(value)
+    return (folded, folded)
+
+
+def _start() -> Int:
+    external_call["profile_begin", NoneType]()
+    return Int(perf_counter_ns())
+
+
+def _stop(start: Int, name: StaticString, n: Int, sample: Int):
+    var elapsed = Int(perf_counter_ns()) - start
+    var retained = external_call["profile_end", Int]()
+    var peak = external_call["profile_peak", Int]()
+    print(name, n, sample, peak, retained, elapsed)
+
+
+def _unary(n: Int, layout: StaticString, samples: Int) raises:
+    var indices = List[Int](capacity=n)
+    var values = List[Float](capacity=n)
+    for i in range(n):
+        indices.append(i if layout != "early" else 2 * i)
+        values.append(Float(-1))
+    var size = 2 * n if layout == "early" else n + Int(layout == "late")
+    var x = SparseBatch[Float](shape=[size], fill=Float(1), indices=indices, values=values)
+    for i in range(samples):
+        var t = _start()
+        var folded = sparse_map[_fold](x)
+        _stop(t, layout, n, i)
+        var stored = n if layout == "full" else 0
+        assert_equal(folded[0].stored_count(), stored)
+        assert_equal(folded[1].stored_count(), stored)
+        assert_equal(folded[1][size - 1], Float(1))
+        if layout != "early":
+            continue
+        t = _start()
+        var pair = sparse_map[_pair](x)
+        _stop(t, "split", n, i)
+        assert_equal(pair[0].stored_count(), n)
+        assert_equal(pair[1].stored_count(), 0)
+        assert_equal(pair[0][size - 2], Float(-1))
+        t = _start()
+        var same = sparse_map[_identity](x)
+        _stop(t, "keep", n, i)
+        assert_equal(same.stored_count(), n)
+        assert_equal(same[size - 2], Float(-1))
+        t = _start()
+        var pruned = sparse_map[float.abs](x)
+        _stop(t, "prune", n, i)
+        assert_equal(pruned.stored_count(), 0)
+        assert_equal(pruned[0], Float(1))
+    assert_equal(x.stored_count(), n)
+
+
+def _mostly_pruned(n: Int, samples: Int) raises:
+    var indices = List[Int](capacity=n)
+    var values = List[Float](capacity=n)
+    for i in range(n):
+        indices.append(2 * i + 1)
+        values.append(Float(-2 if i % 64 == 0 else -1))
+    var x = SparseBatch[Float](shape=[2 * n], fill=Float(1), indices=indices, values=values)
+    for i in range(samples):
+        var t = _start()
+        var folded = sparse_map[float.abs](x)
+        _stop(t, "one-in-64", n, i)
+        assert_equal(folded.stored_count(), n // 64)
+        assert_equal(folded[2 * (n - 64) + 1], Float(2))
+        assert_equal(folded[2 * n - 1], Float(1))
+    assert_equal(x.stored_count(), n)
+
+
+def _broadcast(rows: Int, width: Int, samples: Int) raises:
+    var columns = List[Int]()
+    for i in range(width // 2):
+        columns.append(2 * i)
+    var x = SparseBatch[Integer](
+        shape=[1, width], fill=1, indices=columns, values=List[Integer](length=len(columns), fill=2),
+    )
+    var y = SparseBatch[Integer](shape=[rows, 1], fill=0)
+    var n = rows * len(columns)
+    for i in range(samples):
+        var t = _start()
+        var alignment = _align((x, y))
+        _stop(t, "alignment", n, i)
+        assert_equal(len(alignment.indices), n)
+        assert_equal(alignment.indices[n - 1], 2 * n - 2)
+        assert_equal(alignment.slots[n - 1].columns[0], width // 2 - 1)
+        t = _start()
+        var a = multiply(x, y)
+        _stop(t, "broadcast-prune", n, i)
+        assert_equal(a.stored_count(), 0)
+        assert_equal(a[2 * n - 2], Integer(0))
+        t = _start()
+        var b = add(x, y)
+        _stop(t, "broadcast-keep", n, i)
+        assert_equal(b.stored_count(), n)
+        assert_equal(b[2 * n - 2], Integer(2))
+    assert_equal(x.stored_count(), len(columns))
+    assert_equal(y.stored_count(), 0)
+
+
+def main() raises:
+    set_num_threads(Int(argv()[1]))
+    var samples = Int(argv()[2])
+    for n in [64, 4096, 131072]:
+        _unary(n, "early", samples)
+        _unary(n, "late", samples)
+        _unary(n, "full", samples)
+    _mostly_pruned(131072, samples)
+    _broadcast(256, 1024, samples)

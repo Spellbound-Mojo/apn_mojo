@@ -287,5 +287,39 @@ def test_parallel_pair_order_and_cleanup() raises:
         set_num_threads(old)
 
 
+def test_long_prefix_fill_pruning_and_first_error() raises:
+    # The fill lies beyond the first block. One exception follows it.
+    var gap = 70_000
+    var indices = List[Int](capacity=gap + 1)
+    for i in range(gap):
+        indices.append(i)
+    indices.append(gap + 2)
+    var values = List[Integer](length=gap + 1, fill=2)
+    var good = SparseBatch[Integer](shape=[gap + 3], fill=3, indices=indices, values=values)
+    values[gap] = -3
+    var suffix = SparseBatch[Integer](shape=[gap + 3], fill=3, indices=indices, values=values)
+    var missing = SparseBatch[Integer](shape=[gap + 3], fill=-2, indices=indices, values=values)
+    values[gap - 1] = -1
+    var prefix = SparseBatch[Integer](shape=[gap + 3], fill=-2, indices=indices, values=values)
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            with assert_raises(contains="mapped index 69999: negative -1"):
+                _ = sparse_map[_split](prefix)
+            with assert_raises(contains="mapped index 70000: negative -2"):
+                _ = sparse_map[_split](missing)
+            with assert_raises(contains="mapped index 70002: negative -3"):
+                _ = sparse_map[_split](suffix)
+            var left, right = sparse_map[_split](good)
+            assert_equal(left.indices(), indices)
+            assert_equal(left[gap], 3)
+            assert_equal(left[gap + 2], 2)
+            assert_equal(right.stored_count(), 0)
+            assert_equal(right.fill_value().value(), 1)
+    finally:
+        set_num_threads(old)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

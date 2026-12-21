@@ -153,3 +153,96 @@ exceptions the same length tree took 5.95 µs before and 5.93 µs after.
 With one exception the sequential sum went from 2.62 to 2.68 µs. Treat
 small changes at this scale as inconclusive. Column sums still pay for a
 permutation when the input order differs from the requested traversal.
+
+## Peak memory during sparse collection
+
+Use Linux x86-64 with the locked Mojo 1.3.0 environment, GNU C++, Python
+and an idle set of CPUs. The baseline is the last revision before
+block collection. Both builds use the same [driver](collect.mojo).
+
+```bash
+out=build/collection
+mkdir -p "$out/base"
+git archive 38b6188 src | tar -xf - -C "$out/base"
+bash experiments/sparse_layouts/collect.sh "$out/base/src" "$out/before"
+bash experiments/sparse_layouts/collect.sh src "$out/after"
+CPU=2 CPUS=0-3 python3 experiments/sparse_layouts/collect_report.py "$out/before" "$out/after"
+```
+
+### What the measurements cover
+
+The [memory build](collect.cpp) counts bytes requested through the
+executable's Mojo 1.3 aligned allocation calls. The linker redirects
+these calls only in that executable. A single APN worker runs each case
+twice. The report uses the second sample. Measurement starts after input
+construction and ends with the result still alive. Peak includes staging,
+list growth, the output and any coordinate plan. Retained bytes count
+what remains live at the end of the call. These numbers exclude allocator
+overhead, the stack and allocations internal to shared libraries. They
+cannot predict process RSS. The two runtime symbols and their signatures
+need rechecking when upgrading Mojo.
+
+The timing binary has no allocation tracking. It runs old, new, new, old
+at `-O3` with one and four APN workers. Each median uses 16 calls after
+two warmups per run. The driver checks result sizes and selected values.
+The report checks retained bytes against the baseline and saves raw
+samples in `after/timings`. Each build writes its allocation samples to
+`bytes`.
+
+### Results on Colab with 131,072 exceptions
+
+The Float input uses fill 1 and exceptions of −1. Identity keeps all
+exceptions and absolute value drops them. The mixed case substitutes −2
+every 64th exception. Pair cases return two absolute values or the input
+and its absolute value. The first gap is either near the start or after
+the last exception. Fully explicit inputs have no fill to prune against.
+For broadcasting, 512 Integer exceptions in a 1×1024 row repeat over
+256 rows. Adding an all-zero column retains them and multiplying drops
+them. The alignment row measures just the coordinate planner.
+
+| Case | Peak before (MiB) | Peak after (MiB) | Retained by both |
+|---|---:|---:|---:|
+| Scalar, all pruned | 9.00 | 1.00 | 272 B |
+| Scalar, one in 64 retained | 9.23 | 1.23 | 0.16 MiB |
+| Scalar, all retained | 23.50 | 15.50 | 10 MiB |
+| Pair, all pruned, early or late gap | 18.00 | 1.00 | 544 B |
+| Pair, only first component retained | 32.50 | 15.50 | 10 MiB |
+| Pair, fully explicit | 42.50 | 21.00 | 20 MiB |
+| Alignment alone | 7.00 | 7.00 | 5 MiB |
+| Broadcast multiply | 7.00 | 7.00 | 224 B |
+| Broadcast add | 11.00 | 10.00 | 3 MiB |
+
+A block holds at most 1 MiB of inline numeric results. Each output prunes
+against its own fill before the next block runs. The two output lists for
+a fully explicit pair can reserve their final lengths up front. Broadcast
+multiplication reaches its peak during alignment. Its 5 MiB plan overlaps
+a 2 MiB list of expanded positions before the first scalar call.
+
+The callbacks are deliberately cheap so that collection costs show up
+in elapsed time. The table reports median milliseconds per call on the
+same Colab instance.
+
+| Case | 1 worker before | 1 worker after | 4 workers before | 4 workers after |
+|---|---:|---:|---:|---:|
+| Scalar, all pruned | 12.89 | 11.88 | 7.86 | 8.76 |
+| Scalar, one in 64 retained | 16.60 | 15.42 | 10.76 | 10.48 |
+| Scalar, all retained | 17.74 | 21.21 | 12.56 | 17.63 |
+| Pair, all pruned, early gap | 23.65 | 21.36 | 16.11 | 17.42 |
+| Pair, all pruned, late gap | 29.98 | 25.57 | 19.59 | 19.92 |
+| Pair, only first component retained | 33.05 | 31.37 | 24.43 | 26.43 |
+| Pair, fully explicit | 32.63 | 25.85 | 25.35 | 22.09 |
+| Broadcast multiply | 6.94 | 6.99 | 3.92 | 4.13 |
+| Broadcast add | 8.88 | 9.31 | 5.17 | 5.45 |
+
+The 1 MiB limit favors low temporary memory. The identity callback with
+all exceptions retained showed the largest slowdown, around 40% with
+four workers. Each block requires another executor call and the growing
+exception lists can still reallocate. At 64 exceptions the same callback
+took 6.27 and 6.51 µs on one worker. At 4,096 it took 411 and 411 µs on
+one worker and 380 and 450 µs on four. Both smaller cases fit in one
+block, so repeated calls alone cannot explain the differences.
+
+Trials with 2 and 4 MiB blocks and a collector that moved both components
+in a single pass produced mixed timing results. The moving collector
+helped fully explicit pairs but slowed broadcast operations. The selected
+implementation keeps the two independent pruning passes per block.

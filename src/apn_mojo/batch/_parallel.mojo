@@ -261,15 +261,17 @@ struct _IndexedKernel[
 
 
 def _kernel_chunk[K: _ElementKernel, origin: ImmOrigin](
-    job: Pointer[K.Job, origin], begin: Int, end: Int, mut slots: _Slots[K.Element],
+    state: Tuple[Pointer[K.Job, origin], Int], begin: Int, end: Int, mut slots: _Slots[K.Element],
 ) -> Int:
+    ref job = state[0][]
+    var start = state[1]
     var index = begin
     try:
-        var kernel = K(job[], begin)
+        var kernel = K(job, start + begin)
         while index < end:
             if slots.stopped(index):
                 break
-            slots.put(index, kernel.apply(job[], index))
+            slots.put(index, kernel.apply(job, start + index))
             index += 1
     except:
         slots.fail(index)
@@ -277,9 +279,12 @@ def _kernel_chunk[K: _ElementKernel, origin: ImmOrigin](
 
 
 def _execute_values[K: _ElementKernel, E: _ElementErrors](
-    job: K.Job, count: Int, errors: E, *, probe: Bool = False,
+    job: K.Job, count: Int, errors: E, *, probe: Bool = False, start: Int = 0,
 ) raises -> _Values[K.Element]:
-    """Stage a complete elementwise result, or release it and raise.
+    """Stage a range of elements, or release it and raise.
+
+    Output slots and failure tracking are local to the range. Kernels and
+    diagnostics see indices in the original job starting at `start`.
 
     `probe` preserves callers that always time an initial chunk. Otherwise
     small runs use a plain loop. Both paths use the same kernel and report
@@ -289,10 +294,12 @@ def _execute_values[K: _ElementKernel, E: _ElementErrors](
     if probe or _parallel_ready(count):
         # The pool joins before returning. Lend the job, including its plan,
         # instead of copying it; the pointer retains the borrow's origin.
-        var result = _parallel_map[_kernel_chunk[K, origin_of(job)]](Pointer(to=job), count)
+        var state = (Pointer(to=job), start)
+        var result = _parallel_map[_kernel_chunk[K, origin_of(job)]](state^, count)
         var failed = result.failed
         var values = result^.take()
         if failed >= 0:
+            failed += start
             try:
                 var kernel = K(job, failed)
                 _ = kernel.apply(job, failed)
@@ -301,10 +308,10 @@ def _execute_values[K: _ElementKernel, E: _ElementErrors](
             raise errors.repeated(failed)
         return values^
     var values = List[K.Element](capacity=count)
-    var index = 0
+    var index = start
     try:
-        var kernel = K(job, 0)
-        while index < count:
+        var kernel = K(job, start)
+        while index < start + count:
             values.append(kernel.apply(job, index))
             index += 1
     except error:

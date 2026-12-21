@@ -29,8 +29,9 @@ def adapter(n):
     elif _Sparse[{a}]:
         comptime T = downcast[_FamilyOf[{a}], _BatchElement & {COPY}]
         ref source = rebind[SparseBatch[T]]({a.lower()})
-        var mapped = _map[T, T, Tuple[{joined(axes)}, C], R, _bound{n}[T, {bound}]](source, {binding})
-        return rebind_var[Output](_collect[R, 0](source, mapped))""" for a in axes)
+        return rebind_var[Output](_map_numeric[T, T, Tuple[{joined(axes)}, C], R, False, _bound{n}[T, {bound}]](
+            source, {binding},
+        ))""" for a in axes)
     return f"""def _bound{n}[
     T: {COPY}, {inputs},
     {types}, C: {COPY}, R: _BatchElement & {COPY},

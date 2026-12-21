@@ -112,6 +112,19 @@ explicit inputs skip the fill entirely. The conversions in
 slots for mapping, collection and error reporting. A failing call may be replayed to
 recover its diagnostic, so custom callbacks must be pure.
 
+Numeric maps stage at most 1 MiB of inline results per block. The same
+executor handles every block. It tracks completed slots relative to the
+block and passes absolute work indices to the kernel and error reporter.
+The limit excludes heap storage owned by the numbers, the coordinate plan
+and the output lists. A fully explicit input lets the collector reserve
+the exact output length.
+
+Usually the first block contains the fill. When a longer prefix of stored
+positions precedes it, the mapper evaluates the pure fill callback first
+and skips its slot later. This lets the collector prune the prefix as it
+arrives. If the fill fails, the mapper checks the preceding blocks for an
+earlier failure before reporting the fill error.
+
 The collector drops results that match the output fill in representation.
 This preserves differences such as the sign of zero. For a function such as
 `sin_cos`, the executor computes each pair once and the collector builds
@@ -165,7 +178,7 @@ union's sorted positions and needs no expansion, the planner writes
 its column directly into the existing rows. Each slot belongs to the
 operand's view, which resolves it to the original value when read.
 
-One executor call covers the merged positions and, when needed, a single
+The same block loop covers the merged positions and, when needed, a single
 representative for the first gap. The existing scalar kernel and output
 collector handle promotion, errors and pruning. Mixed dense and sparse
 arguments require [explicit conversion](../tutorial/batches.md#combining-sparse-batches).
@@ -333,7 +346,7 @@ Float and Complex arithmetic runners use `_execute_values` in
 `batch/_parallel.mojo`.
 The executor checks the output allocation size, chooses the execution path,
 stages results, and handles cleanup and failure replay. Existing indexed
-kernels reach it through `_map_tensor` or `_map_values`.
+kernels reach it through `_map_tensor`, `_map_values` or the sparse mapper.
 Packed comparisons use the same executor with one mask tile per result.
 
 Each frontend supplies two small contracts:

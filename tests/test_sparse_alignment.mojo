@@ -246,5 +246,27 @@ def test_parallel_failure_after_gap_and_recovery() raises:
         set_num_threads(old)
 
 
+def test_broadcast_error_in_later_block() raises:
+    var columns = List[Int]()
+    for i in range(512):
+        columns.append(2 * i)
+    var x = SparseBatch[Integer](
+        shape=[1, 1024], fill=1, indices=columns, values=List[Integer](length=512, fill=2),
+    )
+    var y = SparseBatch[Integer](shape=[256, 1], fill=1, indices=[245, 250], values=[0, 0])
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            with assert_raises(contains="mapped index 245: vmap failed at mapped index 0"):
+                _ = math.divide(x, y)
+            var z = math.multiply(x, y)
+            assert_equal(z.stored_count(), 258 * 512)
+            assert_equal(z[245, 1023], Integer(0))
+            assert_equal(z[255, 1022], Integer(2))
+    finally:
+        set_num_threads(old)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

@@ -97,7 +97,7 @@ from ..ball.special import (
     betainc as _ball_betainc,
 )
 from ._layout import _BroadcastPlan
-from .sparse import SparseBatch, sparse_map, _Sparse, _Stored, _map, _collect, _map_aligned
+from .sparse import SparseBatch, sparse_map, _Sparse, _Stored, _map_numeric, _map_aligned
 from ._alignment import _Alignment, _AlignedSlots
 from ..common._traits import _BatchElement, _MathInput
 from std.builtin.rebind import downcast
@@ -820,13 +820,15 @@ def _map2[
     elif _Sparse[A]:
         comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](a)
-        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, C], R, False, _bound2[T, A, B, V, W, C, R, function]](
+            source, (a, b, context),
+        ))
     elif _Sparse[B]:
         comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](b)
-        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, C], R, False, _bound2[T, A, B, V, W, C, R, function]](
+            source, (a, b, context),
+        ))
     else:
         return rebind_var[Output](_dense2[function](_dense(a), _dense(b), context))
 
@@ -870,18 +872,21 @@ def _map3[
     elif _Sparse[A]:
         comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](a)
-        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, D, C], R, False, _bound3[T, A, B, D, V, W, X, C, R, function]](
+            source, (a, b, d, context),
+        ))
     elif _Sparse[B]:
         comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](b)
-        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, D, C], R, False, _bound3[T, A, B, D, V, W, X, C, R, function]](
+            source, (a, b, d, context),
+        ))
     elif _Sparse[D]:
         comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](d)
-        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, D, C], R, False, _bound3[T, A, B, D, V, W, X, C, R, function]](
+            source, (a, b, d, context),
+        ))
     else:
         return rebind_var[Output](_dense3[function](_dense(a), _dense(b), _dense(d), context))
 
@@ -925,23 +930,27 @@ def _map4[
     elif _Sparse[A]:
         comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](a)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, D, E, C], R, False, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](
+            source, (a, b, d, e, context),
+        ))
     elif _Sparse[B]:
         comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](b)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, D, E, C], R, False, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](
+            source, (a, b, d, e, context),
+        ))
     elif _Sparse[D]:
         comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](d)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, D, E, C], R, False, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](
+            source, (a, b, d, e, context),
+        ))
     elif _Sparse[E]:
         comptime T = downcast[_FamilyOf[E], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](e)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
+        return rebind_var[Output](_map_numeric[T, T, Tuple[A, B, D, E, C], R, False, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](
+            source, (a, b, d, e, context),
+        ))
     else:
         return rebind_var[Output](_dense4[function](_dense(a), _dense(b), _dense(d), _dense(e), context))
 
