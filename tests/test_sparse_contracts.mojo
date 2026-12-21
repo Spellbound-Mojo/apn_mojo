@@ -1,9 +1,10 @@
-"""Independent oracles for first errors and empty container formats."""
+"""Independent oracles for sparse indexing, promotions and numerical contracts."""
 
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from apn_mojo import (
     ArithmeticContext, Batch, Complex, Float, FloatFormat, SparseBatch, SparseMask,
-    Integer, RoundingMode, add, get_num_threads, set_num_threads, sum, sum_sequential, sum_tree,
+    Integer, Rational, RoundingMode, add, comb, divide, lambertw, reciprocal, rootn,
+    get_num_threads, set_num_threads, sum, sum_sequential, sum_tree,
 )
 
 
@@ -62,6 +63,9 @@ def test_empty_float_formats_follow_container_through_views() raises:
     for fill in [b, Float.infinity()]:
         var x = SparseBatch[Float].from_dense(d, fill=fill)
         var empty = x.reshape([1, 1]).transpose().at(0, 0)[:0]
+        assert_true(empty._owner.ptr() != x._owner.ptr())
+        assert_equal(len(empty._owner[].values), 0)
+        assert_true(not empty._owner[].fill)
         assert_equal(sum(empty).format(), c.format())
         assert_equal(sum_tree(empty).format(), c.format())
         assert_equal(sum_sequential(empty).format(), c.format())
@@ -150,6 +154,62 @@ def test_sparse_sum_separated_runs_and_parallel_first_failure() raises:
             values[64] = Float(2)
     finally:
         set_num_threads(old)
+
+
+def test_fill_and_following_failures_use_logical_indices() raises:
+    for gap in range(6):
+        var positions = List[Int]()
+        var values = List[Integer]()
+        for i in range(5):
+            if i != gap:
+                positions.append(i)
+                values.append(Integer(i + 2))
+        var units = SparseBatch[Integer](shape=[5], fill=1)
+        var x = SparseBatch[Integer](shape=[5], fill=0, indices=positions, values=values)
+        if gap == 5:
+            assert_true(not reciprocal(x).fill_value())
+            assert_equal(divide(units, x)[4], Rational(1, 6))
+            continue
+        var message = String("mapped index ", gap, ":")
+        with assert_raises(contains=message):
+            _ = reciprocal(x)
+        with assert_raises(contains=message):
+            _ = divide(units, x)
+        if gap < 4:
+            # The first exception after a gap has the same stored ordinal
+            # as the representative fill call, but a later logical index.
+            values[gap] = Integer(0)
+            var y = SparseBatch[Integer](shape=[5], fill=1, indices=positions, values=values)
+            message = String("mapped index ", gap + 1, ":")
+            with assert_raises(contains=message):
+                _ = reciprocal(y)
+            with assert_raises(contains=message):
+                _ = divide(units, y)
+    var zeros = SparseBatch[Integer](shape=[5], fill=0)
+    with assert_raises(contains="mapped index 0:"):
+        _ = reciprocal(zeros)
+    assert_equal(len(reciprocal(zeros[:0])), 0)
+
+
+def test_division_operand_orders_and_controls() raises:
+    var x = SparseBatch[Integer](shape=[2], fill=2, indices=[1], values=[4])
+    var c = ArithmeticContext(format=FloatFormat(53))
+    for i in range(2):
+        var n = 2 + i * 2
+        assert_equal(divide(x, 3)[i], Rational(n, 3))
+        assert_equal(divide(3, x)[i], Rational(3, n))
+        assert_equal(divide(x, Rational(3, 2))[i], Rational(n * 2, 3))
+        assert_equal(divide(Rational(3, 2), x)[i], Rational(3, 2 * n))
+        assert_true(divide(3, x, context=c)[i].same_representation(Float(Rational(3, n), context=c)))
+        assert_true(divide(x, 3, context=c)[i].same_representation(Float(Rational(n, 3), context=c)))
+    assert_equal(comb(x, 2).values(), [Integer(6)])
+    assert_equal(comb(x, 2, repetition=True).values(), [Integer(10)])
+    var cube = SparseBatch[Float](shape=[2], fill=Float(8), indices=[1], values=[Float(27)])
+    assert_true(rootn(cube, 3, context=c)[1].same_representation(Float(3, context=c)))
+    var z = SparseBatch[Float](shape=[2], fill=Float("-0.125"), indices=[1], values=[Float("-0.25")])
+    for i in range(2):
+        assert_true(lambertw(z, context=c)[i] > Float(-1))
+        assert_true(lambertw(z, k=-1, context=c)[i] < Float(-1))
 
 
 def main() raises:

@@ -88,6 +88,29 @@ def unary_contracts(operations=ROUNDED_UNARY):
 
 
 @dataclass(frozen=True)
+class Control:
+    """A required positional parameter or a keyword with a default.
+
+    A boolean switch may select a different scalar kernel. Lifted bindings
+    always forward the switch so the choice is made once per batch.
+    """
+
+    name: str
+    kind: str
+    default: str | None = None
+    alternate: str | None = None
+
+    @property
+    def declaration(self):
+        suffix = "" if self.default is None else f" = {self.default}"
+        return f"{self.name}: {self.kind}{suffix}"
+
+    @property
+    def argument(self):
+        return self.name if self.default is None else f"{self.name}={self.name}"
+
+
+@dataclass(frozen=True)
 class Function:
     """One operation with its scalar arguments and lifting policy.
 
@@ -98,6 +121,11 @@ class Function:
     name: str
     operands: tuple[str, ...]
     policy: str
+    controls: tuple[Control, ...] = ()
+
+    @property
+    def integer_result(self):
+        return "Rational" if self.name in ("divide", "reciprocal") else "Integer"
 
 
 # Policies share the promotion rules in batch/functions. The two forms of
@@ -115,8 +143,8 @@ ADDITIONAL = (
     Function("angle", ("value",), "angle"),
     Function("pow_int", ("value", "exponent"), "integer_power"),
     Function("pow", ("base", "exponent"), "power"),
-    Function("rootn", ("value",), "root"),
-    Function("lambertw", ("value",), "branch"),
+    Function("rootn", ("value",), "root", (Control("n", "Int"),)),
+    Function("lambertw", ("value",), "branch", (Control("k", "Int", "0"),)),
     Function("atan2", ("y", "x"), "real"),
     Function("beta", ("a", "b"), "real"),
     Function("betaln", ("a", "b"), "real"),
@@ -129,7 +157,7 @@ ADDITIONAL = (
     Function("hyp1f1", ("a", "b", "x"), "real"),
     Function("betainc", ("a", "b", "x"), "real"),
     Function("hyp2f1", ("a", "b", "c", "x"), "real"),
-    Function("comb", ("N", "k"), "comb"),
+    Function("comb", ("N", "k"), "comb", (Control("repetition", "Bool", "False", "_comb_repeated"),)),
 )
 
 
@@ -151,8 +179,11 @@ def additional_contracts(operations=ADDITIONAL):
         if len(op.operands) not in POLICY_ARITIES.get(op.policy, ()):
             raise ValueError(f"Invalid policy or arity for {key}")
         seen.add(key)
-        if len(set(op.operands)) != len(op.operands) or not all(n.isidentifier() for n in op.operands):
-            raise ValueError(f"Invalid operands for {key}")
+        names = (*op.operands, *(c.name for c in op.controls), "context")
+        if len(set(names)) != len(names) or not all(n.isidentifier() for n in names):
+            raise ValueError(f"Invalid operands or controls for {key}")
+        if any(c.alternate and (c.kind != "Bool" or c.default is None) for c in op.controls):
+            raise ValueError(f"Invalid kernel switch for {key}")
         yield op
 
 

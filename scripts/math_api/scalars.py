@@ -23,14 +23,11 @@ def adapters(op):
         params = [f"{n}: {t}" for n, t in zip(op.operands, operands, strict=True)]
         args = list(op.operands)
         keywords = []
-        if policy == "root":
-            params.append("n: Int")
-            args.append("n")
-        if policy == "branch":
-            keywords.append("k: Int = 0")
-            args.append("k=k")
-        if policy == "comb":
-            keywords.append("repetition: Bool = False")
+        for control in op.controls:
+            target = params if control.default is None else keywords
+            target.append(control.declaration)
+            if not control.alternate:
+                args.append(control.argument)
         if context:
             keywords.append(f"context: {context.context}")
             args.append("context=context")
@@ -44,8 +41,9 @@ def adapters(op):
             kernel = name
         header = f"def {name}({', '.join(params + keywords)}) raises -> {result}:"
         call = f"_{module}_{kernel}({', '.join(args)})"
-        if policy == "comb":
-            call = f"_comb_repeated(N, k) if repetition else {call}"
+        for control in op.controls:
+            if control.alternate:
+                call = f"{control.alternate}({', '.join(args)}) if {control.name} else {call}"
         return header, f"return {call}"
 
     if policy == "comb":
@@ -67,8 +65,7 @@ def adapters(op):
                 yield case(module, [operand], magnitude, context)
         return
     if exact:
-        output = "Rational" if name in ("divide", "reciprocal") else "Integer"
-        yield case("integer", ["Integer"] * arity, output)
+        yield case("integer", ["Integer"] * arity, op.integer_result)
         yield case("rational", ["Rational"] * arity, "Integer" if policy == "integral" else "Rational",
                    disambiguate=True)
         if policy == "integral":

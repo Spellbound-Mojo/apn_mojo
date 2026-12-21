@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import re
 
+from arity import adapter
 from catalog import contracts
 from declarations import imports, lifted_body, overloads
 from scalars import adapters
@@ -37,6 +38,9 @@ def render(module, prefix, docs, *, drafts=False):
     parts = [prefix.rstrip(), MARKER]
     if module == "common":
         parts.append(imports())
+    else:
+        arities = sorted({len(record.axes) for record in overloads()} - {1})
+        parts.extend(adapter(n) for n in arities)
     seen = set()
     for header, body in bindings(module):
         if header in seen:

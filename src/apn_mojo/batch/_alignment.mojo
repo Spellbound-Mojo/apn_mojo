@@ -4,6 +4,7 @@ from std.collections import Array
 from std.sys import size_of
 from ..common._sizes import _checked_count, _checked_sum
 from ._parallel import _ElementErrors
+from ._sparse_layout import _first_gap, _work_slot
 from .mapping import _flat_failure
 from .shape_errors import shape_size
 
@@ -30,8 +31,9 @@ def _sparse_failure(
     index: Int, gap: Int, indices: List[Int], shape: List[Int], error: Error,
 ) -> Error:
     """Undo the representative fill slot inserted at the first implicit position."""
-    var logical = index if index <= gap else indices[index - 1]
-    return _flat_failure(logical, error, shape)
+    if case .some(slot) = _work_slot(index, gap):
+        return _flat_failure(indices[slot], error, shape)
+    return _flat_failure(gap, error, shape)
 
 
 def _expanded_count(size: Int, target_size: Int, stored: Int) -> Int:
@@ -115,8 +117,7 @@ struct _Alignment(Copyable, _ElementErrors):
             if not len(self.indices):
                 self.indices = indices.copy()
                 self.slots = List[_AlignedSlots](length=len(indices), fill=_AlignedSlots())
-                while self.gap < len(indices) and indices[self.gap] == self.gap:
-                    self.gap += 1
+                self.gap = _first_gap(indices, size)
             for i in range(len(indices)):
                 self.slots[i].columns[column] = i
             return

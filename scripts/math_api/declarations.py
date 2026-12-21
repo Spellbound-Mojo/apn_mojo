@@ -25,14 +25,14 @@ class Overload:
     def result(self, element):
         policy = self.op.policy
         if policy == "arithmetic" or policy == "ordered":
-            exact = "Rational" if self.op.name == "divide" and not self.explicit else "Integer"
+            exact = "Integer" if self.explicit else self.op.integer_result
             result = f"_Arithmetic[A, B, {exact}]"
         elif policy == "clip":
             result = "_Clipped[A, B, D]"
         elif policy in ("integral", "comb"):
             result = "Integer"
         elif policy == "reciprocal":
-            result = element if self.explicit else f"Rational if {element} == Integer else {element}"
+            result = element if self.explicit else f"{self.op.integer_result} if {element} == Integer else {element}"
         elif policy == "component" and self.op.name == "conjugate":
             result = element
         elif policy in ("component", "angle", "magnitude"):
@@ -44,20 +44,18 @@ class Overload:
             result = f"{family}[{joined(self.axes)}]"
         return f"_WithContext[{result}, C]" if self.explicit else result
 
-    def controls(self, element):
+    def context(self, element):
         policy = self.op.policy
         if self.explicit:
-            return ["context: C"]
-        if policy in ("arithmetic", "ordered", "clip", "integral", "component", "reciprocal"):
-            return []
-        if policy == "comb":
-            return ["repetition: Bool = False"]
+            return "context: C"
+        if policy in ("arithmetic", "ordered", "clip", "integral", "component", "reciprocal", "comb"):
+            return None
         if policy in ("magnitude", "angle"):
             ctx = f"_MagnitudeContext[{element}]"
         else:
             family = element if len(self.axes) == 1 else self.result(element)
             ctx = f"_ContextOf[{family}]"
-        return (["k: Int = 0"] if policy == "branch" else []) + [f"context: {ctx} = {ctx}()"]
+        return f"context: {ctx} = {ctx}()"
 
     def header(self, *, root=False):
         single = len(self.axes) == 1
@@ -73,9 +71,10 @@ class Overload:
                 gate = " where (" + " or ".join(f"_Lifted[{t}]" for t in self.axes) + ")"
         if self.explicit:
             generic.append("C: ImplicitlyCopyable")
-        if self.op.policy == "root":
-            args.append("n: Int")
-        controls = self.controls(element)
+        args.extend(c.declaration for c in self.op.controls if c.default is None)
+        controls = [c.declaration for c in self.op.controls if c.default is not None]
+        if context := self.context(element):
+            controls.append(context)
         if controls:
             args += ["*", *controls]
         leaf = self.result(element)
@@ -86,11 +85,9 @@ class Overload:
 
     def arguments(self):
         args = list(self.op.operands)
-        if self.op.policy == "root":
-            args.append("n")
-        for control in self.controls("V.Element"):
-            key = control.split(":")[0]
-            args.append(f"{key}={key}")
+        args.extend(c.argument for c in self.op.controls)
+        if self.context("V.Element"):
+            args.append("context=context")
         return joined(args)
 
     def forward(self):
@@ -123,26 +120,6 @@ from ..batch.functions import (
 """ + "\n".join(f"    {name} as _batch_{name}," for name in names) + "\n)"
 
 
-def sparse_arithmetic(record, body):
-    # The fast dense operators already call these scalar operations. Sparse
-    # arithmetic can feed them directly to the same mapper as all other math.
-    name = record.op.name
-    leaf = record.result("T")
-    return f"""
-    comptime Result = _Result[{leaf}, A, B]
-    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[{leaf}]:
-        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
-            return rebind_var[Result](_map2[_no_context[_integer_{name}]](left, right, _ComplexContextArgument()))
-        elif {leaf} == Rational:
-            return rebind_var[Result](_map2[_no_context[_rational_{name}]](left, right, _ComplexContextArgument()))
-        elif {leaf} == Complex:
-            return rebind_var[Result](_map2[_complex_{name}](left, right, _ComplexContextArgument()))
-        else:
-            return rebind_var[Result](_map2[_float_{name}](left, right, Optional[ArithmeticContext]()))
-    else:
-        {body.strip()}"""
-
-
 def selector(record):
     """Render direct family calls. Keep specialized promotion bodies in Mojo."""
     op = record.op
@@ -168,12 +145,13 @@ def selector(record):
         families = ([] if record.explicit else ["integer", "rational"]) + ["float", "ball"]
     elif policy == "arithmetic":
         if not record.explicit:
-            integer = "Rational" if name == "divide" else "Integer"
-            return f"return _arithmetic[{integer}, _{name.upper()}, _ball_{name}, _complex_ball_{name}](left, right)"
+            families = ("integer", "rational", "float", "complex", "ball", "complex_ball")
+            kernels = joined(f"_{family}_{name}" for family in families)
+            return f"return _arithmetic[{op.integer_result}, _{name.upper()}, {kernels}]({joined(args)})"
         dispatch, families = "_rounded_arithmetic", ["float", "complex", "ball", "complex_ball"]
     else:
         return None
-    if record.controls("T"):
+    if record.context("T"):
         args.append("context")
     kernels = joined(f"_{family}_{name}" for family in families)
     return f"return {dispatch}[{kernels}]({joined(args)})"
@@ -184,8 +162,6 @@ def lifted_body(record):
     body = "\n    " + call
     if len(record.axes) == 1:
         return body
-    if record.op.policy == "arithmetic" and not record.explicit:
-        body = sparse_arithmetic(record, body)
     # Mixing storage requires an explicit choice before kernel specialization.
     axes = record.axes
     sparse = " or ".join(f"_Sparse[{t}]" for t in axes)

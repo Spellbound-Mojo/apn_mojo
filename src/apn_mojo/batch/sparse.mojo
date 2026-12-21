@@ -16,7 +16,7 @@ from .shape_errors import shape_size
 from .value import Batch, _UnaryBatch, _coordinates, _set_formats
 from ..float.context import FloatFormat
 from .sparse_mask import SparseMask, _check_position
-from ._sparse_layout import _Exceptions
+from ._sparse_layout import _Exceptions, _work_count, _work_index, _work_slot
 from ..float.value import Float
 from ..complex.value import Complex
 
@@ -99,6 +99,9 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
 
     def _view(self, var layout: _Exceptions) -> Self:
         var result = self
+        if not layout.size and len(self):
+            # Empty views need only the independent format metadata.
+            result._owner = ArcPointer(_Payload[Self.T](List[Self.T](), None, self._owner[].defaults))
         result._data = ArcPointer(layout^)
         return result
 
@@ -518,9 +521,10 @@ def _apply[
     function: def(T, /, *, context: C) raises thin -> R,
 ](job: _SparseCall[E, C], index: Int) raises -> R:
     ref data = job.source._data[]
-    if index == data.gap:
+    var slot = _work_slot(index, data.gap)
+    if not slot:
         return function(_scalar_argument[T](job.source._owner[].fill.value()), context=job.context)
-    ref value = job.source._read(index if index < data.gap else index - 1)
+    ref value = job.source._read(slot.value())
     comptime if T == E:
         return function(rebind[T](value), context=job.context)
     else:
@@ -534,7 +538,7 @@ def _map[
 ](source: SparseBatch[E], context: C) raises -> _Values[R]:
     var job = _SparseCall[E, C](source, context)
     ref data = source._data[]
-    var count = len(data.indices()) + Int(data.gap < data.size)
+    var count = _work_count(len(data.indices()), data.gap, data.size)
     return _execute_values[_IndexedKernel[_apply[E, T, C, R, function]]](job, count, job)
 
 
@@ -558,7 +562,7 @@ def _collect_values[
         fill = _component[R, field](mapped[gap])
     var out_data = _Entries[R](shape.copy(), fill)
     for i in range(len(indices)):
-        out_data.append(indices[i], _component[R, field](mapped[i if i < gap else i + 1]))
+        out_data.append(indices[i], _component[R, field](mapped[_work_index(i, gap)]))
     return SparseBatch[R](_entries=out_data^)
 
 
@@ -575,9 +579,9 @@ def _apply_aligned[
     function: def(_AlignedSlots, /, *, context: C) raises thin -> R,
 ](job: Tuple[_Alignment, C], index: Int) raises -> R:
     ref plan = job[0]
-    if index == plan.gap:
-        return function(_AlignedSlots(), context=job[1])
-    return function(plan.slots[index if index < plan.gap else index - 1], context=job[1])
+    if case .some(slot) = _work_slot(index, plan.gap):
+        return function(plan.slots[slot], context=job[1])
+    return function(_AlignedSlots(), context=job[1])
 
 
 def _map_aligned[
@@ -586,7 +590,7 @@ def _map_aligned[
 ](var alignment: _Alignment, context: C) raises -> SparseBatch[R]:
     var job = (alignment^, context)
     ref plan = job[0]
-    var count = len(plan.indices) + Int(plan.gap < plan.size)
+    var count = _work_count(len(plan.indices), plan.gap, plan.size)
     var mapped = _execute_values[_IndexedKernel[_apply_aligned[C, R, function]]](job, count, plan)
     return _collect_values[R, 0](plan.shape, plan.size, plan.indices, plan.gap, mapped)
 
@@ -669,7 +673,7 @@ def _collect_mask[E: _BatchElement & ImplicitlyCopyable & Deinitable, //](
     var fill = mapped[data.gap] if data.gap < data.size else False
     var indices = List[Int]()
     for i in range(len(data.indices())):
-        if mapped[i if i < data.gap else i + 1] != fill:
+        if mapped[_work_index(i, data.gap)] != fill:
             _ = _checked_count(_checked_sum(len(indices), 1), size_of[Int]())
             indices.append(data.indices()[i])
     return SparseMask(_exceptions=_Exceptions(source.shape(), data.size, indices^), fill=fill)

@@ -81,11 +81,19 @@ lets the plan reuse the source's addressability guarantee.
 ## From a scalar function to a batch
 
 The mathematical catalog in `scripts/math_api/catalog.py` describes each
-operation's operands, supported families and result policy. The generated
+operation's operands, non-broadcast controls, supported families and result
+policy. The generated
 declarations live in the package. For example, `sin(value=x)` resolves to a
 family kernel for a scalar and forwards to `batch.sin(value=x)` for a batch.
 The root and batch spellings share the same family selection and execution
 code. A rank-zero batch keeps its shape and storage type.
+
+For arithmetic, the catalog supplies the scalar kernels and the exact
+Integer result type. The typed Mojo helper `_arithmetic` uses the promoted
+family to choose a kernel. For example, division of two Integers calls the
+Integer kernel even though it returns a Rational. The generated adapters
+in `scripts/math_api/arity.py` bind two to four operands to the same
+execution paths.
 
 The mapper selects storage at compile time. Dense inputs use the broadcast
 planner and the existing operators or `vmap`. With one `SparseBatch`, the
@@ -99,7 +107,9 @@ as `context` and the degree of `rootn` are shared across calls.
 A sparse batch stores its shape, a fill and sorted flat exceptions. The
 indexed executor visits each stored value and inserts one call for the fill
 at the first gap. This puts failures in logical order. Empty and fully
-explicit inputs skip the fill entirely. A failing call may be replayed to
+explicit inputs skip the fill entirely. The conversions in
+`batch/_sparse_layout.mojo` translate between work indices and stored
+slots for mapping, collection and error reporting. A failing call may be replayed to
 recover its diagnostic, so custom callbacks must be pure.
 
 The collector drops results that match the output fill in representation.
@@ -120,7 +130,8 @@ Reshape shares the position list. A slice, selection or permutation that
 changes positions builds new sorted indices. Numeric views pair each index
 with a slot in the original payload, even after several transformations.
 This keeps each read to one level of indirection. Masks need only the
-indices. A small numeric view can therefore keep a large payload alive.
+indices. A nonempty numeric view can keep a large payload alive. Empty
+views release the payload and retain any imported format metadata separately.
 Leading-axis and flat selections find their range with two binary searches.
 Negative flat slices visit the selected range backwards to emit sorted
 positions in linear time. Other selections can scan all stored positions.

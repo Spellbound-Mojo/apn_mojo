@@ -10,6 +10,35 @@ from ._slices import _Selection
 from .shape_errors import shape_size
 
 
+def _first_gap(indices: List[Int], size: Int) -> Int:
+    if len(indices) == size:
+        return size
+    var gap = 0
+    while gap < len(indices) and indices[gap] == gap:
+        gap += 1
+    return gap
+
+
+# Evaluate a fill once, at its first logical occurrence. Inserting this
+# call shifts only the later exceptions. With no fill, gap == size and
+# neither conversion shifts any slot.
+@always_inline
+def _work_count(stored: Int, gap: Int, size: Int) -> Int:
+    return stored + Int(gap < size)
+
+
+@always_inline
+def _work_index(slot: Int, gap: Int) -> Int:
+    return slot + Int(slot >= gap)
+
+
+@always_inline
+def _work_slot(index: Int, gap: Int) -> Optional[Int]:
+    if index == gap:
+        return None
+    return index - Int(index > gap)
+
+
 @fieldwise_init
 struct _Points(Movable):
     """Slots, when present, address the original values directly."""
@@ -106,9 +135,7 @@ struct _Exceptions(Movable):
     ):
         self.shape = shape^
         self.size = size
-        self.gap = size if len(indices) == size else 0
-        while self.gap < len(indices) and indices[self.gap] == self.gap:
-            self.gap += 1
+        self.gap = _first_gap(indices, size)
         self.points = ArcPointer(_Points(indices^, slots^))
         self.lookup = None
 

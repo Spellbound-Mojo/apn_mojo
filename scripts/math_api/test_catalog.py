@@ -7,7 +7,7 @@ import json
 import re
 import unittest
 
-from catalog import REAL, REAL_COMPLEX, Function, Unary, contracts, unary_contracts, additional_contracts
+from catalog import REAL, REAL_COMPLEX, Control, Function, Unary, contracts, unary_contracts, additional_contracts
 import declarations
 import scalars
 from generate import DRAFT, ROOT, PACKAGE, bindings, regenerate, reexports
@@ -42,6 +42,29 @@ class CatalogTests(unittest.TestCase):
             self.assertIn(key + ":", record.header(root=True))
         self.assertEqual([len(r.axes) for r in ops if r.op.name == "zeta"], [1, 2])
 
+    def test_control_forwarding_across_bindings(self):
+        for name, declaration, argument, scalar in (
+            ("rootn", "n: Int", "value, n, context=context", "_float_rootn(value, n, context=context)"),
+            ("lambertw", "k: Int = 0", "value, k=k, context=context", "_float_lambertw(value, k=k, context=context)"),
+            ("comb", "repetition: Bool = False", "N, k, repetition=repetition",
+             "_comb_repeated(N, k) if repetition else _integer_comb(N, k)"),
+        ):
+            with self.subTest(name=name):
+                record, = (r for r in declarations.overloads() if r.op.name == name)
+                for header in (record.header(), record.header(root=True)):
+                    self.assertIn(declaration, header)
+                self.assertIn(argument, record.forward())
+                self.assertIn(argument, declarations.lifted_body(record))
+                header, call = next(scalars.adapters(record.op))
+                self.assertIn(declaration, header)
+                self.assertEqual(call, "return " + scalar)
+
+    def test_invalid_controls_are_rejected(self):
+        for controls in ((Control("x", "Int"),), (Control("context", "Int"),),
+                         (Control("k", "Int", "0", "_other"),)):
+            with self.assertRaises(ValueError):
+                list(additional_contracts([Function("bad", ("x",), "branch", controls)]))
+
     def test_unsupported_policies_and_ambiguous_arguments(self):
         valid = Function("foo", ("a", "b"), "real")
         for rows in ([valid, valid], [Function("bad", ("x",), "unknown")],
@@ -71,6 +94,7 @@ class CatalogTests(unittest.TestCase):
     def test_regeneration_preserves_source_docs_and_repairs_call_drift(self):
         for module, before, after in (
             ("common", "return _float_sin(value,", "return _float_cos(value,"),
+            ("batch", "_bound4[_AlignedSlots,", "_bound3[_AlignedSlots,"),
             ("batch", "_real_unary_pair[_float_sici,", "_real_unary_pair[_float_shichi,"),
             ("common", "return _batch_sin(value,", "return _batch_cos(value,"),
         ):

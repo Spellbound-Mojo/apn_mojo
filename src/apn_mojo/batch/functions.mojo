@@ -307,176 +307,6 @@ def _map1_pair[
         return rebind_var[Pair](sparse_map[function](rebind[SparseBatch[E]](source), context=context))
 
 
-def _bound2[
-    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
-    function: def(V, W, /, *, context: C) raises thin -> R,
-](element: T, /, *, context: Tuple[A, B, C]) raises -> R:
-    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), context=context[2])
-
-
-def _map2[
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
-    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //,
-    function: def(V, W, /, *, context: C) raises thin -> R,
-](a: A, b: B, context: C) raises -> _Result[R, A, B] where _Context[C]:
-    comptime Output = _Result[R, A, B]
-    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) > 1:
-        var plan = _align((a, b))
-        return rebind_var[Output](_map_aligned[_bound2[_AlignedSlots, A, B, V, W, C, R, function]](
-            plan^, (a, b, context),
-        ))
-    elif _Sparse[A]:
-        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](a)
-        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    elif _Sparse[B]:
-        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](b)
-        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    else:
-        return rebind_var[Output](_dense2[function](_dense(a), _dense(b), context))
-
-
-def _dense2[
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //,
-    function: def(V, W, /, *, context: C) raises thin -> R,
-](a: A, b: B, context: C) raises -> Batch[R] where _Context[C]:
-    comptime assert _Batched[A] or _Batched[B], (
-        "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
-    )
-    var plan = _plan_pair(a, b)
-    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B]]))(
-        _mapped_operand(a, plan), _mapped_operand(b, plan), context=context,
-    )
-    return _mapped_result(plan, rebind_var[Batch[R]](result^))
-
-
-def _bound3[
-    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable,
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
-    function: def(V, W, X, /, *, context: C) raises thin -> R,
-](element: T, /, *, context: Tuple[A, B, D, C]) raises -> R:
-    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), _operand[X, 2](element, context[2]), context=context[3])
-
-
-def _map3[
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
-    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //,
-    function: def(V, W, X, /, *, context: C) raises thin -> R,
-](a: A, b: B, d: D, context: C) raises -> _Result[R, A, B, D] where _Context[C]:
-    comptime Output = _Result[R, A, B, D]
-    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) + Int(_Sparse[D]) > 1:
-        var plan = _align((a, b, d))
-        return rebind_var[Output](_map_aligned[_bound3[_AlignedSlots, A, B, D, V, W, X, C, R, function]](
-            plan^, (a, b, d, context),
-        ))
-    elif _Sparse[A]:
-        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](a)
-        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    elif _Sparse[B]:
-        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](b)
-        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    elif _Sparse[D]:
-        comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](d)
-        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    else:
-        return rebind_var[Output](_dense3[function](_dense(a), _dense(b), _dense(d), context))
-
-
-def _dense3[
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable, //,
-    function: def(V, W, X, /, *, context: C) raises thin -> R,
-](a: A, b: B, d: D, context: C) raises -> Batch[R] where _Context[C]:
-    comptime assert _Batched[A] or _Batched[B] or _Batched[D], (
-        "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
-    )
-    var plan = _BroadcastPlan(_BroadcastPlan.merge(_shape_of(a), _shape_of(b)), _shape_of(d))
-    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B], _Batched[D]]))(
-        _mapped_operand(a, plan), _mapped_operand(b, plan), _mapped_operand(d, plan), context=context,
-    )
-    return _mapped_result(plan, rebind_var[Batch[R]](result^))
-
-
-def _bound4[
-    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable,
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
-    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
-](element: T, /, *, context: Tuple[A, B, D, E, C]) raises -> R:
-    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), _operand[X, 2](element, context[2]), _operand[Y, 3](element, context[3]), context=context[4])
-
-
-def _map4[
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
-    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable, //,
-    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
-](a: A, b: B, d: D, e: E, context: C) raises -> _Result[R, A, B, D, E] where _Context[C]:
-    comptime Output = _Result[R, A, B, D, E]
-    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) + Int(_Sparse[D]) + Int(_Sparse[E]) > 1:
-        var plan = _align((a, b, d, e))
-        return rebind_var[Output](_map_aligned[_bound4[_AlignedSlots, A, B, D, E, V, W, X, Y, C, R, function]](
-            plan^, (a, b, d, e, context),
-        ))
-    elif _Sparse[A]:
-        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](a)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    elif _Sparse[B]:
-        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](b)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    elif _Sparse[D]:
-        comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](d)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    elif _Sparse[E]:
-        comptime T = downcast[_FamilyOf[E], _BatchElement & ImplicitlyCopyable & Deinitable]
-        ref source = rebind[SparseBatch[T]](e)
-        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
-        return rebind_var[Output](_collect[R, 0](source, mapped))
-    else:
-        return rebind_var[Output](_dense4[function](_dense(a), _dense(b), _dense(d), _dense(e), context))
-
-
-def _dense4[
-    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
-    Y: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
-    R: ImplicitlyCopyable & Deinitable, A: _MapArgument & ImplicitlyCopyable & Deinitable,
-    B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable,
-    E: _MapArgument & ImplicitlyCopyable & Deinitable, //,
-    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
-](a: A, b: B, d: D, e: E, context: C) raises -> Batch[R] where _Context[C]:
-    comptime assert _Batched[A] or _Batched[B] or _Batched[D] or _Batched[E], (
-        "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
-    )
-    var plan = _BroadcastPlan(
-        _BroadcastPlan.merge(_shape_of(a), _shape_of(b)), _BroadcastPlan.merge(_shape_of(d), _shape_of(e)),
-    )
-    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B], _Batched[D], _Batched[E]]))(
-        _mapped_operand(a, plan), _mapped_operand(b, plan), _mapped_operand(d, plan), _mapped_operand(e, plan), context=context,
-    )
-    return _mapped_result(plan, rebind_var[Batch[R]](result^))
-
-
 # Exact family declarations take no context; these give them the mapped form.
 
 
@@ -654,21 +484,36 @@ def _operator[
 
 def _arithmetic[
     A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
+    RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
+    CV: ImplicitlyCopyable & Deinitable, CW: ImplicitlyCopyable & Deinitable,
     BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable,
     KV: ImplicitlyCopyable & Deinitable, KW: ImplicitlyCopyable & Deinitable, //,
-    I: ImplicitlyCopyable & Deinitable, operation: Int,
+    I: _BatchElement & ImplicitlyCopyable & Deinitable, operation: Int,
+    integer: def(Integer, Integer) raises thin -> I,
+    rational: def(Rational, Rational) raises thin -> Rational,
+    real: def(RV, RW, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
+    complex: def(CV, CW, /, *, context: _ComplexContextArgument) raises thin -> Complex,
     ball: def(BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
     complex_ball: def(KV, KW, /, *, context: Optional[BallContext]) raises thin -> ComplexBall,
 ](a: A, b: B) raises -> _Result[_Arithmetic[A, B, I], A, B]:
-    """Arithmetic without a context, exact for exact families: the batch
-    operators, which have no ball forms, or the mapped ball functions."""
+    """Keep dense operators for non-ball operands and map scalar kernels otherwise."""
     comptime R = _Arithmetic[A, B, I]
-    comptime if R == ComplexBall:
-        return rebind_var[_Result[R, A, B]](_map2[complex_ball](a, b, Optional[BallContext]()))
+    comptime Output = _Result[R, A, B]
+    comptime if not (_Sparse[A] or _Sparse[B] or _Balls[R]):
+        return rebind_var[Output](_operator[operation, R](_dense(a), _dense(b)))
+    elif _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
+        # Integer division returns Rational but still takes two Integers.
+        return rebind_var[Output](_map2[_no_context[integer]](a, b, _ComplexContextArgument()))
+    elif R == Rational:
+        return rebind_var[Output](_map2[_no_context[rational]](a, b, _ComplexContextArgument()))
+    elif R == ComplexBall:
+        return rebind_var[Output](_map2[complex_ball](a, b, Optional[BallContext]()))
     elif R == Ball:
-        return rebind_var[_Result[R, A, B]](_map2[ball](a, b, Optional[BallContext]()))
+        return rebind_var[Output](_map2[ball](a, b, Optional[BallContext]()))
+    elif R == Complex:
+        return rebind_var[Output](_map2[complex](a, b, _ComplexContextArgument()))
     else:
-        return rebind_var[_Result[R, A, B]](_operator[operation, R](_dense(a), _dense(b)))
+        return rebind_var[Output](_map2[real](a, b, Optional[ArithmeticContext]()))
 
 
 def _rounded_arithmetic[
@@ -950,6 +795,171 @@ def where[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & I
 
 
 # Generated by scripts/math_api/generate.py. Edit docstrings here and signatures in the catalog.
+
+
+def _bound2[
+    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(V, W, /, *, context: C) raises thin -> R,
+](element: T, /, *, context: Tuple[A, B, C]) raises -> R:
+    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), context=context[2])
+
+
+def _map2[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, /, *, context: C) raises thin -> R,
+](a: A, b: B, context: C) raises -> _Result[R, A, B] where _Context[C]:
+    comptime Output = _Result[R, A, B]
+    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) > 1:
+        var plan = _align((a, b))
+        return rebind_var[Output](_map_aligned[_bound2[_AlignedSlots, A, B, V, W, C, R, function]](
+            plan^, (a, b, context),
+        ))
+    elif _Sparse[A]:
+        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](a)
+        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[B]:
+        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](b)
+        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    else:
+        return rebind_var[Output](_dense2[function](_dense(a), _dense(b), context))
+
+
+def _dense2[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
+    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, /, *, context: C) raises thin -> R,
+](a: A, b: B, context: C) raises -> Batch[R] where _Context[C]:
+    comptime assert _Batched[A] or _Batched[B], (
+        "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
+    )
+    var plan = _plan_pair(a, b)
+    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B]]))(
+        _mapped_operand(a, plan), _mapped_operand(b, plan), context=context,
+    )
+    return _mapped_result(plan, rebind_var[Batch[R]](result^))
+
+
+def _bound3[
+    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable,
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(V, W, X, /, *, context: C) raises thin -> R,
+](element: T, /, *, context: Tuple[A, B, D, C]) raises -> R:
+    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), _operand[X, 2](element, context[2]), context=context[3])
+
+
+def _map3[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, X, /, *, context: C) raises thin -> R,
+](a: A, b: B, d: D, context: C) raises -> _Result[R, A, B, D] where _Context[C]:
+    comptime Output = _Result[R, A, B, D]
+    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) + Int(_Sparse[D]) > 1:
+        var plan = _align((a, b, d))
+        return rebind_var[Output](_map_aligned[_bound3[_AlignedSlots, A, B, D, V, W, X, C, R, function]](
+            plan^, (a, b, d, context),
+        ))
+    elif _Sparse[A]:
+        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](a)
+        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[B]:
+        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](b)
+        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[D]:
+        comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](d)
+        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    else:
+        return rebind_var[Output](_dense3[function](_dense(a), _dense(b), _dense(d), context))
+
+
+def _dense3[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
+    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, X, /, *, context: C) raises thin -> R,
+](a: A, b: B, d: D, context: C) raises -> Batch[R] where _Context[C]:
+    comptime assert _Batched[A] or _Batched[B] or _Batched[D], (
+        "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
+    )
+    var plan = _BroadcastPlan(_BroadcastPlan.merge(_shape_of(a), _shape_of(b)), _shape_of(d))
+    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B], _Batched[D]]))(
+        _mapped_operand(a, plan), _mapped_operand(b, plan), _mapped_operand(d, plan), context=context,
+    )
+    return _mapped_result(plan, rebind_var[Batch[R]](result^))
+
+
+def _bound4[
+    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable,
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
+](element: T, /, *, context: Tuple[A, B, D, E, C]) raises -> R:
+    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), _operand[X, 2](element, context[2]), _operand[Y, 3](element, context[3]), context=context[4])
+
+
+def _map4[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
+](a: A, b: B, d: D, e: E, context: C) raises -> _Result[R, A, B, D, E] where _Context[C]:
+    comptime Output = _Result[R, A, B, D, E]
+    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) + Int(_Sparse[D]) + Int(_Sparse[E]) > 1:
+        var plan = _align((a, b, d, e))
+        return rebind_var[Output](_map_aligned[_bound4[_AlignedSlots, A, B, D, E, V, W, X, Y, C, R, function]](
+            plan^, (a, b, d, e, context),
+        ))
+    elif _Sparse[A]:
+        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](a)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[B]:
+        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](b)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[D]:
+        comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](d)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[E]:
+        comptime T = downcast[_FamilyOf[E], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](e)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    else:
+        return rebind_var[Output](_dense4[function](_dense(a), _dense(b), _dense(d), _dense(e), context))
+
+
+def _dense4[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
+    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable, E: _MapArgument & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
+](a: A, b: B, d: D, e: E, context: C) raises -> Batch[R] where _Context[C]:
+    comptime assert _Batched[A] or _Batched[B] or _Batched[D] or _Batched[E], (
+        "apn_mojo.batch functions need a batch argument; use the apn_mojo function of the same name for scalars."
+    )
+    var plan = _BroadcastPlan(_BroadcastPlan.merge(_shape_of(a), _shape_of(b)), _BroadcastPlan.merge(_shape_of(d), _shape_of(e)))
+    var result = vmap[function](in_axes=_map_levels(plan, [_Batched[A], _Batched[B], _Batched[D], _Batched[E]]))(
+        _mapped_operand(a, plan), _mapped_operand(b, plan), _mapped_operand(d, plan), _mapped_operand(e, plan), context=context,
+    )
+    return _mapped_result(plan, rebind_var[Batch[R]](result^))
 
 
 def sqrt[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
@@ -1684,18 +1694,7 @@ def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implici
         "add cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
-    comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
-    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Integer]]:
-        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
-            return rebind_var[Result](_map2[_no_context[_integer_add]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Integer] == Rational:
-            return rebind_var[Result](_map2[_no_context[_rational_add]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Integer] == Complex:
-            return rebind_var[Result](_map2[_complex_add](left, right, _ComplexContextArgument()))
-        else:
-            return rebind_var[Result](_map2[_float_add](left, right, Optional[ArithmeticContext]()))
-    else:
-        return _arithmetic[Integer, _ADD, _ball_add, _complex_ball_add](left, right)
+    return _arithmetic[Integer, _ADD, _integer_add, _rational_add, _float_add, _complex_add, _ball_add, _complex_ball_add](left, right)
 
 
 def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
@@ -1730,18 +1729,7 @@ def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Im
         "subtract cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
-    comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
-    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Integer]]:
-        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
-            return rebind_var[Result](_map2[_no_context[_integer_subtract]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Integer] == Rational:
-            return rebind_var[Result](_map2[_no_context[_rational_subtract]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Integer] == Complex:
-            return rebind_var[Result](_map2[_complex_subtract](left, right, _ComplexContextArgument()))
-        else:
-            return rebind_var[Result](_map2[_float_subtract](left, right, Optional[ArithmeticContext]()))
-    else:
-        return _arithmetic[Integer, _SUBTRACT, _ball_subtract, _complex_ball_subtract](left, right)
+    return _arithmetic[Integer, _SUBTRACT, _integer_subtract, _rational_subtract, _float_subtract, _complex_subtract, _ball_subtract, _complex_ball_subtract](left, right)
 
 
 def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
@@ -1774,18 +1762,7 @@ def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Im
         "multiply cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
-    comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
-    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Integer]]:
-        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
-            return rebind_var[Result](_map2[_no_context[_integer_multiply]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Integer] == Rational:
-            return rebind_var[Result](_map2[_no_context[_rational_multiply]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Integer] == Complex:
-            return rebind_var[Result](_map2[_complex_multiply](left, right, _ComplexContextArgument()))
-        else:
-            return rebind_var[Result](_map2[_float_multiply](left, right, Optional[ArithmeticContext]()))
-    else:
-        return _arithmetic[Integer, _MULTIPLY, _ball_multiply, _complex_ball_multiply](left, right)
+    return _arithmetic[Integer, _MULTIPLY, _integer_multiply, _rational_multiply, _float_multiply, _complex_multiply, _ball_multiply, _complex_ball_multiply](left, right)
 
 
 def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
@@ -1820,18 +1797,7 @@ def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impl
         "divide cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
-    comptime Result = _Result[_Arithmetic[A, B, Rational], A, B]
-    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Rational]]:
-        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
-            return rebind_var[Result](_map2[_no_context[_integer_divide]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Rational] == Rational:
-            return rebind_var[Result](_map2[_no_context[_rational_divide]](left, right, _ComplexContextArgument()))
-        elif _Arithmetic[A, B, Rational] == Complex:
-            return rebind_var[Result](_map2[_complex_divide](left, right, _ComplexContextArgument()))
-        else:
-            return rebind_var[Result](_map2[_float_divide](left, right, Optional[ArithmeticContext]()))
-    else:
-        return _arithmetic[Rational, _DIVIDE, _ball_divide, _complex_ball_divide](left, right)
+    return _arithmetic[Rational, _DIVIDE, _integer_divide, _rational_divide, _float_divide, _complex_divide, _ball_divide, _complex_ball_divide](left, right)
 
 
 def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
