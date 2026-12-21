@@ -153,6 +153,18 @@ position, without evaluating any extra element. As with numeric results,
 `fill_value()` returns None if there are no omitted positions.
 See the [mask tests](../../tests/test_sparse_masks.mojo) for edge cases.
 
+### Sparse reductions
+
+`sum(x)` and `sum(x[~x.is_zero()])` both reduce a sparse Float input
+without materializing it. The selected vector has its own logical order.
+Use `sum(x, axis=1)` for a sparse vector of row totals. The
+[shared lane driver](../../docs/content/architecture/reductions.md#sparse-lanes)
+preserves rounding and error order for each reduction mode. The
+[tests](../../tests/test_sparse_reductions.mojo) include trillion-element
+shapes, Boolean selections, empty lanes and all five rounding modes.
+
+### Checking the package
+
 Use the locked environment on Linux. Run timings on an idle host.
 
 ```sh

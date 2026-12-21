@@ -59,6 +59,46 @@ Tests inject failures at chunk boundaries and on reversed selections, checking
 that inputs and an existing destination survive the failure. Ordered modes
 retain their own step-based hooks because their grouping is part of the API.
 
+## Sparse lanes
+
+`_LanePlan` determines the same kept and reduced axes for both storage
+types. The sparse reader in `batch/_sparse_lanes.mojo` maps each stored
+index to a lane and an offset within that lane. It sorts these pairs only
+when the axis permutation changes their order. Between entries the reader
+records a fill run with its original start and end. Storage depends on
+the rank and the number of entries, even when the output has many lanes.
+
+The driver schedules each represented lane and the first lane made entirely
+of fills, in output order. If every lane is represented, there is no extra
+evaluation. The sparse map collector uses the representative as the output
+fill and prunes equal representations. The scheduler uses the logical lane
+count to choose chunk boundaries so a compressed layout preserves grouping.
+
+- Exact sums multiply each value by the length of its run. Float and
+  Complex sums scale the integer significands before accumulation. Repeated
+  class flags and identical formats only need to be merged once.
+- Exact products check for zero across a lane before taking any powers.
+  Extrema keep the first logical position of a tie or a Float NaN. Ball
+  extrema repeat the scalar enclosure operation until the run ends or
+  the representation stops changing.
+- For a sequential sum, a nonzero finite fill and the current accumulator
+  are integer multiples of a common power of two. The implementation
+  bounds every prefix using that grid and the sum of the magnitudes. It
+  combines a run in one step only when all prefixes fit the target precision
+  and exponent range. Otherwise it rounds in order. Once a step returns
+  the same accumulator, identical inputs repeat the same result, flags
+  and direction. A zero fill still gets an addition to establish its sign.
+- A complete subtree inside one fill run has identical halves. The
+  left half runs first, so any trap is reported in its original range.
+  The right half would repeat its result and sticky flags. The parent
+  still rounds its own addition. Partially padded subtrees use the ordinary
+  traversal, preserving the effect of positive-zero padding.
+
+For a sparse batch `x`, `x[mask]` merges the two sorted exception lists. With a false
+mask fill the output position is the number of preceding flips. With a
+true fill it is the input position minus that number. No dense mask or
+index vector is required.
+
 ## Round-once sums
 
 A Float `sum` adds the stored values exactly and rounds once. Reversing or

@@ -5,7 +5,8 @@ from ..integer.value import Integer
 from ..rational.value import Rational
 from ..rational._batch_storage import _RationalInput
 from ._lanes import _Fold, _LanePlan, _Lanes, _reduce_lanes
-from .value import Batch
+from .value import Batch, _UnaryBatch
+from .sparse import _Sparse
 from ..float.value import Float
 from ..ball.value import Ball
 from ..ball.math import maximum as _ball_maximum, minimum as _ball_minimum
@@ -13,14 +14,14 @@ from ..ball.math import maximum as _ball_maximum, minimum as _ball_minimum
 
 @always_inline
 def _reduction_checkpoint[T: ImplicitlyCopyable & Deinitable, checked: Bool](
-    position: Int, fail: Int,
+    position: Int, fail: Int, count: Int = 1,
 ) raises:
     # The unchecked specialization has no branch in the arithmetic loop.
     comptime if checked:
-        if position == fail:
+        if position <= fail and fail < position + count:
             raise Error(String(
                 "Injected ", "integer" if T == Integer else "Rational",
-                " reduction failure after logical element ", position,
+                " reduction failure after logical element ", fail,
                 "; the destination is unchanged. Retry the operation.",
             ))
 
@@ -116,25 +117,29 @@ def _empty_extreme[T: ImplicitlyCopyable & Deinitable](maximum: Bool, index: Boo
 
 
 @fieldwise_init
-struct _IntegerSumFold[checked: Bool](_Fold):
+struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
     """Integer sums: values up to 64 bits add natively, wider ones as Integers.
 
     Int128 cannot overflow here: a run that fits in memory has fewer than
     2**63 terms, each below 2**64 in magnitude.
     """
 
+    comptime compressed = Self.sparse
     comptime Element = Integer
     comptime Partial = Integer
     comptime Result = Integer
     var fail: Int
 
-    def fold(self, lanes: _Lanes[Integer], j: Int, start: Int, end: Int, opening: Bool) raises -> Integer:
+    def fold(self, lanes: _Lanes[Integer, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> Integer:
         var base = lanes.base(j)
         var small = Int128(0)
         var large = Integer()
-        for k in range(start, end):
-            ref value = lanes.at(base, k)
-            if value._storage.isa[Int64]():
+        for k in lanes.pieces(base, start, end):
+            ref value = lanes.piece(base, k)
+            var n = lanes.weight(k, start, end)
+            if n > 1:
+                large = large + value * n
+            elif value._storage.isa[Int64]():
                 small += Int128(value._storage[Int64])
             elif value._storage.isa[UInt64]():
                 small += Int128(value._storage[UInt64])
@@ -150,10 +155,10 @@ struct _IntegerSumFold[checked: Bool](_Fold):
                     large = large + value
             else:
                 large = large + value
-            _reduction_checkpoint[Integer, Self.checked](k, self.fail)
+            _reduction_checkpoint[Integer, Self.checked](lanes.first(k, start), self.fail, n)
         return large + Integer._from_native_product(small)
 
-    def combine(self, left: Integer, right: Integer, lanes: _Lanes[Integer], j: Int, k: Int) raises -> Integer:
+    def combine(self, left: Integer, right: Integer, lanes: _Lanes[Integer, Self.compressed], j: Int, k: Int) raises -> Integer:
         return left + right
 
     def finish(self, var partial: Integer) raises -> Integer:
@@ -161,23 +166,26 @@ struct _IntegerSumFold[checked: Bool](_Fold):
 
 
 @fieldwise_init
-struct _RationalSumFold[checked: Bool](_Fold):
+struct _RationalSumFold[checked: Bool, sparse: Bool = False](_Fold):
+    comptime compressed = Self.sparse
     comptime Element = Rational
     comptime Partial = Rational
     comptime Result = Rational
     var fail: Int
 
-    def fold(self, lanes: _Lanes[Rational], j: Int, start: Int, end: Int, opening: Bool) raises -> Rational:
+    def fold(self, lanes: _Lanes[Rational, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> Rational:
         var base = lanes.base(j)
         var result = Rational()
-        for k in range(start, end):
-            ref value = lanes.at(base, k)
+        for k in lanes.pieces(base, start, end):
+            ref value = lanes.piece(base, k)
+            var n = lanes.weight(k, start, end)
             if value.__bool__():
-                result = result + value if result.__bool__() else value
-            _reduction_checkpoint[Rational, Self.checked](k, self.fail)
+                var term = value * Rational(n) if n > 1 else value
+                result = result + term if result.__bool__() else term
+            _reduction_checkpoint[Rational, Self.checked](lanes.first(k, start), self.fail, n)
         return result^
 
-    def combine(self, left: Rational, right: Rational, lanes: _Lanes[Rational], j: Int, k: Int) raises -> Rational:
+    def combine(self, left: Rational, right: Rational, lanes: _Lanes[Rational, Self.compressed], j: Int, k: Int) raises -> Rational:
         return left + right
 
     def finish(self, var partial: Rational) raises -> Rational:
@@ -185,41 +193,46 @@ struct _RationalSumFold[checked: Bool](_Fold):
 
 
 @fieldwise_init
-struct _ProductFold[T: ImplicitlyCopyable & Deinitable, checked: Bool](_Fold):
+struct _ProductFold[T: ImplicitlyCopyable & Deinitable, checked: Bool, sparse: Bool = False](_Fold):
     """Exact products; a zero in a run ends it without further growth."""
 
+    comptime compressed = Self.sparse
     comptime Element = Self.T
     comptime Partial = Self.T
     comptime Result = Self.T
     var fail: Int
 
-    def fold(self, lanes: _Lanes[Self.T], j: Int, start: Int, end: Int, opening: Bool) raises -> Self.T:
+    def fold(self, lanes: _Lanes[Self.T, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> Self.T:
         comptime assert Self.T == Integer or Self.T == Rational
         var base = lanes.base(j)
-        for k in range(start, end):
+        for k in lanes.pieces(base, start, end):
             comptime if Self.T == Integer:
-                if not rebind[Integer](lanes.at(base, k)).__bool__():
+                if not rebind[Integer](lanes.piece(base, k)).__bool__():
                     return rebind[Self.T](Integer())
             else:
-                if not rebind[Rational](lanes.at(base, k)).__bool__():
+                if not rebind[Rational](lanes.piece(base, k)).__bool__():
                     comptime if Self.checked:
-                        for index in range(start, end):
-                            _reduction_checkpoint[Rational, True](index, self.fail)
+                        _reduction_checkpoint[Rational, True](start, self.fail, end - start)
                     return rebind[Self.T](Rational())
         var result: Self.T
         comptime if Self.T == Integer:
             result = rebind[Self.T](Integer(1))
         else:
             result = rebind[Self.T](Rational(1))
-        for k in range(start, end):
+        for k in lanes.pieces(base, start, end):
+            var n = lanes.weight(k, start, end)
             comptime if Self.T == Integer:
-                result = rebind[Self.T](rebind[Integer](result) * rebind[Integer](lanes.at(base, k)))
+                ref value = rebind[Integer](lanes.piece(base, k))
+                var factor = value ** Integer(n) if n > 1 else value
+                result = rebind[Self.T](rebind[Integer](result) * factor)
             else:
-                result = rebind[Self.T](rebind[Rational](result) * rebind[Rational](lanes.at(base, k)))
-            _reduction_checkpoint[Self.T, Self.checked](k, self.fail)
+                ref value = rebind[Rational](lanes.piece(base, k))
+                var factor = value ** Integer(n) if n > 1 else value
+                result = rebind[Self.T](rebind[Rational](result) * factor)
+            _reduction_checkpoint[Self.T, Self.checked](lanes.first(k, start), self.fail, n)
         return result^
 
-    def combine(self, left: Self.T, right: Self.T, lanes: _Lanes[Self.T], j: Int, k: Int) raises -> Self.T:
+    def combine(self, left: Self.T, right: Self.T, lanes: _Lanes[Self.T, Self.compressed], j: Int, k: Int) raises -> Self.T:
         comptime if Self.T == Integer:
             return rebind[Self.T](rebind[Integer](left) * rebind[Integer](right))
         else:
@@ -251,28 +264,31 @@ def _before[T: ImplicitlyCopyable & Deinitable, maximum: Bool](candidate: T, bes
 
 
 @fieldwise_init
-struct _ExtremeFold[T: ImplicitlyCopyable & Deinitable, maximum: Bool, checked: Bool](_Fold):
+struct _ExtremeFold[T: ImplicitlyCopyable & Deinitable, maximum: Bool, checked: Bool, sparse: Bool = False](_Fold):
     """The earliest least (or greatest) value."""
 
+    comptime compressed = Self.sparse
     comptime Element = Self.T
     comptime Partial = Self.T
     comptime Result = Self.T
     var fail: Int
 
-    def fold(self, lanes: _Lanes[Self.T], j: Int, start: Int, end: Int, opening: Bool) raises -> Self.T:
+    def fold(self, lanes: _Lanes[Self.T, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> Self.T:
         if start == end:
             raise _empty_extreme[Self.T](Self.maximum)
         var base = lanes.base(j)
         var best = lanes.at(base, start)
         _reduction_checkpoint[Self.T, Self.checked](start, self.fail)
-        for k in range(start + 1, end):
-            ref candidate = lanes.at(base, k)
+        for k in lanes.pieces(base, start + 1, end):
+            ref candidate = lanes.piece(base, k)
             if _before[Self.T, Self.maximum](candidate, best):
                 best = candidate
-            _reduction_checkpoint[Self.T, Self.checked](k, self.fail)
+            _reduction_checkpoint[Self.T, Self.checked](
+                lanes.first(k, start + 1), self.fail, lanes.weight(k, start + 1, end)
+            )
         return best^
 
-    def combine(self, left: Self.T, right: Self.T, lanes: _Lanes[Self.T], j: Int, k: Int) raises -> Self.T:
+    def combine(self, left: Self.T, right: Self.T, lanes: _Lanes[Self.T, Self.compressed], j: Int, k: Int) raises -> Self.T:
         return right if _before[Self.T, Self.maximum](right, left) else left
 
     def finish(self, var partial: Self.T) raises -> Self.T:
@@ -280,24 +296,33 @@ struct _ExtremeFold[T: ImplicitlyCopyable & Deinitable, maximum: Bool, checked: 
 
 
 @fieldwise_init
-struct _BallExtremeFold[maximum: Bool](_Fold):
+struct _BallExtremeFold[maximum: Bool, sparse: Bool = False](_Fold):
     """The ball of the greatest (or least) value over all points of a lane's
     balls, folded with `maximum` (or `minimum`) in order."""
 
+    comptime compressed = Self.sparse
     comptime Element = Ball
     comptime Partial = Ball
     comptime Result = Ball
 
-    def fold(self, lanes: _Lanes[Ball], j: Int, start: Int, end: Int, opening: Bool) raises -> Ball:
+    def fold(self, lanes: _Lanes[Ball, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> Ball:
         if start == end:
             raise _empty_extreme[Ball](Self.maximum)
         var base = lanes.base(j)
         var best = lanes.at(base, start)
-        for k in range(start + 1, end):
-            best = self.pair(best, lanes.at(base, k))
+        for k in lanes.pieces(base, start + 1, end):
+            ref value = lanes.piece(base, k)
+            # A Ball pair may round outwards. Skip repetitions only after
+            # the exact same input pair has produced an unchanged result.
+            for _ in range(lanes.weight(k, start + 1, end)):
+                var updated = self.pair(best, value)
+                comptime if Self.compressed:
+                    if updated.same_representation(best):
+                        break
+                best = updated^
         return best^
 
-    def combine(self, left: Ball, right: Ball, lanes: _Lanes[Ball], j: Int, k: Int) raises -> Ball:
+    def combine(self, left: Ball, right: Ball, lanes: _Lanes[Ball, Self.compressed], j: Int, k: Int) raises -> Ball:
         return self.pair(left, right)
 
     def finish(self, var partial: Ball) raises -> Ball:
@@ -319,25 +344,26 @@ struct _Indexed[T: ImplicitlyCopyable & Deinitable](ImplicitlyCopyable, Deinitab
 
 
 @fieldwise_init
-struct _ArgExtremeFold[T: ImplicitlyCopyable & Deinitable, maximum: Bool](_Fold):
+struct _ArgExtremeFold[T: ImplicitlyCopyable & Deinitable, maximum: Bool, sparse: Bool = False](_Fold):
     """The position of the earliest greatest (or least) value of each lane."""
 
+    comptime compressed = Self.sparse
     comptime Element = Self.T
     comptime Partial = _Indexed[Self.T]
     comptime Result = Integer
 
-    def fold(self, lanes: _Lanes[Self.T], j: Int, start: Int, end: Int, opening: Bool) raises -> _Indexed[Self.T]:
+    def fold(self, lanes: _Lanes[Self.T, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> _Indexed[Self.T]:
         if start == end:
             raise _empty_extreme[Self.T](Self.maximum, True)
         var base = lanes.base(j)
         var best = _Indexed[Self.T](lanes.at(base, start), start)
-        for k in range(start + 1, end):
-            ref candidate = lanes.at(base, k)
+        for k in lanes.pieces(base, start + 1, end):
+            ref candidate = lanes.piece(base, k)
             if _before[Self.T, Self.maximum](candidate, best.value):
-                best = _Indexed[Self.T](candidate, k)
+                best = _Indexed[Self.T](candidate, lanes.first(k, start + 1))
         return best^
 
-    def combine(self, left: _Indexed[Self.T], right: _Indexed[Self.T], lanes: _Lanes[Self.T], j: Int, k: Int) raises -> _Indexed[Self.T]:
+    def combine(self, left: _Indexed[Self.T], right: _Indexed[Self.T], lanes: _Lanes[Self.T, Self.compressed], j: Int, k: Int) raises -> _Indexed[Self.T]:
         return right if _before[Self.T, Self.maximum](right.value, left.value) else left
 
     def finish(self, var partial: _Indexed[Self.T]) raises -> Integer:
@@ -373,10 +399,10 @@ struct _IntegerDotFold[checked: Bool](_Fold):
         return partial^
 
 
-def _exact_fold[operation: Int, T: ImplicitlyCopyable & Deinitable](
-    values: Batch[T], axes: List[Int], every: Bool, keepdims: Bool,
+def _exact_fold[operation: Int, V: _UnaryBatch](
+    values: V, axes: List[Int], every: Bool, keepdims: Bool,
     fail: Int = -1,
-) raises -> Batch[T]:
+) raises -> V:
     """Sum (0), product (1), minimum (2) or maximum (3) of an exact batch.
 
     Failure injection uses the same lane scheduler and arithmetic kernels.
@@ -387,19 +413,27 @@ def _exact_fold[operation: Int, T: ImplicitlyCopyable & Deinitable](
     return _run_exact_fold[operation, True](values, axes, every, keepdims, fail)
 
 
-def _run_exact_fold[operation: Int, checked: Bool, T: ImplicitlyCopyable & Deinitable](
-    values: Batch[T], axes: List[Int], every: Bool, keepdims: Bool, fail: Int,
-) raises -> Batch[T]:
-    comptime assert T == Integer or T == Rational
+def _run_exact_fold[operation: Int, checked: Bool, V: _UnaryBatch](
+    values: V, axes: List[Int], every: Bool, keepdims: Bool, fail: Int,
+) raises -> V:
+    comptime T = V.Element
+    comptime assert T == Integer or T == Rational, "Exact reductions require Integer or Rational elements."
+    comptime compressed = _Sparse[V]
+    # A sparse product must check the whole lane for zero before raising a
+    # nonzero fill to a potentially enormous power. Split only dense lanes.
     comptime if operation == 0:
         comptime if T == Integer:
-            return rebind[Batch[T]](_reduce_lanes(_IntegerSumFold[checked](fail), rebind[Batch[Integer]](values), axes, every, keepdims, True))
+            var kernel = _IntegerSumFold[checked, compressed](fail)
+            return rebind_var[V](_reduce_lanes(kernel, values, axes, every, keepdims, not compressed))
         else:
-            return rebind[Batch[T]](_reduce_lanes(_RationalSumFold[checked](fail), rebind[Batch[Rational]](values), axes, every, keepdims, True))
+            var kernel = _RationalSumFold[checked, compressed](fail)
+            return rebind_var[V](_reduce_lanes(kernel, values, axes, every, keepdims, not compressed))
     elif operation == 1:
-        return _reduce_lanes(_ProductFold[T, checked](fail), values, axes, every, keepdims, True)
+        var kernel = _ProductFold[T, checked, compressed](fail)
+        return rebind_var[V](_reduce_lanes(kernel, values, axes, every, keepdims, not compressed))
     else:
-        return _reduce_lanes(_ExtremeFold[T, operation == 3, checked](fail), values, axes, every, keepdims, True)
+        var kernel = _ExtremeFold[T, operation == 3, checked, compressed](fail)
+        return rebind_var[V](_reduce_lanes(kernel, values, axes, every, keepdims, not compressed))
 
 
 def _integer_dot(left: Batch[Integer], right: Batch[Integer], fail: Int = -1) raises -> Integer:

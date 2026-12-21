@@ -30,7 +30,9 @@ from ._reduce_exec import _DotInputs, _execute_reduction
 from ._exact_reduce import _ExactReduction, _exact_fold, _integer_dot, _ExtremeFold, _ArgExtremeFold, _BallExtremeFold
 from ._layout import _FlatLayout
 from std.memory import ArcPointer
-from .value import Batch, _BatchShape, _Sum, _rational_operand, _float_operand, _complex_operand
+from .sparse import _Sparse, _Stored, SparseBatch
+from ._array import _default_format
+from .value import Batch, _UnaryBatch, _Sum, _rational_operand, _float_operand, _complex_operand
 from ..rational._reductions import _dot_rational
 
 
@@ -81,14 +83,16 @@ def _reduce_exact[
         return _reduce[operation](values, fail)
 
 
-def _check_float_sum[T: ImplicitlyCopyable]():
-    comptime assert T == Batch[Float], (
-        "Float sum contexts require Batch[Float];"
-        " omit these options for exact Integer/Rational sums."
-    )
+def _formats[V: _UnaryBatch](values: V) -> Tuple[FloatFormat, FloatFormat]:
+    # Empty sparse storage has no fill. Match the defaults of to_dense().
+    comptime if _Sparse[V]:
+        return (_default_format(), _default_format())
+    else:
+        ref batch = rebind[Batch[V.Element]](values)
+        return (batch._real_format, batch._imag_format)
 
 
-def sum[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
+def sum[T: _UnaryBatch](values: T) raises -> T.Element:
     """Sum every element exactly.
 
     Integer and Rational sums are exact. Float and Complex sums add the stored
@@ -99,7 +103,7 @@ def sum[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
         T: The batch type.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The total, in the element family.
@@ -108,29 +112,24 @@ def sum[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
         When Float formats have different exponent bounds without a context, or on
         a checked size error.
     """
-    comptime if T == Batch[Complex] or T == Batch[Float]:
-        return _rounded_sum(values, List[Int](), True, False, None, _ComplexContextArgument()).item()
-    else:
-        return rebind[_SumType[T].Value](_reduce_exact[0](values))
+    return _sum_lanes(values, List[Int](), True, False)[0]
 
 
-def _rounded_sum[T: ImplicitlyCopyable](
+def _sum_lanes[T: _UnaryBatch](
     values: T, axes: List[Int], every: Bool, keepdims: Bool,
-    context: Optional[ArithmeticContext], complex_context: _ComplexContextArgument,
-) raises -> Batch[_SumType[T].Value]:
-    """Float and Complex sums through the lane driver: exact, rounded once."""
-    comptime if T == Batch[Complex]:
-        ref batch = rebind[Batch[Complex]](values)
-        return rebind[Batch[_SumType[T].Value]](_reduce_lanes(
-            _ComplexSumFold(complex_context, batch._real_format, batch._imag_format),
-            batch, axes, every, keepdims, True,
-        ))
+    context: _ComplexContextArgument = _ComplexContextArgument(),
+) raises -> T:
+    comptime if T.Element == Integer or T.Element == Rational:
+        return _exact_fold[0](values, axes, every, keepdims)
+    elif T.Element == Complex:
+        var formats = _formats(values)
+        var kernel = _ComplexSumFold[_Sparse[T]](context, formats[0], formats[1])
+        return rebind_var[T](_reduce_lanes(kernel, values, axes, every, keepdims, True))
     else:
-        comptime assert T == Batch[Float], "Rounded sums take Float or Complex batches."
-        ref batch = rebind[Batch[Float]](values)
-        return rebind[Batch[_SumType[T].Value]](_reduce_lanes(
-            _FloatSumFold(context, batch._real_format), batch, axes, every, keepdims, True,
-        ))
+        comptime assert T.Element == Float, "Sum requires Integer, Rational, Float or Complex elements."
+        var real: Optional[ArithmeticContext] = context.value().real() if context else None
+        var kernel = _FloatSumFold[_Sparse[T]](real, _formats(values)[0])
+        return rebind_var[T](_reduce_lanes(kernel, values, axes, every, keepdims, True))
 
 
 def _uniform_reduction_context[
@@ -163,30 +162,19 @@ def _complex_reduction_context[
         return _ComplexContextArgument(_uniform_reduction_context(context))
 
 
-def sum[
-    T: ImplicitlyCopyable, C: ImplicitlyCopyable
-](values: T, *, context: C) raises -> _SumType[T].Value:
+def sum[T: _UnaryBatch, C: ImplicitlyCopyable](values: T, *, context: C) raises -> T.Element:
     """Sum a Float or Complex batch exactly and round once with `context`."""
-    # Dispatch in the body so callers need no family constraints of their own.
-    comptime if T == Batch[Complex]:
-        return _rounded_sum(
-            values, List[Int](), True, False, None, _complex_reduction_context(context),
-        ).item()
-    else:
-        _check_float_sum[T]()
-        return _rounded_sum(
-            values, List[Int](), True, False, _uniform_reduction_context(context), _ComplexContextArgument(),
-        ).item()
+    return _sum_lanes(values, List[Int](), True, False, _sum_context[T](context))[0]
 
 
-def prod[T: ImplicitlyCopyable](values: T) raises -> _ReductionType[T].Value:
+def prod[T: _UnaryBatch](values: T) raises -> T.Element:
     """The exact product of every element.
 
     Parameters:
         T: The batch type, of Integers or Rationals.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The product; an empty product is one.
@@ -194,34 +182,28 @@ def prod[T: ImplicitlyCopyable](values: T) raises -> _ReductionType[T].Value:
     Raises:
         Only on a checked size error.
     """
-    return _reduce_exact[1](values)
-
-
-struct _ExtremeType[T: ImplicitlyCopyable]:
-    """The element type of a batch that `max` and `min` reduce."""
-
-    comptime Value = Ball if Self.T == Batch[Ball] else _SumType[Self.T].Value
-
-
-def _extreme_lanes[maximum: Bool, T: ImplicitlyCopyable](
-    values: T, axes: List[Int], every: Bool, keepdims: Bool,
-) raises -> Batch[_ExtremeType[T].Value]:
-    comptime if _ExactBatch[T]:
-        return rebind[Batch[_ExtremeType[T].Value]](_exact_axes[3 if maximum else 2](values, axes, keepdims, every))
-    elif T == Batch[Float]:
-        return rebind[Batch[_ExtremeType[T].Value]](_reduce_lanes(
-            _ExtremeFold[Float, maximum, False](-1), rebind[Batch[Float]](values), axes, every, keepdims, True,
-        ))
+    comptime if _Sparse[T]:
+        return _exact_fold[1](values, List[Int](), True, False)[0]
     else:
-        comptime assert T == Batch[Ball], (
+        return rebind[T.Element](_reduce_exact[1](values))
+
+
+def _extreme_lanes[maximum: Bool, T: _UnaryBatch](
+    values: T, axes: List[Int], every: Bool, keepdims: Bool,
+) raises -> T:
+    comptime E = T.Element
+    comptime if E == Ball:
+        var kernel = _BallExtremeFold[maximum, _Sparse[T]]()
+        return rebind_var[T](_reduce_lanes(kernel, values, axes, every, keepdims, True))
+    else:
+        comptime assert E == Integer or E == Rational or E == Float, (
             "max and min take Integer, Rational, Float or Ball batches; complex values have no order."
         )
-        return rebind[Batch[_ExtremeType[T].Value]](_reduce_lanes(
-            _BallExtremeFold[maximum](), rebind[Batch[Ball]](values), axes, every, keepdims, True,
-        ))
+        var kernel = _ExtremeFold[E, maximum, False, _Sparse[T]](-1)
+        return rebind_var[T](_reduce_lanes(kernel, values, axes, every, keepdims, True))
 
 
-def min[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:
+def min[T: _UnaryBatch](values: T) raises -> T.Element:
     """The least element (numpy's `min`).
 
     Integers and Rationals compare exactly; a Float batch gives the first
@@ -232,7 +214,7 @@ def min[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:
         T: The batch type.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The least value.
@@ -240,13 +222,10 @@ def min[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:
     Raises:
         When the batch is empty; check `len(values)` first.
     """
-    comptime if _ExactBatch[T]:
-        return rebind[_ExtremeType[T].Value](_reduce_exact[2](values))
-    else:
-        return _extreme_lanes[False](values, List[Int](), True, False).item()
+    return _extreme_lanes[False](values, List[Int](), True, False)[0]
 
 
-def max[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:
+def max[T: _UnaryBatch](values: T) raises -> T.Element:
     """The greatest element (numpy's `max`).
 
     Integers and Rationals compare exactly; a Float batch gives the first
@@ -257,7 +236,7 @@ def max[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:
         T: The batch type.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The greatest value.
@@ -265,27 +244,29 @@ def max[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:
     Raises:
         When the batch is empty; check `len(values)` first.
     """
-    comptime if _ExactBatch[T]:
-        return rebind[_ExtremeType[T].Value](_reduce_exact[3](values))
-    else:
-        return _extreme_lanes[True](values, List[Int](), True, False).item()
+    return _extreme_lanes[True](values, List[Int](), True, False)[0]
 
 
-def _arg_lanes[maximum: Bool, T: ImplicitlyCopyable](
+def _arg_lanes[maximum: Bool, T: _UnaryBatch](
     values: T, axes: List[Int], every: Bool, keepdims: Bool,
-) raises -> Batch[Integer]:
-    comptime if T == Batch[Integer]:
-        return _reduce_lanes(_ArgExtremeFold[Integer, maximum](), rebind[Batch[Integer]](values), axes, every, keepdims, True)
-    elif T == Batch[Rational]:
-        return _reduce_lanes(_ArgExtremeFold[Rational, maximum](), rebind[Batch[Rational]](values), axes, every, keepdims, True)
+) raises -> _Stored[T, Integer]:
+    comptime E = T.Element
+    comptime assert E == Integer or E == Rational or E == Float, (
+        "argmax and argmin take Integer, Rational or Float batches; balls and complex values have no order."
+    )
+    var kernel = _ArgExtremeFold[E, maximum, _Sparse[T]]()
+    return _reduce_lanes(kernel, values, axes, every, keepdims, True)
+
+
+def _arg_index[maximum: Bool, T: _UnaryBatch](values: T) raises -> Integer:
+    var result = _arg_lanes[maximum](values, List[Int](), True, False)
+    comptime if _Sparse[T]:
+        return rebind[SparseBatch[Integer]](result)[0]
     else:
-        comptime assert T == Batch[Float], (
-            "argmax and argmin take Integer, Rational or Float batches; balls and complex values have no order."
-        )
-        return _reduce_lanes(_ArgExtremeFold[Float, maximum](), rebind[Batch[Float]](values), axes, every, keepdims, True)
+        return rebind[Batch[Integer]](result).item()
 
 
-def argmin[T: ImplicitlyCopyable](values: T) raises -> Integer:
+def argmin[T: _UnaryBatch](values: T) raises -> Integer:
     """The row-major index of the first least element (numpy's `argmin`);
     of the first NaN in a Float batch.
 
@@ -293,7 +274,7 @@ def argmin[T: ImplicitlyCopyable](values: T) raises -> Integer:
         T: The batch type.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The flat index.
@@ -301,10 +282,10 @@ def argmin[T: ImplicitlyCopyable](values: T) raises -> Integer:
     Raises:
         When the batch is empty.
     """
-    return _arg_lanes[False](values, List[Int](), True, False).item()
+    return _arg_index[False](values)
 
 
-def argmax[T: ImplicitlyCopyable](values: T) raises -> Integer:
+def argmax[T: _UnaryBatch](values: T) raises -> Integer:
     """The row-major index of the first greatest element (numpy's `argmax`);
     of the first NaN in a Float batch.
 
@@ -312,7 +293,7 @@ def argmax[T: ImplicitlyCopyable](values: T) raises -> Integer:
         T: The batch type.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The flat index.
@@ -320,7 +301,7 @@ def argmax[T: ImplicitlyCopyable](values: T) raises -> Integer:
     Raises:
         When the batch is empty.
     """
-    return _arg_lanes[True](values, List[Int](), True, False).item()
+    return _arg_index[True](values)
 
 
 def _dot_operand[T: ImplicitlyCopyable](values: T) -> Batch[Integer]:
@@ -557,26 +538,27 @@ def _ordered_complex_dot[
 
 
 @fieldwise_init
-struct _OrderedFold[T: ImplicitlyCopyable & Deinitable, tree: Bool](_LaneKernel):
+struct _OrderedFold[T: ImplicitlyCopyable & Deinitable, tree: Bool, sparse: Bool = False](_LaneKernel):
     """One operation per lane, with its own target format and status."""
 
+    comptime compressed = Self.sparse
     comptime Element = Self.T
     comptime Result = Self.T
     var real: FloatFormat
     var imag: FloatFormat
     var context: _ComplexContextArgument
 
-    def reduce_lane(self, lanes: _Lanes[Self.T], j: Int) raises -> Self.T:
+    def reduce_lane(self, lanes: _Lanes[Self.T, Self.compressed], j: Int) raises -> Self.T:
         var base = lanes.base(j)
         comptime name = "sum_tree" if Self.tree else "sum_sequential"
         comptime if Self.T == Complex:
-            var operation = _ComplexOrderedReduction[False](name, self.context)
+            var operation = _ComplexOrderedReduction[False, Self.compressed](name, self.context)
             operation.real.target = ArithmeticContext(_format_of=self.real)
             operation.imag.target = ArithmeticContext(_format_of=self.imag)
             return rebind[Self.T](_execute_reduction[Self.tree](operation, rebind[type_of(operation).Inputs](lanes), base)[0])
         elif Self.T == Float:
             var context: Optional[ArithmeticContext] = self.context.value().real() if self.context else None
-            var operation = _FloatOrderedReduction[False](name, context)
+            var operation = _FloatOrderedReduction[False, Self.compressed](name, context)
             operation.target = ArithmeticContext(_format_of=self.real)
             return rebind[Self.T](Float(_rounded=_execute_reduction[Self.tree](operation, rebind[type_of(operation).Inputs](lanes), base)))
         else:
@@ -585,29 +567,28 @@ struct _OrderedFold[T: ImplicitlyCopyable & Deinitable, tree: Bool](_LaneKernel)
             return rebind[Self.T](_execute_reduction[Self.tree](operation, rebind[type_of(operation).Inputs](lanes), base))
 
 
-
-def _ordered_sum[tree: Bool, T: ImplicitlyCopyable](
+def _ordered_sum[tree: Bool, T: _UnaryBatch](
     values: T, context: _ComplexContextArgument = _ComplexContextArgument(),
-) raises -> _SumType[T].Value:
-    comptime E = _SumType[T].Value
-    comptime assert T == Batch[E], "Ordered sums require a numeric batch."
-    ref batch = rebind[Batch[E]](values)
-    var lanes = _Lanes[E](batch, _LanePlan.over(batch._layout[], List[Int](), True))
-    var kernel = _OrderedFold[E, tree](batch._real_format, batch._imag_format, context)
-    return kernel.reduce_lane(lanes, 0)
+) raises -> T.Element:
+    comptime if _Sparse[T]:
+        return _ordered_axes[tree](values, List[Int](), False, True, context)[0]
+    else:
+        comptime E = T.Element
+        ref batch = rebind[Batch[E]](values)
+        var lanes = _Lanes[E](batch, _LanePlan.over(batch._layout[], List[Int](), True))
+        var kernel = _OrderedFold[E, tree](batch._real_format, batch._imag_format, context)
+        return kernel.reduce_lane(lanes, 0)
 
 
-def _ordered_context[T: ImplicitlyCopyable, C: ImplicitlyCopyable](context: C) -> _ComplexContextArgument:
-    comptime if T == Batch[Complex]:
+def _sum_context[T: _UnaryBatch, C: ImplicitlyCopyable](context: C) -> _ComplexContextArgument:
+    comptime if T.Element == Complex:
         return _complex_reduction_context(context)
     else:
-        _check_float_sum[T]()
+        comptime assert T.Element == Float, "Sum contexts require Float or Complex elements."
         return _ComplexContextArgument(_uniform_reduction_context(context))
 
 
-def sum_sequential[
-    T: ImplicitlyCopyable
-](values: T) raises -> _SumType[T].Value:
+def sum_sequential[T: _UnaryBatch](values: T) raises -> T.Element:
     """Sum in logical order, rounding every step.
 
     For a reproducible sequence of rounded additions; `sum` rounds once instead.
@@ -617,7 +598,7 @@ def sum_sequential[
         T: The batch type.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The running sum after the last element.
@@ -629,13 +610,13 @@ def sum_sequential[
 
 
 def sum_sequential[
-    T: ImplicitlyCopyable, C: ImplicitlyCopyable
-](values: T, *, context: C,) raises -> _SumType[T].Value:
+    T: _UnaryBatch, C: ImplicitlyCopyable
+](values: T, *, context: C) raises -> T.Element:
     """Sum in logical order with `context`, rounding every step."""
-    return _ordered_sum[False](values, _ordered_context[T](context))
+    return _ordered_sum[False](values, _sum_context[T](context))
 
 
-def sum_tree[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
+def sum_tree[T: _UnaryBatch](values: T) raises -> T.Element:
     """Sum as a fixed binary tree, rounding every step.
 
     Pairs adjacent elements, padded with zeros to a power of two, so the rounding
@@ -645,7 +626,7 @@ def sum_tree[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
         T: The batch type.
 
     Args:
-        values: A batch, or any selection of one.
+        values: A dense or sparse batch, or a selection of one.
 
     Returns:
         The tree sum.
@@ -657,10 +638,10 @@ def sum_tree[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:
 
 
 def sum_tree[
-    T: ImplicitlyCopyable, C: ImplicitlyCopyable
-](values: T, *, context: C,) raises -> _SumType[T].Value:
+    T: _UnaryBatch, C: ImplicitlyCopyable
+](values: T, *, context: C) raises -> T.Element:
     """Sum as a fixed binary tree with `context`, rounding every step."""
-    return _ordered_sum[True](values, _ordered_context[T](context))
+    return _ordered_sum[True](values, _sum_context[T](context))
 
 
 def dot_sequential[
@@ -714,71 +695,59 @@ def dot_sequential[
         )
 
 
-def _exact_axes[operation: Int, T: ImplicitlyCopyable](
+def sum[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:
+    """Sum exactly along an axis or a list of axes, preserving storage type."""
+    return _sum_lanes(values, axis.axes, False, keepdims)
+
+
+def _ordered_axes[tree: Bool, T: _UnaryBatch](
     values: T, axes: List[Int], keepdims: Bool, every: Bool = False,
-) raises -> Batch[_ReductionType[T].Value]:
-    comptime if T == Batch[Integer]:
-        return rebind[Batch[_ReductionType[T].Value]](
-            _exact_fold[operation](rebind[Batch[Integer]](values), axes, every, keepdims)
-        )
+    context: _ComplexContextArgument = _ComplexContextArgument(),
+) raises -> T:
+    comptime E = T.Element
+    comptime if _Sparse[T] and (E == Integer or E == Rational):
+        # Integer and Rational addition is exact for either grouping.
+        return _exact_fold[0](values, axes, every, keepdims)
     else:
-        comptime assert T == Batch[Rational], (
-            "Exact reductions require Batch[Integer] or Batch[Rational]."
+        comptime assert E == Integer or E == Rational or E == Float or E == Complex, (
+            "Ordered sums require Integer, Rational, Float or Complex elements."
         )
-        return rebind[Batch[_ReductionType[T].Value]](
-            _exact_fold[operation](rebind[Batch[Rational]](values), axes, every, keepdims)
-        )
+        var formats = _formats(values)
+        var kernel = _OrderedFold[E, tree, _Sparse[T]](formats[0], formats[1], context)
+        return rebind_var[T](_reduce_lanes(kernel, values, axes, every, keepdims, associative=False))
 
 
-def sum[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):
-    """Sum exactly along an axis or a list of axes."""
-    comptime if _ExactBatch[T]:
-        return rebind[Batch[_SumType[T].Value]](_exact_axes[0](values, axis.axes, keepdims))
-    else:
-        return _rounded_sum(values, axis.axes, False, keepdims, None, _ComplexContextArgument())
-
-
-def _ordered_axes[tree: Bool, T: ImplicitlyCopyable](
-    values: T, axes: List[Int], keepdims: Bool,
-) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):
-    comptime E = _SumType[T].Value
-    comptime assert T == Batch[E], "Ordered sums require a numeric batch."
-    ref batch = rebind[Batch[E]](values)
-    var kernel = _OrderedFold[E, tree](batch._real_format, batch._imag_format, _ComplexContextArgument())
-    return _reduce_lanes(kernel, batch, axes, False, keepdims, associative=False)
-
-
-def sum_sequential[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):
+def sum_sequential[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:
     """Left-to-right sums, rounding each step, along an axis or a list of axes."""
     return _ordered_axes[False](values, axis.axes, keepdims)
 
 
-def sum_tree[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):
+def sum_tree[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:
     """Fixed binary-tree sums along an axis or a list of axes."""
     return _ordered_axes[True](values, axis.axes, keepdims)
 
 
-def prod[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ReductionType[T].Value] where conforms_to(T, _BatchShape):
+def prod[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:
     """Exact products along an axis or a list of axes."""
-    return _exact_axes[1](values, axis.axes, keepdims)
+    return _exact_fold[1](values, axis.axes, False, keepdims)
 
 
-def min[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ExtremeType[T].Value] where conforms_to(T, _BatchShape):
+def min[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:
     """The least elements along an axis or a list of axes."""
     return _extreme_lanes[False](values, axis.axes, False, keepdims)
 
 
-def max[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ExtremeType[T].Value] where conforms_to(T, _BatchShape):
+def max[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:
     """The greatest elements along an axis or a list of axes."""
     return _extreme_lanes[True](values, axis.axes, False, keepdims)
 
 
-def argmin[T: ImplicitlyCopyable](values: T, *, axis: Int, keepdims: Bool = False) raises -> Batch[Integer] where conforms_to(T, _BatchShape):
+def argmin[T: _UnaryBatch](values: T, *, axis: Int, keepdims: Bool = False) raises -> _Stored[T, Integer]:
     """The index along `axis` of the first least element of each lane."""
     return _arg_lanes[False](values, [axis], False, keepdims)
 
 
-def argmax[T: ImplicitlyCopyable](values: T, *, axis: Int, keepdims: Bool = False) raises -> Batch[Integer] where conforms_to(T, _BatchShape):
+def argmax[T: _UnaryBatch](values: T, *, axis: Int, keepdims: Bool = False) raises -> _Stored[T, Integer]:
     """The index along `axis` of the first greatest element of each lane."""
     return _arg_lanes[True](values, [axis], False, keepdims)
 

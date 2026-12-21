@@ -41,6 +41,14 @@ trait _ReductionOperation(Movable):
     ) raises -> Self.Value:
         ...
 
+    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Bool:
+        """Replace repeated additions only when every prefix is exact."""
+        return False
+
+    def unchanged(self, previous: Self.Value, updated: Self.Value) -> Bool:
+        """Opt into skipping the rest of a repeated input after a fixed point."""
+        return False
+
     def singleton(mut self, value: Self.Value) raises -> Self.Value:
         ...
 
@@ -67,6 +75,12 @@ def _reduction_tree[
         left = operation.element(inputs, base, Int(start))
     else:
         left = _reduction_tree(operation, inputs, base, start, half)
+    comptime if O.Inputs.compressed:
+        # Only a complete, uniform subtree has identical halves. The first
+        # half already raised any trap and recorded all sticky flags. Keep
+        # the parent addition, with its original range and rounding.
+        if start + width <= Int128(inputs.run_end(base, Int(start))):
+            return operation.combine(left, left, Int(start), Int(start + width))
     if middle >= Int128(inputs.length()):
         right = operation.identity()
     elif half == 1:
@@ -106,7 +120,20 @@ def _execute_reduction[
         return operation.finish(result^)
     else:
         var result = operation.identity()
-        for index in range(length):
+        var index = 0
+        while index < length:
+            var end = inputs.run_end(base, index)
             var value = operation.element(inputs, base, index)
-            result = operation.combine(result, value, index, index + 1)
+            comptime if O.Inputs.compressed:
+                if end - index > 1 and operation.scale_exact_run(result, value, end - index):
+                    result = operation.combine(result, value, index, end)
+                    index = end
+                    continue
+            while index < end:
+                var updated = operation.combine(result, value, index, index + 1)
+                index += 1
+                comptime if O.Inputs.compressed:
+                    if index < end and operation.unchanged(result, updated):
+                        index = end
+                result = updated^
         return operation.finish(result^)

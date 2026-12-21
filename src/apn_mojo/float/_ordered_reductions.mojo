@@ -3,6 +3,7 @@
 from ..batch._lanes import _Lanes
 from ..batch._reduce_exec import _DotInputs, _ReductionOperation
 from ..integer.value import Integer
+from ..integer._word_math import _trailing_zero_bits
 from ._batch_ops import _FloatOperand
 from ._reductions import _dot_metadata
 from ._format import _merge_float_formats
@@ -29,8 +30,8 @@ def _metadata_argument(input: _FloatOperand, index: Int) -> _FloatArgument:
     )
 
 
-struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
-    comptime Inputs = _DotInputs[_FloatOperand] if Self.dot else _Lanes[Float]
+struct _FloatOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOperation):
+    comptime Inputs = _DotInputs[_FloatOperand] if Self.dot else _Lanes[Float, Self.sparse]
     comptime Value = _FloatArgument
     comptime Result = _RoundedBinary
     var context: Optional[ArithmeticContext]
@@ -84,17 +85,18 @@ struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
             self.prepare_sum[Float.format](inputs, base)
 
     def prepare_sum[
-        T: ImplicitlyCopyable & Deinitable, //, get_format: def(T) thin -> FloatFormat,
+        T: ImplicitlyCopyable & Deinitable, compressed: Bool, //, get_format: def(T) thin -> FloatFormat,
     ](
-        mut self, lanes: _Lanes[T], base: Int,
+        mut self, lanes: _Lanes[T, compressed], base: Int,
     ) raises:
         # The initial target carries the source format for an empty lane.
         if self.context:
             self.target = self.context.value()
             return
         var format: Optional[FloatFormat] = None
-        for index in range(lanes.length()):
-            var current = get_format(lanes.at(base, index))
+        for piece in lanes.pieces(base, 0, lanes.length()):
+            var index = lanes.first(piece)
+            var current = get_format(lanes.piece(base, piece))
             try:
                 format = _merge_float_formats(format, current)
             except error:
@@ -199,6 +201,43 @@ struct _FloatOrderedReduction[dot: Bool](_ReductionOperation):
                 )
             )
         return self.record(result, "addition", start, end)
+
+    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Bool:
+        """Prove every nonzero prefix lies on a representable binary grid.
+
+        The accumulator and fill are dyadic. Each prefix is a multiple of
+        2**low, with magnitude strictly below 2**high by the triangle
+        inequality. An exact zero from cancellation has the usual rounding
+        sign. A zero fill needs only one addition to settle its sign.
+        """
+        ref a = left.value
+        ref b = right.value
+        if a.kind > 1 or b.kind > 1:
+            return False
+        if b.kind == 0:
+            return True
+        var low = b.scale + Int128(_trailing_zero_bits(b.numerator))
+        var high = b.scale + Int128(b.numerator.magnitude_bit_length())
+        high += Int128(Integer(count - 1).magnitude_bit_length())
+        if a.kind == 1:
+            low = min(low, a.scale + Int128(_trailing_zero_bits(a.numerator)))
+            high = 1 + max(high, a.scale + Int128(a.numerator.magnitude_bit_length()))
+        var fmt = self.target.format()
+        if low + 1 < Int128(fmt.emin()) or high > Int128(fmt.emax()) or high - low > Int128(fmt.precision()):
+            return False
+        right.value.numerator = b.numerator * count
+        return True
+
+    def unchanged(self, previous: Self.Value, updated: Self.Value) -> Bool:
+        # Both accumulators were rounded to the same target. Their exact
+        # decoded inputs include the sign of zero. Repeating a successful
+        # identical addition gives the same flags, direction and result.
+        ref a = previous.value
+        ref b = updated.value
+        return (
+            a.kind == b.kind and a.negative == b.negative and a.scale == b.scale
+            and a.numerator == b.numerator and a.denominator == b.denominator
+        )
 
     def singleton(mut self, value: Self.Value) raises -> Self.Value:
         var result: _RoundedBinary

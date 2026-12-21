@@ -1,9 +1,10 @@
 """Immutable sparse batches with an arbitrary scalar fill and sorted exceptions."""
 
 from std.memory import ArcPointer
+from std.builtin.rebind import downcast
 from std.sys import size_of
 from ..common._sizes import _checked_count, _checked_sum
-from ..common._traits import _BatchElement
+from ..common._traits import _BatchElement, _MapArgument
 from ._families import _family_of
 from ._layout import _index, _FlatLayout, _BroadcastPlan
 from ._alignment import _Alignment, _AlignedSlots, _expand, _expanded_count, _sparse_failure
@@ -15,6 +16,12 @@ from .value import Batch, _UnaryBatch, _coordinates
 from .sparse_mask import SparseMask, _Exceptions, _check_position
 from ..float.value import Float
 from ..complex.value import Complex
+
+
+comptime _Sparse[V: AnyType] = conforms_to(V, _UnaryBatch) and not conforms_to(V, _MapArgument)
+comptime _Stored[V: _UnaryBatch, R: ImplicitlyCopyable & Deinitable] = (
+    SparseBatch[downcast[R, _BatchElement & ImplicitlyCopyable & Deinitable]] if _Sparse[V] else Batch[R]
+)
 
 
 struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
@@ -55,6 +62,8 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
     index selects a flat position. Multiple indices select one coordinate
     per axis. Copies share immutable storage. Named math operations
     align sparse inputs on trailing axes and preserve sparse storage.
+    A same-shape SparseMask selects a flat sparse vector. Built-in sums,
+    exact products and extrema return scalars or sparse axis results.
 
     Parameters:
         T: A numeric Batch element type.
@@ -240,6 +249,24 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
             A copy of the values in the same order as `indices()`.
         """
         return self._data[].values.copy()
+
+    def __getitem__(self, mask: SparseMask) raises -> Self:
+        """Select a flat vector in row-major order with an equal-shape mask."""
+        ref data = self._data[]
+        ref choices = mask._data[]
+        if data.shape != choices.shape:
+            raise Error("Sparse mask shape must match the batch shape.")
+        var selected = _Entries[Self.T]([mask.count()], data.fill)
+        var j = 0
+        for i in range(len(data.indices)):
+            var at = data.indices[i]
+            while j < len(choices.indices) and choices.indices[j] < at:
+                j += 1
+            var flipped = j < len(choices.indices) and choices.indices[j] == at
+            if mask._fill != flipped:
+                # j counts earlier flips. With a true fill they are exclusions.
+                selected.append(at - j if mask._fill else j, data.values[i])
+        return Self(_entries=selected^)
 
     def __getitem__(self, index: Int) raises -> Self.T:
         var target = _index(index, len(self))

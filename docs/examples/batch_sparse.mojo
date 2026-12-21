@@ -1,6 +1,6 @@
 """Keep a nonzero fill without materializing a trillion elements."""
 
-from apn_mojo import Float, Integer, SparseBatch, add, exp, integer, sparse_map
+from apn_mojo import Float, Integer, SparseBatch, add, exp, integer, sparse_map, sum
 
 
 def main() raises:
@@ -16,6 +16,10 @@ def main() raises:
     var shifted = add(left=x, right=Float(1))
     print("shifted fill", shifted[0])
     print("zeros", x.is_zero().count())
+
+    var rows = sum(x, axis=1)
+    print("row totals", rows.size(), rows.stored_count(), rows[0])
+    print("nonzero total", sum(x[~x.is_zero()]))
 
     var a = SparseBatch[Integer](shape=[2, 3], fill=-3, indices=[1, 4], values=[0, 3])
     var b = sparse_map[integer.abs](a)

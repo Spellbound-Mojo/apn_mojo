@@ -761,9 +761,11 @@ from ..common._traits import _MathInput
 
 
 trait _UnaryBatch(ImplicitlyCopyable, Deinitable, _MathInput):
-    """An input to elementwise unary math, independent of its storage."""
+    """A numeric batch with logical flat indexing, independent of its storage."""
 
     comptime Element: ImplicitlyCopyable & Deinitable
+
+    def __getitem__(self, index: Int) raises -> Self.Element: ...
 
 
 trait _BatchShape(_UnaryBatch, Sized):

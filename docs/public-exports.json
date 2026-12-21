@@ -1693,16 +1693,16 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sum_sequential[ T: ImplicitlyCopyable ](values: T) raises -> _SumType[T].Value:",
-          "sha256": "1c12199d3eb965977cb57bc8cc925ff792f9b99442d844ba0cef8b851a6d5a06"
+          "signature": "def sum_sequential[T: _UnaryBatch](values: T) raises -> T.Element:",
+          "sha256": "12605ea0770f0e557ed8ada55efc5d5a591ac7df893dca3beb2317cb573e0e47"
         },
         {
-          "signature": "def sum_sequential[ T: ImplicitlyCopyable, C: ImplicitlyCopyable ](values: T, *, context: C,) raises -> _SumType[T].Value:",
-          "sha256": "db0dbb9700efe36ea20806188b08eee8e3840d8daed3c4da0967134fbdc31707"
+          "signature": "def sum_sequential[ T: _UnaryBatch, C: ImplicitlyCopyable ](values: T, *, context: C) raises -> T.Element:",
+          "sha256": "a710f145b0a3fc41010391aadcb6d8f042d56cb57881a09278afd182bd41eb73"
         },
         {
-          "signature": "def sum_sequential[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):",
-          "sha256": "fa2b3130f318e15faab8c2b5f1f74a7488f681305d9778fd047c3bb48614078a"
+          "signature": "def sum_sequential[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:",
+          "sha256": "a0699003e25667d2002fba59143d841b0fc8ed2b6ef7c223d67d829eff4fffeb"
         }
       ],
       "provider": "batch/reductions"
@@ -1711,16 +1711,16 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sum_tree[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:",
-          "sha256": "d9f6f025da43fd506b90071ea43b55d6a925f6c8ed612e02a3200ff6226264b9"
+          "signature": "def sum_tree[T: _UnaryBatch](values: T) raises -> T.Element:",
+          "sha256": "e2264ef41a8e98109c4f15c306eaeef54eca1188b66ff4cda3d9ad4f9b1bf3a2"
         },
         {
-          "signature": "def sum_tree[ T: ImplicitlyCopyable, C: ImplicitlyCopyable ](values: T, *, context: C,) raises -> _SumType[T].Value:",
-          "sha256": "742a5fbfe7f3686c5c89143b1438429cea0cee0da366f58476082c18f07d2fbe"
+          "signature": "def sum_tree[ T: _UnaryBatch, C: ImplicitlyCopyable ](values: T, *, context: C) raises -> T.Element:",
+          "sha256": "4bde98ca6632409c362b71aadb43bd1e9f05093e585e17289a09c40a4cef7096"
         },
         {
-          "signature": "def sum_tree[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):",
-          "sha256": "0eeb5cdc189d4a23216ba8d1ffa6d501d52e71aeffbc9c15306eab9f44d9c6de"
+          "signature": "def sum_tree[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:",
+          "sha256": "76758a04a745a3ac6abf528a0778ec08d469cd8b19b7aca69135d8ef2f60fa22"
         }
       ],
       "provider": "batch/reductions"
@@ -3679,12 +3679,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def argmax[T: ImplicitlyCopyable](values: T) raises -> Integer:",
-          "sha256": "eb38947e1d655598fb33225c5a5d70b74d688ebf7ad46372c5c145a0614acdf6"
+          "signature": "def argmax[T: _UnaryBatch](values: T) raises -> Integer:",
+          "sha256": "016740f1df890f715229bcaa3a4b084edc4796354092c00f4eb9971721f034f1"
         },
         {
-          "signature": "def argmax[T: ImplicitlyCopyable](values: T, *, axis: Int, keepdims: Bool = False) raises -> Batch[Integer] where conforms_to(T, _BatchShape):",
-          "sha256": "bf3333c8c045c67dadf125c31535a856cabc1f33ae3b23acaf5dd1ec8d7d77cf"
+          "signature": "def argmax[T: _UnaryBatch](values: T, *, axis: Int, keepdims: Bool = False) raises -> _Stored[T, Integer]:",
+          "sha256": "bd4617795d91371bfffaa3daabdbdf146ee5aa24b443257abe571ff910e3f86c"
         }
       ],
       "provider": "batch/reductions"
@@ -3693,12 +3693,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def argmin[T: ImplicitlyCopyable](values: T) raises -> Integer:",
-          "sha256": "4fd085dd96b025cda04acbb1956f903b4ff1998ab186cc3837b604f87a3c5061"
+          "signature": "def argmin[T: _UnaryBatch](values: T) raises -> Integer:",
+          "sha256": "bceaa1968a0bea06733b3d4ca8c75c94f3e2420a5a154263bdeafa55a32759df"
         },
         {
-          "signature": "def argmin[T: ImplicitlyCopyable](values: T, *, axis: Int, keepdims: Bool = False) raises -> Batch[Integer] where conforms_to(T, _BatchShape):",
-          "sha256": "4bb522fea91f6076c493aaf09a4ecdc611e0959829a3666622f56569ebcb6734"
+          "signature": "def argmin[T: _UnaryBatch](values: T, *, axis: Int, keepdims: Bool = False) raises -> _Stored[T, Integer]:",
+          "sha256": "53ef7c1f94a0d15bf97571c705c725d271ca448d684d7da0ef9835f5194b9238"
         }
       ],
       "provider": "batch/reductions"
@@ -4183,12 +4183,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def max[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:",
-          "sha256": "436174cf66f38aa1a0a79b199e57c4625ddbf6cafb8b52ceb1f228187dd11858"
+          "signature": "def max[T: _UnaryBatch](values: T) raises -> T.Element:",
+          "sha256": "df0f979f2997edb9c381243052a052d97266709cc7e489c7a989d4d1c814706a"
         },
         {
-          "signature": "def max[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ExtremeType[T].Value] where conforms_to(T, _BatchShape):",
-          "sha256": "6a9fc6caba418d2fade605ea6171008130666f678fec3951ec9b3d5702412e5a"
+          "signature": "def max[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:",
+          "sha256": "5ef7585b738b8881af5e3b3f3dd855d6140901810dcd5321a8879ac4fc9e7fe7"
         }
       ],
       "provider": "batch/reductions"
@@ -4211,12 +4211,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def min[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value:",
-          "sha256": "81975d779e7857e82685cfbce736f17d3a96e7f9a08bcb2e4518e60cefcdc902"
+          "signature": "def min[T: _UnaryBatch](values: T) raises -> T.Element:",
+          "sha256": "109038d9147a1419b1736b0b3b10a584e34c3a368608717ac89f37c6462d3c73"
         },
         {
-          "signature": "def min[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ExtremeType[T].Value] where conforms_to(T, _BatchShape):",
-          "sha256": "b8a1ee35ea09358f6af1550f5f220ec36170c8d9bf56c962c3ff6e181aea3933"
+          "signature": "def min[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:",
+          "sha256": "78605810ab98f3b68664539753e214ce40fbbff23c2bd6493c9e6f08965d27bb"
         }
       ],
       "provider": "batch/reductions"
@@ -4323,12 +4323,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def prod[T: ImplicitlyCopyable](values: T) raises -> _ReductionType[T].Value:",
-          "sha256": "740a845d859b9228ca18f202f7dad75cf6369db1124a1705cd9c164d4c9dbc59"
+          "signature": "def prod[T: _UnaryBatch](values: T) raises -> T.Element:",
+          "sha256": "74241ec147f31ca489c0beaa8f996d1455aca8b35cf032de839a7ac23e273be0"
         },
         {
-          "signature": "def prod[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ReductionType[T].Value] where conforms_to(T, _BatchShape):",
-          "sha256": "4c004695726b20de936474a305006a2bbb909d059ed17e37ddbcea460412d20e"
+          "signature": "def prod[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:",
+          "sha256": "cb683531d5b25bd4be17abb6122b4ab10269a93c2a21be8b4d2597b43c211543"
         }
       ],
       "provider": "batch/reductions"
@@ -4505,16 +4505,16 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sum[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value:",
-          "sha256": "f356e487d1f59b18839d215c50ac1f1e2cdddfaf13261fd7bac8ab7ed40a2ca5"
+          "signature": "def sum[T: _UnaryBatch](values: T) raises -> T.Element:",
+          "sha256": "c42a3d47f279695efb2793b1f42166dae9efe3f8b846bfe11ae481272d41bc44"
         },
         {
-          "signature": "def sum[ T: ImplicitlyCopyable, C: ImplicitlyCopyable ](values: T, *, context: C) raises -> _SumType[T].Value:",
-          "sha256": "ca008bae2a2abed0534194262b9ddd2a212e445bea79d39b9dad6b98f235a7a2"
+          "signature": "def sum[T: _UnaryBatch, C: ImplicitlyCopyable](values: T, *, context: C) raises -> T.Element:",
+          "sha256": "2c161e710447ceb0c2504d5a872c3a3d3d269738faf46de182eb752df6ee537a"
         },
         {
-          "signature": "def sum[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape):",
-          "sha256": "34128800675d35871dee381089309210b9bd7421278b0db4988f0bb0eee69f59"
+          "signature": "def sum[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T:",
+          "sha256": "997e0ca105853d7faabe34dbfa1f3df54e0e9ca8aebf9df3619cb32db9022522"
         }
       ],
       "provider": "batch/reductions"

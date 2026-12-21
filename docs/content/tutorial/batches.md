@@ -65,8 +65,29 @@ For a dense result, convert the sparse input with `to_dense(max_elements=limit)`
 For a sparse result, compress the dense input with
 `SparseBatch[Float].from_dense(xs, fill=Float(0))` or the corresponding
 element family. Choose a fill common to many positions. A rank-zero dense
-batch still counts as a batch. Dense reductions and selection with a dense
-mask also require explicit materialization.
+batch still counts as a batch.
+
+### Reducing sparse batches
+
+Import the reduction from `apn_mojo`. For a sparse matrix `x`, `sum(x)`
+returns a number. `sum(x, axis=1)` returns a sparse vector of row totals.
+If a row has no exceptions, its total is the sum of a whole row of fills.
+All such rows share one result. Use `keepdims=True` to retain reduced axes
+with length one. Reducing every axis explicitly with the default
+`keepdims=False` returns a rank-zero sparse batch. Use `[()]` to read its value.
+
+Use `x[mask]` with an equal-shape `SparseMask` to select a flat sparse
+vector in row-major order. For example, `sum(x[x.is_finite()])` sums just
+the finite elements of a Float batch. Either Boolean fill works. Masks do
+not broadcast. Convert a dense mask with `SparseMask.from_dense` first.
+
+For Float and Complex values, `sum` rounds once. `sum_sequential` rounds
+each addition in order, and `sum_tree` rounds each pair in a fixed tree.
+For example, with three bits of precision, the values `[8, 1, 1, -8]`
+give totals of 2, 0 and 1 respectively. A sequential sum may visit every
+element when the accumulator keeps changing and rounding is required.
+Even a short description of an exact product can represent a very large
+number. The result still has to fit in memory.
 
 ## Snapshots and slicing
 

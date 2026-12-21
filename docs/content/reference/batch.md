@@ -70,6 +70,24 @@ exact value rounded once, so no rounding error accumulates along a range.
 `cumsum` and `cumprod` keep each running Float or Complex value exact and round
 it once, as `sum` does.
 
+## Sparse reductions
+
+| Function imported from `apn_mojo` | Sparse element families | Empty lane |
+|---|---|---|
+| `sum`, `sum_sequential`, `sum_tree` | Integer, Rational, Float, Complex | Zero |
+| `prod` | Integer, Rational | One |
+| `min`, `max` | Integer, Rational, Float, Ball | Raises |
+| `argmin`, `argmax` | Integer, Rational, Float | Raises |
+
+Without `axis`, the result is a scalar. With `axis`, it is a `SparseBatch`.
+Index reductions take a single axis and return the first matching index as
+an Integer. Other reductions accept one axis or a list. Negative axes and
+`keepdims` follow the dense rules. A result with no output lanes is empty.
+
+An equal-shape `SparseMask` selects a sparse vector with `x[mask]`.
+Dot products, cumulative operations and custom `lift` folds require dense
+inputs. See [reducing sparse batches](../tutorial/batches.md#reducing-sparse-batches).
+
 ## Shapes and axis views
 
 `Batch[T]` holds Integer, Rational, Float, Complex, Ball, or ComplexBall values.

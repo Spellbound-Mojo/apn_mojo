@@ -61,6 +61,10 @@ sparse_reject '_ = batch.hyp2f1(x, Batch[Float](Float(2)), x, 4, context=Arithme
 sparse_reject '_ = sin(x, context=BallContext())' "error: no matching function in call to 'sin'"
 sparse_reject '_ = erf(x)' "This function takes Integer, Rational, Float or Ball elements." Complex
 
+sparse_reject '_ = batch.prod(x)' "Exact reductions require Integer or Rational elements."
+sparse_reject '_ = batch.argmax(x)' "argmax and argmin take Integer, Rational or Float batches" Complex
+sparse_reject '_ = batch.max(x)' "max and min take Integer, Rational, Float or Ball batches" Complex
+
 if [[ "${1:-}" == --diagnostics-only ]]; then exit 0; fi
 cat > "$out/check.mojo" <<'MOJO'
 import test_unified
@@ -68,6 +72,7 @@ import test_sparse_unified
 import test_sparse_operands
 import test_sparse_alignment
 import test_sparse_masks
+import test_sparse_reductions
 import test_root_batch_functions
 import test_root_batch_math
 import test_root_batch_promotions
@@ -79,6 +84,7 @@ def main() raises:
     test_sparse_operands.main()
     test_sparse_alignment.main()
     test_sparse_masks.main()
+    test_sparse_reductions.main()
     test_root_batch_functions.main()
     test_root_batch_math.main()
     test_root_batch_promotions.main()

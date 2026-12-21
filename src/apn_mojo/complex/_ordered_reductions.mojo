@@ -19,8 +19,8 @@ from .status import ComplexStatus
 from .value import Complex
 
 
-struct _ComplexOrderedReduction[dot: Bool](_ReductionOperation):
-    comptime Inputs = _DotInputs[_ComplexOperand] if Self.dot else _Lanes[Complex]
+struct _ComplexOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOperation):
+    comptime Inputs = _DotInputs[_ComplexOperand] if Self.dot else _Lanes[Complex, Self.sparse]
     comptime Value = _ComplexArgument
     comptime Result = Tuple[Complex, ComplexStatus]
     var real: _FloatOrderedReduction[Self.dot]
@@ -109,6 +109,19 @@ struct _ComplexOrderedReduction[dot: Bool](_ReductionOperation):
         var real = self.real.combine(left.real, right.real, start, end)
         var imag = self.imag.combine(left.imag, right.imag, start, end)
         return _ComplexArgument(real=real, imag=imag)
+
+    def scale_exact_run(self, left: Self.Value, mut right: Self.Value, count: Int) raises -> Bool:
+        # Both components must pass before changing either input.
+        var scaled = right
+        if not self.real.scale_exact_run(left.real, scaled.real, count):
+            return False
+        if not self.imag.scale_exact_run(left.imag, scaled.imag, count):
+            return False
+        right = scaled^
+        return True
+
+    def unchanged(self, previous: Self.Value, updated: Self.Value) -> Bool:
+        return self.real.unchanged(previous.real, updated.real) and self.imag.unchanged(previous.imag, updated.imag)
 
     def singleton(mut self, value: Self.Value) raises -> Self.Value:
         var real = self.real.singleton(value.real)

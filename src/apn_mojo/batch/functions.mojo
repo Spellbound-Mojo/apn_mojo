@@ -97,7 +97,7 @@ from ..ball.special import (
     betainc as _ball_betainc,
 )
 from ._layout import _BroadcastPlan
-from .sparse import SparseBatch, sparse_map, _map, _collect, _map_aligned
+from .sparse import SparseBatch, sparse_map, _Sparse, _Stored, _map, _collect, _map_aligned
 from ._alignment import _Alignment, _AlignedSlots
 from ..common._traits import _BatchElement, _MathInput
 from std.builtin.rebind import downcast
@@ -113,7 +113,6 @@ from ..rational.math import add as _rational_add, subtract as _rational_subtract
 # --------------------------------------------------------- storage and families
 
 
-comptime _Sparse[V: AnyType] = conforms_to(V, _UnaryBatch) and not conforms_to(V, _MapArgument)
 comptime _Lifted[V: AnyType] = conforms_to(V, _UnaryBatch)
 comptime _Result[
     R: ImplicitlyCopyable & Deinitable, A: AnyType, B: AnyType, D: AnyType = Integer, E: AnyType = Integer,
@@ -269,9 +268,6 @@ def _mapped_result[R: ImplicitlyCopyable & Deinitable](plan: _BroadcastPlan, var
     return result^ if len(plan.shape) else result.reshape(plan.shape)
 
 
-comptime _Stored[V: _UnaryBatch, R: ImplicitlyCopyable & Deinitable] = (
-    Batch[R] if _Batched[V] else SparseBatch[downcast[R, _BatchElement & ImplicitlyCopyable & Deinitable]]
-)
 comptime _UnaryResult[V: _UnaryBatch] = _Stored[V, _Mapped[V.Element]]
 
 

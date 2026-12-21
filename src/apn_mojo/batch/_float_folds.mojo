@@ -27,7 +27,7 @@ struct _SumState(ImplicitlyCopyable):
 
 def _sum_into(
     value: Float, k: Int, context: Optional[ArithmeticContext],
-    mut flags: _SumFlags, mut total: _ExactAccumulator,
+    mut flags: _SumFlags, mut total: _ExactAccumulator, count: Int,
 ) raises:
     if context:
         # A context sets the output format; the merge would return it.
@@ -47,6 +47,12 @@ def _sum_into(
     flags.finite |= kind == 1
     if kind == 1:
         var scale = Int128(value._exponent) - Int128(value.precision())
+        # Scale the exact significand, never a rounded Float. Format and
+        # value-class flags above are idempotent for identical inputs.
+        if count > 1:
+            var scaled = value._significand * count
+            total.add(-scaled if negative else scaled, scale)
+            return
         var small = value._significand._inline_words()
         total.add_magnitude(value._significand._words_span(small), scale, negative)
 
@@ -60,21 +66,23 @@ def _merged(left: _SumState, right: _SumState, context: Optional[ArithmeticConte
     return _SumState(flags, ArcPointer(total^))
 
 
-def _first_mismatch(
-    flags: _SumFlags, lanes: _Lanes[Float], j: Int, start: Int, context: Optional[ArithmeticContext],
+def _first_mismatch[compressed: Bool](
+    flags: _SumFlags, lanes: _Lanes[Float, compressed], j: Int, start: Int, context: Optional[ArithmeticContext],
 ) raises:
     """Raise for the first element from `start` whose format conflicts with `flags`."""
     var format = flags.format
     var base = lanes.base(j)
-    for k in range(start, lanes.length()):
+    for piece in lanes.pieces(base, start, lanes.length()):
+        var k = lanes.first(piece, start)
         try:
-            format = _merge_float_formats(format, lanes.at(base, k).format(), context=context)
+            format = _merge_float_formats(format, lanes.piece(base, piece).format(), context=context)
         except error:
             raise Error(String("Float sum element ", k, ": ", error))
 
 
 @fieldwise_init
-struct _FloatSumFold(_Fold):
+struct _FloatSumFold[sparse: Bool = False](_Fold):
+    comptime compressed = Self.sparse
     comptime Element = Float
     comptime Partial = _SumState
     comptime Result = Float
@@ -82,15 +90,18 @@ struct _FloatSumFold(_Fold):
     # The batch's format, for an empty sum.
     var default: FloatFormat
 
-    def fold(self, lanes: _Lanes[Float], j: Int, start: Int, end: Int, opening: Bool) raises -> _SumState:
+    def fold(self, lanes: _Lanes[Float, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> _SumState:
         var flags = _SumFlags()
         var total = _ExactAccumulator()
         var base = lanes.base(j)
-        for k in range(start, end):
-            _sum_into(lanes.at(base, k), k, self.context, flags, total)
+        for k in lanes.pieces(base, start, end):
+            _sum_into(
+                lanes.piece(base, k), lanes.first(k, start), self.context, flags, total,
+                lanes.weight(k, start, end),
+            )
         return _SumState(flags, ArcPointer(total^))
 
-    def combine(self, left: _SumState, right: _SumState, lanes: _Lanes[Float], j: Int, k: Int) raises -> _SumState:
+    def combine(self, left: _SumState, right: _SumState, lanes: _Lanes[Float, Self.compressed], j: Int, k: Int) raises -> _SumState:
         try:
             return _merged(left, right, self.context)
         except:
@@ -109,7 +120,8 @@ struct _ComplexSumState(ImplicitlyCopyable):
 
 
 @fieldwise_init
-struct _ComplexSumFold(_Fold):
+struct _ComplexSumFold[sparse: Bool = False](_Fold):
+    comptime compressed = Self.sparse
     comptime Element = Complex
     comptime Partial = _ComplexSumState
     comptime Result = Complex
@@ -123,22 +135,28 @@ struct _ComplexSumFold(_Fold):
     def _imag(self) -> Optional[ArithmeticContext]:
         return self.context.value().imag() if self.context else None
 
-    def fold(self, lanes: _Lanes[Complex], j: Int, start: Int, end: Int, opening: Bool) raises -> _ComplexSumState:
+    def fold(self, lanes: _Lanes[Complex, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> _ComplexSumState:
         var base = lanes.base(j)
         # Each component finishes its formats before the other is read, as a
         # sequential sum checks the real component first.
         var real_flags = _SumFlags()
         var real_total = _ExactAccumulator()
         try:
-            for k in range(start, end):
-                _sum_into(lanes.at(base, k)._real, k, self._real(), real_flags, real_total)
+            for k in lanes.pieces(base, start, end):
+                _sum_into(
+                    lanes.piece(base, k)._real, lanes.first(k, start), self._real(), real_flags, real_total,
+                    lanes.weight(k, start, end),
+                )
         except error:
             raise Error(String("Complex sum real component: ", error))
         var imag_flags = _SumFlags()
         var imag_total = _ExactAccumulator()
         try:
-            for k in range(start, end):
-                _sum_into(lanes.at(base, k)._imag, k, self._imag(), imag_flags, imag_total)
+            for k in lanes.pieces(base, start, end):
+                _sum_into(
+                    lanes.piece(base, k)._imag, lanes.first(k, start), self._imag(), imag_flags, imag_total,
+                    lanes.weight(k, start, end),
+                )
         except error:
             raise Error(String("Complex sum imaginary component: ", error))
         return _ComplexSumState(
@@ -146,7 +164,7 @@ struct _ComplexSumFold(_Fold):
         )
 
     def combine(
-        self, left: _ComplexSumState, right: _ComplexSumState, lanes: _Lanes[Complex], j: Int, k: Int,
+        self, left: _ComplexSumState, right: _ComplexSumState, lanes: _Lanes[Complex, Self.compressed], j: Int, k: Int,
     ) raises -> _ComplexSumState:
         var real: _SumState
         var imag: _SumState

@@ -11331,7 +11331,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -11344,7 +11344,7 @@
        "description": "The batch type.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -11352,9 +11352,9 @@
      "raises_doc": "On a trapped condition at a step, or mismatched Float formats.",
      "returns": {
       "doc": "The running sum after the last element.",
-      "type": "_SumType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def sum_sequential[ T: ImplicitlyCopyable ](values: T) raises -> _SumType[T].Value",
+     "signature": "def sum_sequential[T: _UnaryBatch](values: T) raises -> T.Element",
      "summary": "Sum in logical order, rounding every step."
     },
     {
@@ -11381,7 +11381,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       },
       {
@@ -11396,9 +11396,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "_SumType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def sum_sequential[ T: ImplicitlyCopyable, C: ImplicitlyCopyable ](values: T, *, context: C,) raises -> _SumType[T].Value",
+     "signature": "def sum_sequential[ T: _UnaryBatch, C: ImplicitlyCopyable ](values: T, *, context: C) raises -> T.Element",
      "summary": "Sum in logical order with `context`, rounding every step."
     },
     {
@@ -11432,7 +11432,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -11440,9 +11440,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[_SumType[T].Value]"
+      "type": "T"
      },
-     "signature": "def sum_sequential[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape)",
+     "signature": "def sum_sequential[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T",
      "summary": "Left-to-right sums, rounding each step, along an axis or a list of axes."
     }
    ],
@@ -11457,7 +11457,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -11470,7 +11470,7 @@
        "description": "The batch type.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -11478,9 +11478,9 @@
      "raises_doc": "On a trapped condition at a step, or mismatched Float formats.",
      "returns": {
       "doc": "The tree sum.",
-      "type": "_SumType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def sum_tree[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value",
+     "signature": "def sum_tree[T: _UnaryBatch](values: T) raises -> T.Element",
      "summary": "Sum as a fixed binary tree, rounding every step."
     },
     {
@@ -11507,7 +11507,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       },
       {
@@ -11522,9 +11522,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "_SumType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def sum_tree[ T: ImplicitlyCopyable, C: ImplicitlyCopyable ](values: T, *, context: C,) raises -> _SumType[T].Value",
+     "signature": "def sum_tree[ T: _UnaryBatch, C: ImplicitlyCopyable ](values: T, *, context: C) raises -> T.Element",
      "summary": "Sum as a fixed binary tree with `context`, rounding every step."
     },
     {
@@ -11558,7 +11558,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -11566,9 +11566,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[_SumType[T].Value]"
+      "type": "T"
      },
-     "signature": "def sum_tree[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape)",
+     "signature": "def sum_tree[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T",
      "summary": "Fixed binary-tree sums along an axis or a list of axes."
     }
    ],
@@ -18331,7 +18331,7 @@
      "name": "Element"
     }
    ],
-   "description": "Positions are zero-based flat indices in row-major order. A single\nindex selects a flat position. Multiple indices select one coordinate\nper axis. Copies share immutable storage. Named math operations\nalign sparse inputs on trailing axes and preserve sparse storage.",
+   "description": "Positions are zero-based flat indices in row-major order. A single\nindex selects a flat position. Multiple indices select one coordinate\nper axis. Copies share immutable storage. Named math operations\nalign sparse inputs on trailing axes and preserve sparse storage.\nA same-shape SparseMask selects a flat sparse vector. Built-in sums,\nexact products and extrema return scalars or sparse axis results.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -19321,7 +19321,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -19334,7 +19334,7 @@
        "description": "The batch type.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -19344,7 +19344,7 @@
       "doc": "The flat index.",
       "type": "Integer"
      },
-     "signature": "def argmax[T: ImplicitlyCopyable](values: T) raises -> Integer",
+     "signature": "def argmax[T: _UnaryBatch](values: T) raises -> Integer",
      "summary": "The row-major index of the first greatest element (numpy's `argmax`); of the first NaN in a Float batch."
     },
     {
@@ -19378,7 +19378,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -19386,9 +19386,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[Integer]"
+      "type": "_Stored[T, Integer]"
      },
-     "signature": "def argmax[T: ImplicitlyCopyable](values: T, *, axis: Int, keepdims: Bool = False) raises -> Batch[Integer] where conforms_to(T, _BatchShape)",
+     "signature": "def argmax[T: _UnaryBatch](values: T, *, axis: Int, keepdims: Bool = False) raises -> _Stored[T, Integer]",
      "summary": "The index along `axis` of the first greatest element of each lane."
     }
    ],
@@ -19403,7 +19403,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -19416,7 +19416,7 @@
        "description": "The batch type.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -19426,7 +19426,7 @@
       "doc": "The flat index.",
       "type": "Integer"
      },
-     "signature": "def argmin[T: ImplicitlyCopyable](values: T) raises -> Integer",
+     "signature": "def argmin[T: _UnaryBatch](values: T) raises -> Integer",
      "summary": "The row-major index of the first least element (numpy's `argmin`); of the first NaN in a Float batch."
     },
     {
@@ -19460,7 +19460,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -19468,9 +19468,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[Integer]"
+      "type": "_Stored[T, Integer]"
      },
-     "signature": "def argmin[T: ImplicitlyCopyable](values: T, *, axis: Int, keepdims: Bool = False) raises -> Batch[Integer] where conforms_to(T, _BatchShape)",
+     "signature": "def argmin[T: _UnaryBatch](values: T, *, axis: Int, keepdims: Bool = False) raises -> _Stored[T, Integer]",
      "summary": "The index along `axis` of the first least element of each lane."
     }
    ],
@@ -21995,7 +21995,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -22008,7 +22008,7 @@
        "description": "The batch type.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -22016,9 +22016,9 @@
      "raises_doc": "When the batch is empty; check `len(values)` first.",
      "returns": {
       "doc": "The greatest value.",
-      "type": "_ExtremeType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def max[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value",
+     "signature": "def max[T: _UnaryBatch](values: T) raises -> T.Element",
      "summary": "The greatest element (numpy's `max`)."
     },
     {
@@ -22052,7 +22052,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -22060,9 +22060,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[_ExtremeType[T].Value]"
+      "type": "T"
      },
-     "signature": "def max[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ExtremeType[T].Value] where conforms_to(T, _BatchShape)",
+     "signature": "def max[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T",
      "summary": "The greatest elements along an axis or a list of axes."
     }
    ],
@@ -22187,7 +22187,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -22200,7 +22200,7 @@
        "description": "The batch type.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -22208,9 +22208,9 @@
      "raises_doc": "When the batch is empty; check `len(values)` first.",
      "returns": {
       "doc": "The least value.",
-      "type": "_ExtremeType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def min[T: ImplicitlyCopyable](values: T) raises -> _ExtremeType[T].Value",
+     "signature": "def min[T: _UnaryBatch](values: T) raises -> T.Element",
      "summary": "The least element (numpy's `min`)."
     },
     {
@@ -22244,7 +22244,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -22252,9 +22252,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[_ExtremeType[T].Value]"
+      "type": "T"
      },
-     "signature": "def min[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ExtremeType[T].Value] where conforms_to(T, _BatchShape)",
+     "signature": "def min[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T",
      "summary": "The least elements along an axis or a list of axes."
     }
    ],
@@ -22860,7 +22860,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -22873,7 +22873,7 @@
        "description": "The batch type, of Integers or Rationals.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -22881,9 +22881,9 @@
      "raises_doc": "Only on a checked size error.",
      "returns": {
       "doc": "The product; an empty product is one.",
-      "type": "_ReductionType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def prod[T: ImplicitlyCopyable](values: T) raises -> _ReductionType[T].Value",
+     "signature": "def prod[T: _UnaryBatch](values: T) raises -> T.Element",
      "summary": "The exact product of every element."
     },
     {
@@ -22917,7 +22917,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -22925,9 +22925,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[_ReductionType[T].Value]"
+      "type": "T"
      },
-     "signature": "def prod[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_ReductionType[T].Value] where conforms_to(T, _BatchShape)",
+     "signature": "def prod[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T",
      "summary": "Exact products along an axis or a list of axes."
     }
    ],
@@ -23956,7 +23956,7 @@
      "args": [
       {
        "convention": "",
-       "description": "A batch, or any selection of one.",
+       "description": "A dense or sparse batch, or a selection of one.",
        "name": "values",
        "type": "T",
        "variadic": false
@@ -23969,7 +23969,7 @@
        "description": "The batch type.",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -23977,9 +23977,9 @@
      "raises_doc": "When Float formats have different exponent bounds without a context, or on\na checked size error.",
      "returns": {
       "doc": "The total, in the element family.",
-      "type": "_SumType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def sum[T: ImplicitlyCopyable](values: T) raises -> _SumType[T].Value",
+     "signature": "def sum[T: _UnaryBatch](values: T) raises -> T.Element",
      "summary": "Sum every element exactly."
     },
     {
@@ -24006,7 +24006,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       },
       {
@@ -24021,9 +24021,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "_SumType[T].Value"
+      "type": "T.Element"
      },
-     "signature": "def sum[ T: ImplicitlyCopyable, C: ImplicitlyCopyable ](values: T, *, context: C) raises -> _SumType[T].Value",
+     "signature": "def sum[T: _UnaryBatch, C: ImplicitlyCopyable](values: T, *, context: C) raises -> T.Element",
      "summary": "Sum a Float or Complex batch exactly and round once with `context`."
     },
     {
@@ -24057,7 +24057,7 @@
        "description": "",
        "inferred": false,
        "name": "T",
-       "type": "ImplicitlyCopyable",
+       "type": "_UnaryBatch",
        "variadic": false
       }
      ],
@@ -24065,10 +24065,10 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Batch[_SumType[T].Value]"
+      "type": "T"
      },
-     "signature": "def sum[T: ImplicitlyCopyable](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> Batch[_SumType[T].Value] where conforms_to(T, _BatchShape)",
-     "summary": "Sum exactly along an axis or a list of axes."
+     "signature": "def sum[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False) raises -> T",
+     "summary": "Sum exactly along an axis or a list of axes, preserving storage type."
     }
    ],
    "provider": "batch/reductions",

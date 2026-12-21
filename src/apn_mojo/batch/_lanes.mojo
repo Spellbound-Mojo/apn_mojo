@@ -9,12 +9,16 @@ combined in order.
 """
 
 from std.memory import ArcPointer
+from std.builtin.rebind import downcast
 from ._layout import _FlatLayout, _axis
 from ._parallel import _map_tensor
 from ._tensor import _Tensor
 from ._values import _Values, _borrow_values
 from .mask import Mask
-from .value import Batch
+from .value import Batch, _UnaryBatch
+from .sparse import _Stored, _Sparse, SparseBatch, _collect_values
+from ._sparse_lanes import _SparseRuns
+from ..common._traits import _BatchElement
 
 # An associative reduction with fewer outputs than this splits each one into
 # chunks of at least _CHUNK elements, about _TASKS chunks in all.
@@ -174,15 +178,23 @@ struct _LanePlan(Copyable, Movable):
 trait _ReductionInputs(Movable):
     """A logical sequence, either a lane or a pair of dot operands."""
 
+    comptime compressed: Bool = False
+
     def length(self) -> Int: ...
+
+    def run_end(self, base: Int, index: Int) -> Int:
+        """First position beyond this run of identical inputs."""
+        return index + 1
 
 
 @fieldwise_init
-struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, _ReductionInputs):
+struct _Lanes[T: ImplicitlyCopyable & Deinitable, sparse: Bool = False](Copyable, _ReductionInputs):
     """The plan and its retained reader. Dot kernels supply their own operands."""
 
+    comptime compressed = Self.sparse
     comptime Storage = (
-        NoneType if Self.T == NoneType else Mask if Self.T == Bool else ArcPointer[_Values[Self.T]]
+        ArcPointer[_SparseRuns[downcast[Self.T, _BatchElement & ImplicitlyCopyable & Deinitable]]]
+        if Self.compressed else NoneType if Self.T == NoneType else Mask if Self.T == Bool else ArcPointer[_Values[Self.T]]
     )
     var values: Self.Storage
     var plan: _LanePlan
@@ -195,24 +207,73 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, _ReductionInputs):
         self.plan = plan^
 
     def count(self) -> Int:
-        return self.plan.count()
+        comptime if Self.compressed:
+            return len(self.values[].offsets) - 1
+        else:
+            return self.plan.count()
 
     def length(self) -> Int:
         return self.plan.length()
 
     @always_inline
     def base(self, j: Int) -> Int:
-        return self.plan.base(j)
+        comptime if Self.compressed:
+            return j
+        else:
+            return self.plan.base(j)
 
     def coordinates(self, j: Int, k: Int) -> List[Int]:
         return self.plan.coordinates(j, k)
 
     @always_inline
     def at(self, base: Int, k: Int) -> ref[self] Self.T:
-        # Internal traversal only: 0 <= k < length(), so the position is in range.
-        var position = self.plan.position(base, k)
-        ref owner = rebind[ArcPointer[_Values[Self.T]]](self.values)
-        return _borrow_values[origin_of(self)](owner[].list).unsafe_get(position)
+        comptime if Self.compressed:
+            return self.piece(base, self.values[].locate(base, k))
+        else:
+            return self.piece(base, k)
+
+    def run_end(self, base: Int, index: Int) -> Int:
+        comptime if Self.compressed:
+            ref runs = self.values[]
+            return runs.segments[runs.locate(base, index)].end
+        else:
+            return index + 1
+
+    @always_inline
+    def pieces(self, base: Int, start: Int, end: Int) -> type_of(range(0, 0)):
+        """Dense inputs have one piece per element. Sparse runs clip to the chunk."""
+        comptime if Self.compressed:
+            if start == end:
+                return range(0, 0)
+            ref runs = self.values[]
+            var first = runs.offsets[base] if not start else runs.locate(base, start)
+            var stop = runs.offsets[base + 1] if end == self.length() else runs.locate(base, end - 1) + 1
+            return range(first, stop)
+        else:
+            return range(start, end)
+
+    @always_inline
+    def first(self, piece: Int, start: Int = 0) -> Int:
+        comptime if Self.compressed:
+            return max(start, self.values[].segments[piece].start)
+        else:
+            return piece
+
+    @always_inline
+    def weight(self, piece: Int, start: Int, end: Int) -> Int:
+        comptime if Self.compressed:
+            return min(end, self.values[].segments[piece].end) - self.first(piece, start)
+        else:
+            return 1
+
+    @always_inline
+    def piece(self, base: Int, p: Int) -> ref[self] Self.T:
+        comptime if Self.compressed:
+            return self.values[].read(p)
+        else:
+            var position = self.plan.position(base, p)
+            ref owner = rebind[ArcPointer[_Values[Self.T]]](self.values)
+            return _borrow_values[origin_of(self)](owner[].list).unsafe_get(position)
 
     @always_inline
     def value(self, base: Int, k: Int) -> Self.T:
@@ -232,10 +293,11 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable](Copyable, _ReductionInputs):
 trait _LaneKernel(Copyable, Movable, Deinitable):
     """An independent result for each lane, in logical order."""
 
+    comptime compressed: Bool = False
     comptime Element: ImplicitlyCopyable & Deinitable
     comptime Result: ImplicitlyCopyable & Deinitable
 
-    def reduce_lane(self, lanes: _Lanes[Self.Element], j: Int) raises -> Self.Result: ...
+    def reduce_lane(self, lanes: _Lanes[Self.Element, Self.compressed], j: Int) raises -> Self.Result: ...
 
 
 trait _Fold(_LaneKernel):
@@ -243,18 +305,18 @@ trait _Fold(_LaneKernel):
 
     comptime Partial: ImplicitlyCopyable & Deinitable
 
-    def reduce_lane(self, lanes: _Lanes[Self.Element], j: Int) raises -> Self.Result:
+    def reduce_lane(self, lanes: _Lanes[Self.Element, Self.compressed], j: Int) raises -> Self.Result:
         return self.finish(self.fold(lanes, j, 0, lanes.length(), True))
 
     def fold(
-        self, lanes: _Lanes[Self.Element], j: Int, start: Int, end: Int, opening: Bool,
+        self, lanes: _Lanes[Self.Element, Self.compressed], j: Int, start: Int, end: Int, opening: Bool,
     ) raises -> Self.Partial:
         """Fold elements [start, end) of lane j in order. `opening` marks the
         run that starts the lane; an empty lane is one empty opening run."""
         ...
 
     def combine(
-        self, left: Self.Partial, right: Self.Partial, lanes: _Lanes[Self.Element], j: Int, k: Int,
+        self, left: Self.Partial, right: Self.Partial, lanes: _Lanes[Self.Element, Self.compressed], j: Int, k: Int,
     ) raises -> Self.Partial:
         """Combine consecutive partial results; `right` starts at element k."""
         ...
@@ -266,7 +328,7 @@ trait _Fold(_LaneKernel):
 @fieldwise_init
 struct _FoldJob[K: _LaneKernel](Copyable, Movable):
     var kernel: Self.K
-    var lanes: _Lanes[Self.K.Element]
+    var lanes: _Lanes[Self.K.Element, Self.K.compressed]
     var chunk: Int
     var chunks: Int
 
@@ -279,51 +341,73 @@ def _fold_chunk[K: _Fold](job: _FoldJob[K], task: Int) raises -> K.Partial:
     var j = task // job.chunks
     var c = task % job.chunks
     var start = c * job.chunk
-    return job.kernel.fold(job.lanes, j, start, min(start + job.chunk, job.lanes.length()), c == 0)
+    return job.kernel.fold(job.lanes, j, start, start + min(job.chunk, job.lanes.length() - start), c == 0)
 
 
-def _reduce_lanes[K: _LaneKernel](
-    kernel: K, values: Batch[K.Element], axes: List[Int], every: Bool, keepdims: Bool,
+def _reduce_lanes[K: _LaneKernel, V: _UnaryBatch](
+    kernel: K, values: V, axes: List[Int], every: Bool, keepdims: Bool,
     associative: Bool,
-) raises -> Batch[K.Result]:
+) raises -> _Stored[V, K.Result]:
     """Reduce `axes` (or every axis) of `values` with `kernel`.
 
     Each result folds its elements in row-major order. Results run in
     parallel; with `associative`, a few long lanes also split into chunks
     combined in order.
     """
-    var plan = _LanePlan.over(values._layout[], axes, every)
-    var shape = plan.shape(keepdims)
-    var lanes = _Lanes[K.Element](values, plan^)
-    return Batch[K.Result](_tensor=_run_lanes(kernel, lanes^, associative)).reshape(shape)
+    comptime assert V.Element == K.Element and K.compressed == _Sparse[V]
+    comptime if K.compressed:
+        comptime E = downcast[K.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
+        comptime R = downcast[K.Result, _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[E]](values)
+        var plan = _LanePlan.over(_FlatLayout(source.shape()), axes, every)
+        var shape = plan.shape(keepdims)
+        var count = plan.count()
+        var runs = ArcPointer(_SparseRuns[E](source, plan))
+        comptime Reader = _Lanes[K.Element, K.compressed]
+        var lanes = Reader(rebind_var[Reader.Storage](runs.copy()), plan^)
+        var result = _run_lanes(kernel, lanes^, associative)
+        return rebind_var[_Stored[V, K.Result]](
+            _collect_values[R, 0](shape, count, runs[].indices, runs[].gap, result._owner[])
+        )
+    else:
+        ref batch = rebind[Batch[K.Element]](values)
+        var plan = _LanePlan.over(batch._layout[], axes, every)
+        var shape = plan.shape(keepdims)
+        var lanes = _Lanes[K.Element, K.compressed](batch, plan^)
+        return rebind_var[_Stored[V, K.Result]](
+            Batch[K.Result](_tensor=_run_lanes(kernel, lanes^, associative)).reshape(shape)
+        )
 
 
 def _reduce_positions[K: _Fold](kernel: K, length: Int, associative: Bool) raises -> K.Result:
     """Reduce one lane of positions that the kernel reads itself."""
     var plan = _LanePlan(_FlatLayout([length]), List[Int](), [0])
-    comptime assert K.Element == NoneType
-    var lanes = _Lanes[K.Element](rebind[_Lanes[K.Element].Storage](None), plan^)
+    comptime assert K.Element == NoneType and not K.compressed
+    comptime Reader = _Lanes[K.Element, K.compressed]
+    var lanes = Reader(rebind[Reader.Storage](None), plan^)
     return _run_lanes(kernel, lanes^, associative)._read(0)
 
 
-def _run_lanes[K: _LaneKernel](kernel: K, var lanes: _Lanes[K.Element], associative: Bool) raises -> _Tensor[K.Result]:
+def _run_lanes[K: _LaneKernel](kernel: K, var lanes: _Lanes[K.Element, K.compressed], associative: Bool) raises -> _Tensor[K.Result]:
     """Every lane's result, in order."""
     var count = lanes.count()
     if not count:
         return _Tensor[K.Result](List[K.Result](), [0])
     comptime if conforms_to(K, _Fold):
-        if associative and count < _FEW_LANES and lanes.length() >= 2 * _CHUNK:
+        if associative and lanes.plan.count() < _FEW_LANES and lanes.length() >= 2 * _CHUNK:
             return _run_chunks(kernel, lanes^)
     var job = _FoldJob[K](kernel.copy(), lanes^, 0, 1)
     return _map_tensor[_fold_lane[K]](job, count)
 
 
-def _run_chunks[K: _Fold](kernel: K, var lanes: _Lanes[K.Element]) raises -> _Tensor[K.Result]:
+def _run_chunks[K: _Fold](kernel: K, var lanes: _Lanes[K.Element, K.compressed]) raises -> _Tensor[K.Result]:
     var count = lanes.count()
     var length = lanes.length()
-    var chunks = min((length + _CHUNK - 1) // _CHUNK, (_TASKS + count - 1) // count)
-    var chunk = (length + chunks - 1) // chunks
-    chunks = (length + chunk - 1) // chunk
+    # Match dense grouping even when many lanes share one representative.
+    # Subtract before dividing so an Int.max sparse extent is valid.
+    var chunks = min(1 + (length - 1) // _CHUNK, 1 + (_TASKS - 1) // lanes.plan.count())
+    var chunk = 1 + (length - 1) // chunks
+    chunks = 1 + (length - 1) // chunk
     var job = _FoldJob[K](kernel.copy(), lanes^, chunk, chunks)
     var parts = _map_tensor[_fold_chunk[K]](job, count * chunks)
     var results = List[K.Result](capacity=count)

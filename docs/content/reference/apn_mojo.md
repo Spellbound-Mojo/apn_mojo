@@ -161,6 +161,11 @@ products return a Rational. Vector dot products need equal lengths. Higher-
 rank reductions accept `axis=` and `keepdims=`; see each declaration for the
 supported arguments. Inputs remain unchanged.
 
+A `SparseBatch` supports the three sums, exact products, extrema and
+extreme indices. Reducing with `axis=` preserves sparse storage. See the
+[sparse reduction table](batch.md#sparse-reductions) for element types and
+empty selections. Dot products still require dense operands.
+
 For custom folds, see [`lift`](#lifting-binary-functions). A practical example
 is [Exact totals and weights](../tutorial/rationals.md#exact-totals-and-weights).
 
