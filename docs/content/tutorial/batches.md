@@ -24,7 +24,7 @@ explicit. To compress an existing batch or a view, use
 Import `exp` from `apn_mojo` and call `exp(value=x)` just as you would for
 a scalar or dense input. A zero fill becomes one. For exact inputs to a
 rounded function, supply the output context as in `sin(value=x, context=c)`.
-You can put one sparse input in any operand position alongside scalars.
+You can combine scalars and sparse batches in any mapped operand position.
 For example, `subtract(left=one, right=x)` computes one minus each value.
 
 A pure unary callback passed to `sparse_map` can return a number, a pair of
@@ -43,11 +43,30 @@ skips unused fills, even if the function would raise on that value.
 Compression distinguishes positive and negative zero and preserves each
 element's precision.
 
-Only call `to_dense()` when the whole tensor fits in memory. Pass
-`max_elements=` to reject a large expansion before allocating it. Combining sparse
-and dense operands or two sparse operands in a named operation requires
-explicit conversion. The same applies to dense reductions and selection
-with a dense mask. A rank-zero dense batch still counts as a batch.
+### Combining sparse batches
+
+Use the named math functions for sparse arithmetic. For example,
+`add(matrix, row)` broadcasts a sparse row across a sparse matrix. The
+result keeps its sparse storage. Each trailing axis must match or have
+length one. Wherever all inputs are implicit, the result uses the scalar
+function applied to their fills. If the exceptions cover every position,
+the function never evaluates that combination of fills.
+
+A single exception can repeat many times. Automatic broadcasting allows
+up to 1,000,000 **additional** stored positions across all operands, counted
+before overlaps and cancellations. A repeated fill costs no positions.
+For larger expansions, first call `row.broadcast_to(matrix.shape(),
+max_stored=limit)`. This explicit limit counts **all** stored positions in
+the expanded operand. Check that the result and intermediate storage fit
+in memory before choosing a large limit.
+
+To combine dense and sparse inputs, choose the output storage explicitly.
+For a dense result, convert the sparse input with `to_dense(max_elements=limit)`.
+For a sparse result, compress the dense input with
+`SparseBatch[Float].from_dense(xs, fill=Float(0))` or the corresponding
+element family. Choose a fill common to many positions. A rank-zero dense
+batch still counts as a batch. Dense reductions and selection with a dense
+mask also require explicit materialization.
 
 ## Snapshots and slicing
 

@@ -93,7 +93,7 @@ Use this map to locate an implementation within `src/apn_mojo/`:
 | `exact_complex/value.mojo`, `exact_complex/math.mojo` | Exact complex numbers with Rational parts, exact square roots and the stable hash. |
 | `integer/factorization.mojo` | Factorization within a budget (Pollard-Brent rho), the prime sieve and `next_prime`. |
 | `batch/value.mojo`, `batch/mask.mojo`, `batch/_slices.mojo` | Batches, views, iteration, indexing, shape propagation, broadcasting, updates, and selection masks. |
-| `batch/sparse.mojo`, `batch/sparse_mask.mojo` | Sparse values and predicates, fill evaluation and exception collection. |
+| `batch/sparse.mojo`, `batch/sparse_mask.mojo`, `batch/_alignment.mojo` | Sparse values and predicates, checked exception expansion, alignment and fill evaluation. |
 | `batch/functions.mojo` | Family selection and [dense and sparse dispatch](batches.md#from-a-scalar-function-to-a-batch) for elementwise math. |
 | `batch/_families.mojo`, `batch/_array.mojo`, `batch/_layout.mojo`, `batch/_tensor.mojo` | The list of element families, untyped array descriptors, runtime memory layouts, and 1-D contiguous vectors. |
 | `batch/_parallel.mojo`, `batch/mapping.mojo`, `batch/lift.mojo` | Shared elementwise execution, public `vmap` and `lift`, and transactional results. |

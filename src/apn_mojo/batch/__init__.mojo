@@ -9,8 +9,9 @@ worker pool with the same results and errors as a sequential loop.
 `from apn_mojo import batch` gives the NumPy-style namespace: `batch.exp(xs)`,
 `batch.atan2(ys, xs)`, `batch.where(xs > 0, xs, zero)`, `batch.zeros[Float](n)`,
 `batch.cumsum(xs)`. The package root also accepts batches for elementwise math.
-Dense batches broadcast together. A SparseBatch can be combined with scalars
-and keeps sparse storage. Predicates on sparse inputs produce a SparseMask.
+Dense batches broadcast together. Sparse batches broadcast with each other
+and scalars, preserving sparse storage. Predicates on sparse inputs produce
+a SparseMask. Combining dense and sparse batches requires explicit conversion.
 """
 
 from .value import Batch

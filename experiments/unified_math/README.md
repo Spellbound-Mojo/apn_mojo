@@ -96,13 +96,16 @@ stored in `c`. The same API works for `sici`, `shichi` and `fresnel`.
 The explicit forms `batch.sin_cos(x)` and `sparse_map[float.sin_cos](x)`
 also work. A custom pure unary function returning `Tuple[R, R]` can use
 `sparse_map` with or without a context. Mixed result families, nested
-tuples and sparse broadcasting remain outside this trial.
+tuples remain outside this interface.
 
-### One sparse operand
+### Sparse operands
 
-A call may have one sparse input at any mapped position. The other
-operands are scalar. Use the named functions in the root or `batch`
-namespace. This change leaves the operator surface alone.
+Named functions accept sparse inputs and scalars in any mapped position.
+[Alignment](../../src/apn_mojo/batch/_alignment.mojo) combines sorted
+exceptions and preserves the scalar argument order. Sparse inputs broadcast
+on trailing axes. See the [tutorial](../../docs/content/tutorial/batches.md#combining-sparse-batches)
+for expansion limits and [tests](../../tests/test_sparse_alignment.mojo)
+for cases with overlapping exceptions, unused fills and empty axes.
 
 ```mojo
 from apn_mojo import Integer, SparseBatch, add, divide, subtract
@@ -207,9 +210,8 @@ experimental revisions. Use commit `74c10a5` for the final staging tools.
 
 ### Storage limits
 
-- The [sparse call diagnostics](#unsupported-sparse-calls) reject multiple
-  sparse inputs and mixed dense and sparse operands. These need an alignment
-  policy and a memory budget for broadcasting.
+- The [sparse call diagnostics](#unsupported-sparse-calls) reject mixed dense
+  and sparse inputs until the caller explicitly chooses a storage type.
 - Reductions, Boolean indexing and `batch.where` remain outside the catalog.
   Sparse views and further storage formats are later work.
 
@@ -330,21 +332,21 @@ Those results motivated the follow-up below. macOS ARM64 remains untested.
 
 ### Unsupported sparse calls
 
-The same generated declaration handles valid calls and checks the number
-of mapped inputs at compile time. For example, `batch.add(x, dense)`
-with a sparse `x` reports `add takes one SparseBatch with scalar operands.`
-The diagnostic suggests bounded explicit conversion. Scalar controls do
+The generated declaration checks for mixed storage before selecting a
+kernel. For example, `batch.add(x, dense)` with a sparse `x` reports
+`add cannot mix SparseBatch and Batch operands.` The diagnostic suggests
+bounded explicit conversion. Scalar controls do
 not select an overload. Unsupported families and contexts keep their own
 diagnostics. The 55 dedicated rejection overloads per namespace from the
 earlier trial have been removed.
 
-To reproduce the precompile check on Colab after staging with `--sparse`,
+To reproduce the precompile check on Linux,
 run the following in the locked environment.
 
 ```sh
 mkdir -p build/pkg
 pixi run --locked prlimit --as=12000000000:12000000000 --core=0:0 -- \
-    mojo precompile build/unified/apn_mojo -o build/pkg/apn_mojo.mojoc
+    mojo precompile src/apn_mojo -o build/pkg/apn_mojo.mojoc
 ```
 
 ### Small-input follow-up

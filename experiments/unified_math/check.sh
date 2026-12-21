@@ -50,14 +50,14 @@ MOJO
         exit 1
     fi
 }
-addition="add takes one SparseBatch with scalar operands."
+addition="add cannot mix SparseBatch and Batch operands."
 sparse_reject '_ = sin_cos(x, context=BallContext())' "error: no matching function in call to 'sin_cos'"
 sparse_reject '_ = batch.sin_cos(x)[0]' "This function takes Integer, Rational, Float or Ball elements." Complex
-sparse_reject '_ = add(x, x)' "$addition"
-sparse_reject '_ = add(x, x, context=ArithmeticContext())[0]' "$addition"
+sparse_reject '_ = add(x, Batch[Float](Float(1)))' "$addition"
+sparse_reject '_ = add(Batch[Float](Float(2)), x, context=ArithmeticContext())[0]' "$addition"
 sparse_reject '_ = batch.add(x, Batch[Float](Float(2)))' "$addition"
-sparse_reject '_ = hyp2f1(1, x, 3, x)' "hyp2f1 takes one SparseBatch with scalar operands."
-sparse_reject '_ = batch.hyp2f1(x, 2, x, 4, context=ArithmeticContext())' "hyp2f1 takes one SparseBatch with scalar operands."
+sparse_reject '_ = hyp2f1(1, x, 3, Batch[Float](Float(1)))' "hyp2f1 cannot mix SparseBatch and Batch operands."
+sparse_reject '_ = batch.hyp2f1(x, Batch[Float](Float(2)), x, 4, context=ArithmeticContext())' "hyp2f1 cannot mix SparseBatch and Batch operands."
 sparse_reject '_ = sin(x, context=BallContext())' "error: no matching function in call to 'sin'"
 sparse_reject '_ = erf(x)' "This function takes Integer, Rational, Float or Ball elements." Complex
 
@@ -66,6 +66,7 @@ cat > "$out/check.mojo" <<'MOJO'
 import test_unified
 import test_sparse_unified
 import test_sparse_operands
+import test_sparse_alignment
 import test_sparse_masks
 import test_root_batch_functions
 import test_root_batch_math
@@ -76,6 +77,7 @@ def main() raises:
     test_unified.main()
     test_sparse_unified.main()
     test_sparse_operands.main()
+    test_sparse_alignment.main()
     test_sparse_masks.main()
     test_root_batch_functions.main()
     test_root_batch_math.main()

@@ -18331,7 +18331,7 @@
      "name": "Element"
     }
    ],
-   "description": "Positions are zero-based flat indices in row-major order. A single\nindex selects a flat position. Multiple indices select one coordinate\nper axis. Copies share immutable storage. Only `to_dense` allocates\nstorage for the whole shape.",
+   "description": "Positions are zero-based flat indices in row-major order. A single\nindex selects a flat position. Multiple indices select one coordinate\nper axis. Copies share immutable storage. Named math operations\nalign sparse inputs on trailing axes and preserve sparse storage.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -18375,6 +18375,37 @@
       "returns": null,
       "signature": "def __init__(out self, *, shape: List[Int], fill: Self.T, indices: List[Int] = List[Int](), values: List[Self.T] = List[Self.T](),) raises",
       "summary": "Build a sparse batch from sorted exceptions to a fill."
+     }
+    ],
+    "broadcast_to": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Desired dimensions, aligned on trailing axes.",
+        "name": "shape",
+        "type": "List[Int]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Maximum total number of output exceptions, checked before expansion.",
+        "name": "max_stored",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "If the target is invalid, incompatible or exceeds the storage limit.",
+      "returns": {
+       "doc": "A sparse batch with the same fill and the requested shape.",
+       "type": "Self"
+      },
+      "signature": "def broadcast_to(self, shape: List[Int], *, max_stored: Int) raises -> Self",
+      "summary": "Repeat singleton axes into a checked target shape."
      }
     ],
     "fill_value": [
@@ -37824,7 +37855,7 @@
  },
  "packages": {
   "apn_mojo": {
-   "description": "Import everything from here: `from apn_mojo import Integer, Float, Batch, sum`.\nEach family also has its own package (`apn_mojo.integer`, `apn_mojo.float`, ...)\ndeclaring one function per name, which is what `vmap` and `lift` take. The\nnames listed here are the ones only this package declares: functions that pick\na family from their arguments, the reductions, `lift` and `axpy`.\nElementwise math accepts scalars, dense batches and sparse batches under\nthe same name. A sparse input can be accompanied by scalar operands.",
+   "description": "Import everything from here: `from apn_mojo import Integer, Float, Batch, sum`.\nEach family also has its own package (`apn_mojo.integer`, `apn_mojo.float`, ...)\ndeclaring one function per name, which is what `vmap` and `lift` take. The\nnames listed here are the ones only this package declares: functions that pick\na family from their arguments, the reductions, `lift` and `axpy`.\nElementwise math accepts scalars, dense batches and sparse batches under\nthe same name. Sparse inputs broadcast with other sparse inputs and scalars.",
    "summary": "Arbitrary-precision numbers for Mojo: exact Integers and Rationals, Floats of any precision rounded once, Complex numbers, and batches of any rank."
   },
   "ball": {
@@ -37832,7 +37863,7 @@
    "summary": "Balls: midpoint-radius intervals that contain every value they stand for."
   },
   "batch": {
-   "description": "A `Batch[T]` holds Integers, Rationals, Floats, Complex numbers or balls with\nvalue semantics: selections share values, and updates publish new storage, so\nno batch sees another's later update. Long operations and mappings run on a\nworker pool with the same results and errors as a sequential loop.\n\n`from apn_mojo import batch` gives the NumPy-style namespace: `batch.exp(xs)`,\n`batch.atan2(ys, xs)`, `batch.where(xs > 0, xs, zero)`, `batch.zeros[Float](n)`,\n`batch.cumsum(xs)`. The package root also accepts batches for elementwise math.\nDense batches broadcast together. A SparseBatch can be combined with scalars\nand keeps sparse storage. Predicates on sparse inputs produce a SparseMask.",
+   "description": "A `Batch[T]` holds Integers, Rationals, Floats, Complex numbers or balls with\nvalue semantics: selections share values, and updates publish new storage, so\nno batch sees another's later update. Long operations and mappings run on a\nworker pool with the same results and errors as a sequential loop.\n\n`from apn_mojo import batch` gives the NumPy-style namespace: `batch.exp(xs)`,\n`batch.atan2(ys, xs)`, `batch.where(xs > 0, xs, zero)`, `batch.zeros[Float](n)`,\n`batch.cumsum(xs)`. The package root also accepts batches for elementwise math.\nDense batches broadcast together. Sparse batches broadcast with each other\nand scalars, preserving sparse storage. Predicates on sparse inputs produce\na SparseMask. Combining dense and sparse batches requires explicit conversion.",
    "summary": "Batches of any rank, Boolean masks, `vmap`, and NumPy-style functions of batches."
   },
   "common": {

@@ -37,8 +37,12 @@ and `atan2(y, x)` retain their scalar conventions. Positional calls are unchange
 | Reductions | `sum`, `prod`, `min`, `max`, `argmin`, `argmax`, `dot`, `vdot`, `cumsum`, `cumprod` |
 
 Each math function calls the scalar kernel for the selected family.
-Dense inputs broadcast. With one sparse input and scalar companions, the
-same kernel maps the fill and stored entries, preserving sparse storage.
+Dense batches broadcast with each other. Sparse batches also broadcast
+with each other and keep their sparse storage. Either kind can take scalar
+companions. Mixing the two kinds requires explicit conversion. Automatic
+sparse expansion is limited to one million additional exception positions
+per call. Use `SparseBatch.broadcast_to(shape, max_stored=limit)` to set a
+total exception limit for a separate expansion.
 See [sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value).
 
 - **Families.** A function takes the families that declare it. Integer and

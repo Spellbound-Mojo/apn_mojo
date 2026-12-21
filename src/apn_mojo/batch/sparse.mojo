@@ -5,9 +5,10 @@ from std.sys import size_of
 from ..common._sizes import _checked_count, _checked_sum
 from ..common._traits import _BatchElement
 from ._families import _family_of
-from ._layout import _index, _FlatLayout
+from ._layout import _index, _FlatLayout, _BroadcastPlan
+from ._alignment import _Alignment, _AlignedSlots, _expand, _expanded_count, _sparse_failure
 from ._parallel import _ElementErrors, _IndexedKernel, _execute_values
-from .mapping import _Context, _flat_failure, _scalar_argument, _without_context
+from .mapping import _Context, _scalar_argument, _without_context
 from ._values import _Values
 from .shape_errors import shape_size
 from .value import Batch, _UnaryBatch, _coordinates
@@ -52,8 +53,8 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
 
     Positions are zero-based flat indices in row-major order. A single
     index selects a flat position. Multiple indices select one coordinate
-    per axis. Copies share immutable storage. Only `to_dense` allocates
-    storage for the whole shape.
+    per axis. Copies share immutable storage. Named math operations
+    align sparse inputs on trailing axes and preserve sparse storage.
 
     Parameters:
         T: A numeric Batch element type.
@@ -259,6 +260,36 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
             raise Error("Empty coordinates require a rank-zero sparse batch.")
         return self[0]
 
+    def broadcast_to(self, shape: List[Int], *, max_stored: Int) raises -> Self:
+        """Repeat singleton axes into a checked target shape.
+
+        Args:
+            shape: Desired dimensions, aligned on trailing axes.
+            max_stored: Maximum total number of output exceptions, checked before expansion.
+
+        Returns:
+            A sparse batch with the same fill and the requested shape.
+
+        Raises:
+            If the target is invalid, incompatible or exceeds the storage limit.
+        """
+        ref data = self._data[]
+        var target = _BroadcastPlan(data.shape, shape)
+        if target.shape != shape:
+            raise Error("Cannot broadcast to a smaller sparse shape.")
+        var count = _expanded_count(data.size, target.size, len(data.indices))
+        if count > max_stored:
+            raise Error("Sparse broadcast exceeds max_stored.")
+        if data.shape == shape:
+            return self
+        _ = _checked_count(count, max(size_of[Self.T](), 2 * size_of[Int]()))
+        var result = _Entries[Self.T](shape.copy(), data.fill)
+        if count:
+            var positions = _expand(data.shape, data.indices, shape)
+            for at in positions:
+                result.append(at.index, data.values[at.slot])
+        return Self(_entries=result^)
+
     def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Batch[Self.T]:
         """Materialize all logical positions in row-major order.
 
@@ -305,8 +336,7 @@ struct _SparseCall[
 
     def failure(self, index: Int, var error: Error) -> Error:
         ref data = self.source._data[]
-        var logical = index if index <= data.gap else data.indices[index - 1]
-        return _flat_failure(logical, error, data.shape)
+        return _sparse_failure(index, data.gap, data.indices, data.shape, error)
 
     def repeated(self, index: Int) -> Error:
         return self.failure(index, Error("Inconsistent worker failure. Mapped functions must be pure."))
@@ -349,19 +379,46 @@ def _component[
         return rebind[Tuple[R, R]](value)[field]
 
 
+def _collect_values[
+    V: ImplicitlyCopyable & Deinitable, //, R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
+](shape: List[Int], size: Int, indices: List[Int], gap: Int, mapped: _Values[V]) raises -> SparseBatch[R]:
+    """Each output prunes against its own fill, using the same evaluated slots."""
+    var fill = Optional[R]()
+    if gap < size:
+        fill = _component[R, field](mapped[gap])
+    var out_data = _Entries[R](shape.copy(), fill)
+    for i in range(len(indices)):
+        out_data.append(indices[i], _component[R, field](mapped[i if i < gap else i + 1]))
+    return SparseBatch[R](_entries=out_data^)
+
+
 def _collect[
     E: _BatchElement & ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable, //,
     R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
 ](source: SparseBatch[E], mapped: _Values[V]) raises -> SparseBatch[R]:
-    """Each output prunes against its own fill, using the same evaluated slots."""
     ref data = source._data[]
-    var fill = Optional[R]()
-    if data.gap < data.size:
-        fill = _component[R, field](mapped[data.gap])
-    var out_data = _Entries[R](source.shape(), fill)
-    for i in range(len(data.indices)):
-        out_data.append(data.indices[i], _component[R, field](mapped[i if i < data.gap else i + 1]))
-    return SparseBatch[R](_entries=out_data^)
+    return _collect_values[R, field](data.shape, data.size, data.indices, data.gap, mapped)
+
+
+def _apply_aligned[
+    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(_AlignedSlots, /, *, context: C) raises thin -> R,
+](job: Tuple[_Alignment, C], index: Int) raises -> R:
+    ref plan = job[0]
+    if index == plan.gap:
+        return function(_AlignedSlots(), context=job[1])
+    return function(plan.slots[index if index < plan.gap else index - 1], context=job[1])
+
+
+def _map_aligned[
+    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
+    function: def(_AlignedSlots, /, *, context: C) raises thin -> R,
+](var alignment: _Alignment, context: C) raises -> SparseBatch[R]:
+    var job = (alignment^, context)
+    ref plan = job[0]
+    var count = len(plan.indices) + Int(plan.gap < plan.size)
+    var mapped = _execute_values[_IndexedKernel[_apply_aligned[C, R, function]]](job, count, plan)
+    return _collect_values[R, 0](plan.shape, plan.size, plan.indices, plan.gap, mapped)
 
 
 def _collect_pair[

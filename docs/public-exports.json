@@ -3511,6 +3511,12 @@
             "sha256": "eb655c7b5019f13796a1fcf1868d4ebfa7473b57d042ff1e6dd1d530699ca526"
           }
         ],
+        "broadcast_to": [
+          {
+            "signature": "def broadcast_to(self, shape: List[Int], *, max_stored: Int) raises -> Self:",
+            "sha256": "23f0d78db927c9eff6c81a1dbc7727c2d0a5931d99d6e1f0a70a4998d03d2ead"
+          }
+        ],
         "to_dense": [
           {
             "signature": "def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Batch[Self.T]:",

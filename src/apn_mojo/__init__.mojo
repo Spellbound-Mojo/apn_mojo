@@ -7,7 +7,7 @@ declaring one function per name, which is what `vmap` and `lift` take. The
 names listed here are the ones only this package declares: functions that pick
 a family from their arguments, the reductions, `lift` and `axpy`.
 Elementwise math accepts scalars, dense batches and sparse batches under
-the same name. A sparse input can be accompanied by scalar operands.
+the same name. Sparse inputs broadcast with other sparse inputs and scalars.
 """
 
 from .integer.value import Integer

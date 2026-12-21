@@ -107,9 +107,28 @@ This preserves differences such as the sign of zero. For a function such as
 `sin_cos`, the executor computes each pair once and the collector builds
 each result with its own fill and exceptions. A Boolean result uses a
 `SparseMask` whose indices identify positions opposite to its fill.
-These paths allocate space proportional to the represented inputs and
-rank. Combining a sparse input with a second batch requires explicit
-conversion. See [sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value).
+### Alignment and broadcasting
+
+For multiple sparse operands, `batch/functions.mojo` merges shapes with
+`_BroadcastPlan.merge` before checking the size. This lets a final empty
+axis cancel an otherwise overflowing intermediate product. Before building
+coordinate lists, `batch/_alignment.mojo` checks the total number of new
+positions implied by broadcasting. A nonempty operand with `k` exceptions
+contributes `k * (target_size / input_size - 1)` additional positions.
+This count is independent of the numeric values.
+
+For each expanded singleton axis, the planner repeats ordered blocks of
+exceptions with a common coordinate prefix. Processing axes from the inside
+out preserves row-major order. The planner merges the sorted streams, storing
+each distinct output index and the original slot of each operand there.
+An absent slot selects that operand's fill. Scalars retain their argument
+positions. Work and storage scale with represented positions and rank,
+including broadcast repetitions.
+
+One executor call covers the merged positions and, when needed, a single
+representative for the first gap. The existing scalar kernel and output
+collector handle promotion, errors and pruning. Mixed dense and sparse
+arguments require [explicit conversion](../tutorial/batches.md#combining-sparse-batches).
 
 ## Operator rules
 

@@ -21,3 +21,8 @@ def main() raises:
     var b = sparse_map[integer.abs](a)
     print("remaining indices", b.indices())
     print("dense result", b.to_dense(max_elements=6))
+
+    var row = SparseBatch[Integer](shape=[3], fill=3, indices=[2], values=[-1])
+    var total = add(a, row)
+    print("aligned indices", total.indices())
+    print("broadcast sum", total.to_dense(max_elements=6))

@@ -1,8 +1,8 @@
 """Elementwise math for dense and sparse batches.
 
 The package root forwards batch inputs here. Dense operands broadcast through
-the shared mapper. A sparse operand with scalar companions maps its fill and
-exceptions without materializing implicit positions. Both use scalar kernels.
+the shared mapper. Sparse inputs align their exceptions and share scalar
+kernels with the dense path. Mixing storage requires explicit conversion.
 """
 
 from ..integer.value import Integer
@@ -97,7 +97,8 @@ from ..ball.special import (
     betainc as _ball_betainc,
 )
 from ._layout import _BroadcastPlan
-from .sparse import SparseBatch, sparse_map, _map, _collect
+from .sparse import SparseBatch, sparse_map, _map, _collect, _map_aligned
+from ._alignment import _Alignment, _AlignedSlots
 from ..common._traits import _BatchElement, _MathInput
 from std.builtin.rebind import downcast
 from .value import _UnaryBatch, Batch, _BatchShape, _ElementOf, _Sum, _Quotient, _broadcast_operand, _plan_pair, _shape_of
@@ -126,14 +127,45 @@ def _dense[T: _MathInput & ImplicitlyCopyable & Deinitable, //](
     return rebind[downcast[T, _MapArgument & ImplicitlyCopyable & Deinitable]](value)
 
 
+comptime _SparseOf[V: ImplicitlyCopyable & Deinitable] = SparseBatch[
+    downcast[_FamilyOf[V], _BatchElement & ImplicitlyCopyable & Deinitable]
+]
+
+
+def _align[*Vs: ImplicitlyCopyable & Deinitable](values: Tuple[*Vs]) raises -> _Alignment:
+    """Merge shapes first, including every empty axis, then budget and align."""
+    comptime assert len(Vs) <= 4, "Sparse alignment supports up to four operands."
+    var shape = List[Int]()
+    comptime for i in range(len(Vs)):
+        comptime if _Sparse[Vs[i]]:
+            ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]
+            shape = _BroadcastPlan.merge(shape, data.shape)
+    var plan = _Alignment(shape^)
+    comptime for i in range(len(Vs)):
+        comptime if _Sparse[Vs[i]]:
+            ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]
+            plan.check(data.size, len(data.indices))
+    comptime for i in range(len(Vs)):
+        comptime if _Sparse[Vs[i]]:
+            ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]
+            plan.merge(i, data.shape, data.size, data.indices)
+    return plan^
+
+
 def _operand[
-    T: ImplicitlyCopyable & Deinitable, V: _MathInput & ImplicitlyCopyable & Deinitable,
-    E: _BatchElement & ImplicitlyCopyable & Deinitable,
+    T: ImplicitlyCopyable & Deinitable, column: Int, V: _MathInput & ImplicitlyCopyable & Deinitable,
+    E: ImplicitlyCopyable & Deinitable,
 ](element: E, original: V) raises -> T:
-    comptime if _Sparse[V]:
-        return _scalar_argument[T](element)
-    else:
+    comptime if not _Sparse[V]:
         return _scalar_argument[T](original)
+    elif E == _AlignedSlots:
+        ref data = rebind[_SparseOf[V]](original)._data[]
+        var slot = rebind[_AlignedSlots](element).columns[column]
+        if slot < 0:
+            return _scalar_argument[T](data.fill.value())
+        return _scalar_argument[T](data.values[slot])
+    else:
+        return _scalar_argument[T](element)
 
 
 # The family of an argument: a batch's elements, or a scalar's own family.
@@ -280,11 +312,11 @@ def _map1_pair[
 
 
 def _bound2[
-    T: _BatchElement & ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
+    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
     V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
     function: def(V, W, /, *, context: C) raises thin -> R,
 ](element: T, /, *, context: Tuple[A, B, C]) raises -> R:
-    return function(_operand[V](element, context[0]), _operand[W](element, context[1]), context=context[2])
+    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), context=context[2])
 
 
 def _map2[
@@ -294,7 +326,12 @@ def _map2[
     function: def(V, W, /, *, context: C) raises thin -> R,
 ](a: A, b: B, context: C) raises -> _Result[R, A, B] where _Context[C]:
     comptime Output = _Result[R, A, B]
-    comptime if _Sparse[A]:
+    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) > 1:
+        var plan = _align((a, b))
+        return rebind_var[Output](_map_aligned[_bound2[_AlignedSlots, A, B, V, W, C, R, function]](
+            plan^, (a, b, context),
+        ))
+    elif _Sparse[A]:
         comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](a)
         var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
@@ -325,11 +362,11 @@ def _dense2[
 
 
 def _bound3[
-    T: _BatchElement & ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable,
+    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable,
     V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
     function: def(V, W, X, /, *, context: C) raises thin -> R,
 ](element: T, /, *, context: Tuple[A, B, D, C]) raises -> R:
-    return function(_operand[V](element, context[0]), _operand[W](element, context[1]), _operand[X](element, context[2]), context=context[3])
+    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), _operand[X, 2](element, context[2]), context=context[3])
 
 
 def _map3[
@@ -339,7 +376,12 @@ def _map3[
     function: def(V, W, X, /, *, context: C) raises thin -> R,
 ](a: A, b: B, d: D, context: C) raises -> _Result[R, A, B, D] where _Context[C]:
     comptime Output = _Result[R, A, B, D]
-    comptime if _Sparse[A]:
+    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) + Int(_Sparse[D]) > 1:
+        var plan = _align((a, b, d))
+        return rebind_var[Output](_map_aligned[_bound3[_AlignedSlots, A, B, D, V, W, X, C, R, function]](
+            plan^, (a, b, d, context),
+        ))
+    elif _Sparse[A]:
         comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](a)
         var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
@@ -376,11 +418,11 @@ def _dense3[
 
 
 def _bound4[
-    T: _BatchElement & ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable,
+    T: ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable,
     V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
     function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
 ](element: T, /, *, context: Tuple[A, B, D, E, C]) raises -> R:
-    return function(_operand[V](element, context[0]), _operand[W](element, context[1]), _operand[X](element, context[2]), _operand[Y](element, context[3]), context=context[4])
+    return function(_operand[V, 0](element, context[0]), _operand[W, 1](element, context[1]), _operand[X, 2](element, context[2]), _operand[Y, 3](element, context[3]), context=context[4])
 
 
 def _map4[
@@ -390,7 +432,12 @@ def _map4[
     function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
 ](a: A, b: B, d: D, e: E, context: C) raises -> _Result[R, A, B, D, E] where _Context[C]:
     comptime Output = _Result[R, A, B, D, E]
-    comptime if _Sparse[A]:
+    comptime if Int(_Sparse[A]) + Int(_Sparse[B]) + Int(_Sparse[D]) + Int(_Sparse[E]) > 1:
+        var plan = _align((a, b, d, e))
+        return rebind_var[Output](_map_aligned[_bound4[_AlignedSlots, A, B, D, E, V, W, X, Y, C, R, function]](
+            plan^, (a, b, d, e, context),
+        ))
+    elif _Sparse[A]:
         comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[T]](a)
         var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
@@ -1637,8 +1684,8 @@ def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implici
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "add takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "add cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
@@ -1659,8 +1706,8 @@ def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implici
     """`left + right` elementwise, each sum rounded once with `context`: an
     ArithmeticContext gives Floats (Complex for complex values), a
     ComplexContext Complex numbers, a BallContext balls."""
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "add takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "add cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _rounded_arithmetic[_float_add, _complex_add, _ball_add, _complex_ball_add](left, right, context)
@@ -1683,8 +1730,8 @@ def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Im
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "subtract takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "subtract cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
@@ -1703,8 +1750,8 @@ def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Im
 
 def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
     """`left - right` elementwise, each difference rounded once with `context`, as for `add`."""
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "subtract takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "subtract cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _rounded_arithmetic[_float_subtract, _complex_subtract, _ball_subtract, _complex_ball_subtract](left, right, context)
@@ -1727,8 +1774,8 @@ def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Im
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "multiply takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "multiply cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
@@ -1747,8 +1794,8 @@ def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Im
 
 def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
     """`left * right` elementwise, each product rounded once with `context`, as for `add`."""
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "multiply takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "multiply cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _rounded_arithmetic[_float_multiply, _complex_multiply, _ball_multiply, _complex_ball_multiply](left, right, context)
@@ -1773,8 +1820,8 @@ def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impl
         On division by zero of exact values, when the shapes do not broadcast,
         or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "divide takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "divide cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     comptime Result = _Result[_Arithmetic[A, B, Rational], A, B]
@@ -1793,8 +1840,8 @@ def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impl
 
 def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
     """`left / right` elementwise, each quotient rounded once with `context`, as for `add`."""
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "divide takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "divide cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _rounded_arithmetic[_float_divide, _complex_divide, _ball_divide, _complex_ball_divide](left, right, context)
@@ -1819,8 +1866,8 @@ def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Imp
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "maximum takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "maximum cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _ordered[_integer_maximum, _rational_maximum, _float_maximum, _ball_maximum](left, right)
@@ -1828,8 +1875,8 @@ def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Imp
 
 def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
     """The larger of each pair, rounded once with `context`."""
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "maximum takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "maximum cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _ordered_with[_float_maximum, _ball_maximum](left, right, context)
@@ -1852,8 +1899,8 @@ def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Imp
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "minimum takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "minimum cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _ordered[_integer_minimum, _rational_minimum, _float_minimum, _ball_minimum](left, right)
@@ -1861,8 +1908,8 @@ def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Imp
 
 def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
     """The smaller of each pair, rounded once with `context`."""
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "minimum takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "minimum cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _ordered_with[_float_minimum, _ball_minimum](left, right, context)
@@ -1889,8 +1936,8 @@ def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implic
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
-        "clip takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B] or _Sparse[D]) and (_Batched[A] or _Batched[B] or _Batched[D])), (
+        "clip cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _lift_clip(value, a_min, a_max)
@@ -1898,8 +1945,8 @@ def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implic
 
 def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](value: A, a_min: B, a_max: D, *, context: C) raises -> _Result[_WithContext[_Clipped[A, B, D], C], A, B, D]:
     """Each value limited to `[a_min, a_max]`, rounded once with `context`."""
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
-        "clip takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B] or _Sparse[D]) and (_Batched[A] or _Batched[B] or _Batched[D])), (
+        "clip cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _lift_clip(value, a_min, a_max, context=context)
@@ -2121,8 +2168,8 @@ def pow_int[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Imp
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "pow_int takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "pow_int cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _binary[_float_pow_int, _ball_pow_int, _complex_pow_int, _complex_ball_pow_int](value, exponent, context)
@@ -2146,8 +2193,8 @@ def pow[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implici
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "pow takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "pow cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _binary[_float_pow, _ball_pow, _complex_pow, _complex_ball_pow](base, exponent, context)
@@ -2215,8 +2262,8 @@ def atan2[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impli
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "atan2 takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "atan2 cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_atan2, _ball_atan2](y, x, context)
@@ -2240,8 +2287,8 @@ def beta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implic
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "beta takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "beta cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_beta, _ball_beta](a, b, context)
@@ -2265,8 +2312,8 @@ def betaln[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impl
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "betaln takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "betaln cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_betaln, _ball_betaln](a, b, context)
@@ -2290,8 +2337,8 @@ def poch[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implic
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "poch takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "poch cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_poch, _ball_poch](z, m, context)
@@ -2320,8 +2367,8 @@ def zeta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implic
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "zeta takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "zeta cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_zeta, _ball_zeta](x, q, context)
@@ -2345,8 +2392,8 @@ def polygamma[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & I
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "polygamma takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "polygamma cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_polygamma, _ball_polygamma](n, x, context)
@@ -2370,8 +2417,8 @@ def gammainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Im
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "gammainc takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "gammainc cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_gammainc, _ball_gammainc](a, x, context)
@@ -2395,8 +2442,8 @@ def gammaincc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & I
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "gammaincc takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "gammaincc cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_gammaincc, _ball_gammaincc](a, x, context)
@@ -2422,8 +2469,8 @@ def hyp1f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impl
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
-        "hyp1f1 takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B] or _Sparse[D]) and (_Batched[A] or _Batched[B] or _Batched[D])), (
+        "hyp1f1 cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_ternary[_float_hyp1f1, _ball_hyp1f1](a, b, x, context)
@@ -2449,8 +2496,8 @@ def betainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Imp
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
-        "betainc takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B] or _Sparse[D]) and (_Batched[A] or _Batched[B] or _Batched[D])), (
+        "betainc cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_ternary[_float_betainc, _ball_betainc](a, b, x, context)
@@ -2478,8 +2525,8 @@ def hyp2f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impl
     Raises:
         When the shapes do not broadcast, or as the scalar function does.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[A] and _Lifted[E]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[B] and _Lifted[E]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B]) or (_Sparse[D] and _Lifted[E]) or (_Sparse[E] and _Lifted[A]) or (_Sparse[E] and _Lifted[B]) or (_Sparse[E] and _Lifted[D])), (
-        "hyp2f1 takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B] or _Sparse[D] or _Sparse[E]) and (_Batched[A] or _Batched[B] or _Batched[D] or _Batched[E])), (
+        "hyp2f1 cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_quaternary[_float_hyp2f1, _ball_hyp2f1](a, b, c, x, context)
@@ -2505,8 +2552,8 @@ def comb[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implic
     Raises:
         When the shapes do not broadcast, or a count exceeds the addressable size.
     """
-    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
-        "comb takes one SparseBatch with scalar operands. "
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "comb cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _lift_comb(N, k, repetition=repetition)

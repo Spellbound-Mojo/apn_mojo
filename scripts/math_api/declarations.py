@@ -186,12 +186,12 @@ def lifted_body(record):
         return body
     if record.op.policy == "arithmetic" and not record.explicit:
         body = sparse_arithmetic(record, body)
-    # Alignment is a separate operation. Reject it before specializing
-    # callbacks, so the error comes from the requested operation.
+    # Mixing storage requires an explicit choice before kernel specialization.
     axes = record.axes
-    invalid = " or ".join(f"(_Sparse[{t}] and _Lifted[{u}])" for t in axes for u in axes if t != u)
+    sparse = " or ".join(f"_Sparse[{t}]" for t in axes)
+    dense = " or ".join(f"_Batched[{t}]" for t in axes)
     return f"""
-    comptime assert not ({invalid}), (
-        "{record.op.name} takes one SparseBatch with scalar operands. "
+    comptime assert not (({sparse}) and ({dense})), (
+        "{record.op.name} cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )""" + body
