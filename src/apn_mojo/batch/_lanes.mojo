@@ -303,6 +303,8 @@ trait _LaneKernel(Copyable, Movable, Deinitable):
 trait _Fold(_LaneKernel):
     """A kernel that can also fold runs and combine consecutive partials."""
 
+    # Pure sums can diagnose conflicts hidden at chunk boundaries.
+    comptime replay_errors: Bool = False
     comptime Partial: ImplicitlyCopyable & Deinitable
 
     def reduce_lane(self, lanes: _Lanes[Self.Element, Self.compressed], j: Int) raises -> Self.Result:
@@ -401,7 +403,6 @@ def _run_lanes[K: _LaneKernel](kernel: K, var lanes: _Lanes[K.Element, K.compres
 
 
 def _run_chunks[K: _Fold](kernel: K, var lanes: _Lanes[K.Element, K.compressed]) raises -> _Tensor[K.Result]:
-    var count = lanes.count()
     var length = lanes.length()
     # Match dense grouping even when many lanes share one representative.
     # Subtract before dividing so an Int.max sparse extent is valid.
@@ -409,11 +410,29 @@ def _run_chunks[K: _Fold](kernel: K, var lanes: _Lanes[K.Element, K.compressed])
     var chunk = 1 + (length - 1) // chunks
     chunks = 1 + (length - 1) // chunk
     var job = _FoldJob[K](kernel.copy(), lanes^, chunk, chunks)
+    comptime if K.replay_errors:
+        try:
+            return _combine_chunks(job)
+        except error:
+            # A later chunk can fail before an earlier boundary is merged.
+            # Replay the pure folds in logical order only on failure, using
+            # the retained job. Keep the original error if no lane fails.
+            for j in range(job.lanes.count()):
+                _ = _fold_lane(job, j)
+            raise error^
+    else:
+        return _combine_chunks(job)
+
+
+def _combine_chunks[K: _Fold](job: _FoldJob[K]) raises -> _Tensor[K.Result]:
+    ref kernel = job.kernel
+    var count = job.lanes.count()
+    var chunks = job.chunks
     var parts = _map_tensor[_fold_chunk[K]](job, count * chunks)
     var results = List[K.Result](capacity=count)
     for j in range(count):
         var partial = parts._read(j * chunks)
         for c in range(1, chunks):
-            partial = kernel.combine(partial, parts._read(j * chunks + c), job.lanes, j, c * chunk)
+            partial = kernel.combine(partial, parts._read(j * chunks + c), job.lanes, j, c * job.chunk)
         results.append(kernel.finish(partial^))
     return _Tensor[K.Result](results^, [count])

@@ -13,7 +13,8 @@ from ._parallel import _ElementErrors, _IndexedKernel, _execute_values
 from .mapping import _Context, _scalar_argument, _without_context
 from ._values import _Values, _borrow_values
 from .shape_errors import shape_size
-from .value import Batch, _UnaryBatch, _coordinates
+from .value import Batch, _UnaryBatch, _coordinates, _set_formats
+from ..float.context import FloatFormat
 from .sparse_mask import SparseMask, _check_position
 from ._sparse_layout import _Exceptions
 from ..float.value import Float
@@ -24,6 +25,11 @@ comptime _Sparse[V: AnyType] = conforms_to(V, _UnaryBatch) and not conforms_to(V
 comptime _Stored[V: _UnaryBatch, R: ImplicitlyCopyable & Deinitable] = (
     SparseBatch[downcast[R, _BatchElement & ImplicitlyCopyable & Deinitable]] if _Sparse[V] else Batch[R]
 )
+
+
+# Imported container metadata is independent of the mathematical fill.
+# Most sparse batches never allocate this record.
+comptime _Defaults = Optional[ArcPointer[Tuple[FloatFormat, FloatFormat]]]
 
 
 struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
@@ -52,9 +58,9 @@ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
         self.indices.append(index)
         self.values.append(value)
 
-    def finish(deinit self) -> Tuple[ArcPointer[_Exceptions], ArcPointer[_Payload[Self.T]]]:
+    def finish(deinit self, defaults: _Defaults) -> Tuple[ArcPointer[_Exceptions], ArcPointer[_Payload[Self.T]]]:
         var layout = ArcPointer(_Exceptions(self.shape^, self.size, self.indices^))
-        var payload = ArcPointer(_Payload[Self.T](self.values^, self.fill^))
+        var payload = ArcPointer(_Payload[Self.T](self.values^, self.fill^, defaults))
         return (layout, payload)
 
 
@@ -62,6 +68,7 @@ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
 struct _Payload[T: ImplicitlyCopyable & Deinitable](Movable):
     var values: List[Self.T]
     var fill: Optional[Self.T]
+    var defaults: _Defaults
 
 
 struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBatch, Sized):
@@ -83,10 +90,10 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
     var _data: ArcPointer[_Exceptions]
     var _owner: ArcPointer[_Payload[Self.T]]
 
-    def __init__(out self, *, var _entries: _Entries[Self.T]):
+    def __init__(out self, *, var _entries: _Entries[Self.T], _defaults: _Defaults = None):
         if len(_entries.indices) == _entries.size:
             _entries.fill = None
-        var layout, payload = _entries^.finish()
+        var layout, payload = _entries^.finish(_defaults)
         self._data = layout^
         self._owner = payload^
 
@@ -220,7 +227,10 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         var data = _Entries[Self.T](source.shape(), fill)
         for i in range(len(source)):
             data.append(i, source[i])
-        return Self(_entries=data^)
+        comptime if Self.T == Float or Self.T == Complex:
+            return Self(_entries=data^, _defaults=ArcPointer((source._real_format, source._imag_format)))
+        else:
+            return Self(_entries=data^)
 
     def shape(self) -> List[Int]:
         """The logical shape.
@@ -302,7 +312,7 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
             if mask._fill != flipped:
                 # j counts earlier flips. With a true fill they are exclusions.
                 selected.append(at - j if mask._fill else j, self._read(i))
-        return Self(_entries=selected^)
+        return Self(_entries=selected^, _defaults=self._owner[].defaults)
 
     def reshape(self, shape: List[Int]) raises -> Self:
         """Change dimensions without changing size or copying positions.
@@ -445,7 +455,7 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
             var positions = _expand(data.shape, data.indices(), shape)
             for at in positions:
                 result.append(at.index, self._read(at.slot))
-        return Self(_entries=result^)
+        return Self(_entries=result^, _defaults=self._owner[].defaults)
 
     def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Batch[Self.T]:
         """Materialize all logical positions in row-major order.
@@ -463,7 +473,7 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         if max_elements and data.size > max_elements.value():
             raise Error("Sparse materialization exceeds max_elements.")
         _ = _checked_count(data.size, size_of[Self.T]())
-        if not self.ndim():
+        if not self.ndim() and not self._owner[].defaults:
             return Batch[Self.T](self[0])
         var result = List[Self.T](capacity=data.size)
         var next_entry = 0
@@ -473,7 +483,10 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
                 next_entry += 1
             else:
                 result.append(self._owner[].fill.value())
-        return Batch[Self.T](_owner=ArcPointer(_Values(result^)), _layout=_FlatLayout(self.shape()))
+        var dense = Batch[Self.T](_owner=ArcPointer(_Values(result^)), _layout=_FlatLayout(self.shape()))
+        if case .some(formats) = self._owner[].defaults:
+            _set_formats(dense, formats[][0], formats[][1])
+        return dense^
 
 
 @fieldwise_init

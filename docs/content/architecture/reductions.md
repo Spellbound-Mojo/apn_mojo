@@ -51,6 +51,12 @@ Workers fold chunks independently and combine them in order. Exact
 accumulation is associative, so a long Float sum can split this way and
 still round once. With no output lanes the scheduler returns immediately.
 
+If a chunked Float or Complex sum fails, the driver replays its pure
+folds in logical lane order without splitting them. A later chunk can
+otherwise report an internal mismatch before an earlier boundary has
+been checked. The replay preserves the first incompatible position and
+the real-before-imaginary component order. Successful sums skip replay.
+
 Private failure hooks for Integer and Rational folds run these same kernels
 and the same lane scheduler. Checkpoints follow logical elements inside each
 chunk; they do not substitute a sequential arithmetic implementation. Normal

@@ -104,6 +104,12 @@ Index reductions take a single axis and return the first matching index as
 an Integer. Other reductions accept one axis or a list. Negative axes and
 `keepdims` follow the dense rules. A result with no output lanes is empty.
 
+An empty Float or Complex sum uses the container's default formats unless
+a context overrides them. `SparseBatch.from_dense` preserves these defaults
+through views, mask selection, explicit broadcast and conversion back to
+dense. A directly constructed sparse batch uses the library defaults,
+independently of the fill.
+
 An equal-shape `SparseMask` selects a sparse vector with `x[mask]`.
 Dot products, cumulative operations and custom `lift` folds require dense
 inputs. See [reducing sparse batches](../tutorial/batches.md#reducing-sparse-batches).

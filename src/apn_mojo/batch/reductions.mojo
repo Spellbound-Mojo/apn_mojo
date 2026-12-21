@@ -1,5 +1,7 @@
 """Exact and approximate reductions through family-specific arithmetic adapters."""
 
+from std.builtin.rebind import downcast
+from ..common._traits import _BatchElement
 from ..integer.value import Integer
 from ..rational.value import Rational
 from ..float.value import Float
@@ -84,8 +86,11 @@ def _reduce_exact[
 
 
 def _formats[V: _UnaryBatch](values: V) -> Tuple[FloatFormat, FloatFormat]:
-    # Empty sparse storage has no fill. Match the defaults of to_dense().
     comptime if _Sparse[V]:
+        comptime E = downcast[V.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[E]](values)
+        if case .some(formats) = source._owner[].defaults:
+            return formats[]
         return (_default_format(), _default_format())
     else:
         ref batch = rebind[Batch[V.Element]](values)

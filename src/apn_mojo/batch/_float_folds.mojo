@@ -66,23 +66,10 @@ def _merged(left: _SumState, right: _SumState, context: Optional[ArithmeticConte
     return _SumState(flags, ArcPointer(total^))
 
 
-def _first_mismatch[compressed: Bool](
-    flags: _SumFlags, lanes: _Lanes[Float, compressed], j: Int, start: Int, context: Optional[ArithmeticContext],
-) raises:
-    """Raise for the first element from `start` whose format conflicts with `flags`."""
-    var format = flags.format
-    var base = lanes.base(j)
-    for piece in lanes.pieces(base, start, lanes.length()):
-        var k = lanes.first(piece, start)
-        try:
-            format = _merge_float_formats(format, lanes.piece(base, piece).format(), context=context)
-        except error:
-            raise Error(String("Float sum element ", k, ": ", error))
-
-
 @fieldwise_init
 struct _FloatSumFold[sparse: Bool = False](_Fold):
     comptime compressed = Self.sparse
+    comptime replay_errors = True
     comptime Element = Float
     comptime Partial = _SumState
     comptime Result = Float
@@ -102,12 +89,7 @@ struct _FloatSumFold[sparse: Bool = False](_Fold):
         return _SumState(flags, ArcPointer(total^))
 
     def combine(self, left: _SumState, right: _SumState, lanes: _Lanes[Float, Self.compressed], j: Int, k: Int) raises -> _SumState:
-        try:
-            return _merged(left, right, self.context)
-        except:
-            # Name the first element that conflicts, as a sequential sum does.
-            _first_mismatch(left.flags, lanes, j, k, self.context)
-            raise Error("Float sum formats could not be merged.")
+        return _merged(left, right, self.context)
 
     def finish(self, var partial: _SumState) raises -> Float:
         return Float(_rounded=_finish_float_sum(partial.flags, self.context, self.default, partial.total[]))
@@ -122,6 +104,7 @@ struct _ComplexSumState(ImplicitlyCopyable):
 @fieldwise_init
 struct _ComplexSumFold[sparse: Bool = False](_Fold):
     comptime compressed = Self.sparse
+    comptime replay_errors = True
     comptime Element = Complex
     comptime Partial = _ComplexSumState
     comptime Result = Complex
