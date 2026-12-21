@@ -528,3 +528,143 @@ also appeared in five of six paired runs of the full collection driver
 for each case. One-worker results varied with the workload. In isolation
 sparse `clip` went from 3.452 to 3.469 ms and mixed `clip` from 3.108
 to 2.982 ms.
+
+## Collecting a fully retained block
+
+### Why the block boundary matters
+
+In a phase timing run at `ec5d85f` on a four-core Intel Xeon, the
+131,072-position sparse Integer `clip` case spent 0.37 ms aligning
+positions, 0.87 ms evaluating scalars and 1.11 ms collecting the output.
+Each phase is a separate median. The timing probes were removed for the
+end-to-end comparison.
+
+A 1 MiB block holds 65,536 Integer results, including the representative
+fill. With 65,535 exceptions and an early gap, the old collector appended
+every surviving value and position individually. One more exception
+enabled the existing multi-block transfer. Collection alone dropped from
+1.01 ms to 0.49 ms at that boundary.
+
+The collector now checks the first scalar block for surviving exceptions
+even when it fits the entire result. If every exception survives, it
+removes the fill, transfers the value list and copies the coordinates.
+If any exception is pruned, the collector copies the surviving prefix
+and skips the first rejected exception when scanning the rest. Longer
+retained prefixes also use a bulk copy for the positions. The alignment
+planner compares equal-length coordinate buffers in bulk in both the
+shared and merged paths.
+
+### Reproduce the comparison
+
+The collection driver accepts `clip` and a stored count after the worker
+and sample counts. This runs the two Integer cases without the separate
+planning probes or other operations. Each sparse operand stores every
+other position. The mixed case uses a scalar lower bound. Both cases
+retain all exceptions.
+
+```bash
+out=build/clip
+mkdir -p "$out/base"
+git archive ec5d85f src | tar -xf - -C "$out/base"
+bash experiments/sparse_layouts/collect.sh "$out/base/src" "$out/old"
+bash experiments/sparse_layouts/collect.sh src "$out/new"
+CPU=2 CPUS=0-3 python3 experiments/sparse_layouts/collect_report.py "$out/old" "$out/new" --clip
+CPU=2 CPUS=0-3 python3 experiments/sparse_layouts/collect_report.py "$out/old" "$out/new"
+```
+
+The isolated report alternates build order over eight paired trials per
+size and worker count. Each trial discards two warmups and takes the
+median of 20 timed calls. The last column counts trials in which the new
+build was faster. Raw samples are in `$out/new/clip_timings`.
+
+### Results on High-RAM Colab with locked Mojo 1.3.0
+
+Each runtime used one physical core per worker on Linux x86-64. The
+tables show milliseconds per call with four workers, comparing `ec5d85f`
+with the revised collector and alignment check on the same runtime.
+
+On an Intel Xeon at 131,072 entries, sparse bounds improved in seven
+of eight pairs and mixed bounds in all eight. With one worker at this
+size each case improved in four of eight pairs. The one-worker medians
+went from 3.907 to 3.936 ms and 3.325 to 3.385 ms respectively.
+
+| Stored | Sparse before | Sparse after | Mixed before | Mixed after |
+|---:|---:|---:|---:|---:|
+| 64 | 0.0044 | 0.0024 | 0.0041 | 0.0022 |
+| 8,192 | 0.339 | 0.099 | 0.325 | 0.092 |
+| 65,535 | 2.642 | 0.877 | 2.501 | 0.787 |
+| 65,536 | 1.076 | 1.014 | 0.966 | 0.906 |
+| 65,537 | 1.111 | 1.066 | 0.992 | 0.953 |
+| 131,072 | 2.315 | 2.160 | 2.023 | 1.922 |
+| 196,608 | 4.775 | 4.589 | 4.316 | 4.241 |
+
+In the full collection workload, eight pairs with one warmup and five
+timed calls per trial gave 2.235 to 1.970 ms for sparse bounds and
+2.010 to 1.818 ms for mixed bounds.
+
+To check the first rejected exception, a separate mixed case used 65,535
+stored positions with the same bounds and fill. It kept a prefix of 2s
+and replaced the remaining inputs with −2 so they clipped to the fill.
+With only the last exception rejected, scanning the prefix twice took
+1.884 ms against a 1.416 ms baseline. Resuming after the first rejection
+took 1.017 ms against 1.445 ms in a fresh run. All six pairs improved
+with the fix. Each trial used two warmups and 14 timed calls. With
+32,767 survivors the same comparison went from 1.187 to 0.955 ms.
+
+For comparison, an earlier prototype on an AMD EPYC 7B12 had the
+same all-retained optimization. It still scanned the prefix twice on a
+partial prune. These isolated cases all retain the entire output.
+
+| Stored | Sparse before | Sparse after | Mixed before | Mixed after |
+|---:|---:|---:|---:|---:|
+| 8,192 | 0.323 | 0.107 | 0.320 | 0.101 |
+| 65,535 | 2.141 | 0.656 | 2.019 | 0.586 |
+| 65,536 | 0.715 | 0.665 | 0.637 | 0.605 |
+| 65,537 | 0.730 | 0.699 | 0.656 | 0.626 |
+| 131,072 | 1.424 | 1.368 | 1.260 | 1.200 |
+| 196,608 | 3.461 | 3.383 | 3.232 | 3.122 |
+
+At 131,072 entries the sparse and mixed cases improved in six and
+seven of eight pairs respectively. A separate eight-pair run of the
+full collection workload gave 1.466 to 1.418 ms for sparse bounds and
+1.336 to 1.258 ms for mixed bounds. Each trial in that run used five
+timed calls after one warmup.
+
+### Memory and code size
+
+When the block includes the fill, removing it leaves one spare value
+slot. For 64 Integer exceptions, peak requested bytes for both `clip`
+cases fell from 3,104 to 1,776 and retained bytes rose from 1,752 to
+1,768. The 4,096-element Float identity case went from 770,128 to
+328,024 peak bytes, retaining 72 extra bytes. The 1,024-element
+`hyp2f1` case also retained 72 extra bytes. The 131,072-element `clip`
+cases kept the same peak and retained sizes. On Intel, all 12 prefix
+cases retained the same number of bytes. Peak usage fell from 2,949,088
+to 2,359,264 bytes for 14,561 survivors, and from 4,849,632 to 4,718,544
+for 29,124. The other ten peaks were unchanged.
+
+The stripped Intel collection executable stayed at 2,684,984 bytes.
+Its text size as reported by GNU `size` grew by 2,064 bytes. The focused
+addition driver grew from 124,984 to 129,080 stripped bytes, including
+528 more bytes of text. Moving the specialized slot reader out of line
+saved 4 KiB in an exploratory Intel `clip` executable but raised
+one-worker disjoint addition from 4.32 to 5.56 ms. The selected version
+keeps the block reader inline.
+
+### Addition control
+
+The standalone Integer addition driver used 65,536 exceptions per
+operand and the same pinned CPUs. In 12 alternating pairs of trials
+(two warmups and 20 timed calls each), matching and almost matching
+positions regressed. The disjoint single-worker case was effectively
+flat. These are medians of trial medians in milliseconds.
+
+| Positions | 1 worker before | 1 worker after | 4 workers before | 4 workers after |
+|---|---:|---:|---:|---:|
+| Equal | 1.400 | 1.502 | 0.802 | 0.880 |
+| Last position differs | 2.754 | 2.816 | 1.947 | 2.095 |
+| Disjoint | 4.340 | 4.319 | 2.931 | 3.027 |
+
+The earlier prototype lost time when pruning began late. The final
+collector fixes that case and keeps the large single-block improvements.
+The extra work or code growth affecting addition still needs isolation.

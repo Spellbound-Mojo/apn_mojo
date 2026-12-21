@@ -1,7 +1,7 @@
 """Merge sparse coordinates in logical order without walking implicit runs."""
 
 from std.collections import Array
-from std.memory import ArcPointer
+from std.memory import ArcPointer, unsafe_memcmp
 from std.sys import size_of
 from ..common._sizes import _checked_count, _checked_sum
 from ._parallel import _ElementErrors
@@ -124,6 +124,17 @@ struct _Expansion(Movable):
         return _Position(indices[slot] + self.shift, slot)
 
 
+def _same_indices(left: List[Int], right: List[Int]) -> Bool:
+    """Check equality of two contiguous lists of flat positions."""
+    if len(left) != len(right):
+        return False
+    if not len(left):
+        return True
+    # SAFETY: Both lists stay borrowed and contain len(left) initialized
+    # Int elements. Each Int value has a unique bit representation.
+    return unsafe_memcmp(left.unsafe_ptr(), right.unsafe_ptr(), len(left)) == 0
+
+
 struct _Alignment[width: Int](Copyable, _ElementErrors):
     """Shared positions for matching inputs, otherwise one row per distinct exception."""
 
@@ -168,8 +179,8 @@ struct _Alignment[width: Int](Copyable, _ElementErrors):
         _ = _checked_count(count, size_of[Self.Row]())
 
         # Equal flat positions imply equal view slots only without expansion.
-        if column and self.shared and (data.size != self.size or self.first[].indices != data.indices()):
-            self.shared = False
+        if column and self.shared:
+            self.shared = data.size == self.size and _same_indices(self.first[].indices, data.indices())
 
     def merge(
         mut self, column: Int, shape: List[Int], size: Int, indices: List[Int],
@@ -179,7 +190,7 @@ struct _Alignment[width: Int](Copyable, _ElementErrors):
             return
         # Seed the union from the first unexpanded operand. Later operands
         # with these positions can populate their columns in place.
-        if self.size == size and (not len(self.merged) or self.merged == indices):
+        if self.size == size and (not len(self.merged) or _same_indices(self.merged, indices)):
             if not len(self.merged):
                 self.merged = indices.copy()
                 self.slots = List[Self.Row](length=len(indices), fill=Self.Row())

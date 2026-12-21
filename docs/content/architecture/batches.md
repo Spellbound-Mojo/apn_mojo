@@ -119,6 +119,14 @@ The limit excludes heap storage owned by the numbers, the coordinate plan
 and the output lists. A fully explicit input lets the collector reserve
 the exact output length.
 
+When a scalar output with a fill fits in one block and every exception
+survives pruning, the collector removes the fill slot and transfers the
+block's value list directly to the result. It copies the sorted positions
+in view order. The value list can retain one spare slot for the removed
+fill. If pruning begins partway through a block, the collector copies
+the known surviving prefix once and resumes comparison after the first
+rejected exception. The representative fill never counts as an exception.
+
 For a scalar output spanning several blocks, a long prefix can survive
 pruning intact. The collector takes ownership of these blocks and uses
 the original indices until it knows how much space to reserve. Once
@@ -189,7 +197,10 @@ the checked output length and writes the positions and values directly.
 
 When every sparse operand already has the output size and the same sorted
 positions, the plan shares the first input's coordinates and first gap.
-It needs no merged index or slot rows. The exception at ordinal `i` uses
+The planner compares the lengths and then the contiguous integer buffers.
+Only equality matters. The incoming positions and each intermediate union
+use the same check. The plan needs no merged index or slot rows when all
+positions agree. The exception at ordinal `i` uses
 slot `i` in each input view. Each view resolves its own slot to a value,
 so a transpose can share the positions even if its value order differs.
 

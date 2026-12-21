@@ -152,7 +152,7 @@ def _nested_broadcast(samples: Int) raises:
     assert_equal(x.stored_count(), 512)
 
 
-def _arities(n: Int, samples: Int) raises:
+def _arities(n: Int, samples: Int, *, plans: Bool = True) raises:
     # The operands share positions to isolate the cost of the slot rows.
     var indices = List[Int](capacity=n)
     for i in range(n):
@@ -168,23 +168,24 @@ def _arities(n: Int, samples: Int) raises:
     )
     var zero = Integer(0)
     for i in range(samples):
+        if plans:
+            var start = _start()
+            var triple = _align((x, lower, upper))
+            _stop(start, "ternary-alignment", n, i)
+            assert_equal(triple.gap, 1)
+            start = _start()
+            var mixed = _align((x, zero, upper))
+            _stop(start, "mixed-ternary-alignment", n, i)
+            assert_equal(mixed.gap, 1)
+            start = _start()
+            var four = _align((x, lower, upper, x))
+            _stop(start, "quaternary-alignment", n, i)
+            assert_equal(four.gap, 1)
+            start = _start()
+            var two = _align((zero, x, zero, upper))
+            _stop(start, "mixed-quaternary-alignment", n, i)
+            assert_equal(two.gap, 1)
         var t = _start()
-        var triple = _align((x, lower, upper))
-        _stop(t, "ternary-alignment", n, i)
-        assert_equal(triple.gap, 1)
-        t = _start()
-        var mixed = _align((x, zero, upper))
-        _stop(t, "mixed-ternary-alignment", n, i)
-        assert_equal(mixed.gap, 1)
-        t = _start()
-        var four = _align((x, lower, upper, x))
-        _stop(t, "quaternary-alignment", n, i)
-        assert_equal(four.gap, 1)
-        t = _start()
-        var two = _align((zero, x, zero, upper))
-        _stop(t, "mixed-quaternary-alignment", n, i)
-        assert_equal(two.gap, 1)
-        t = _start()
         var clipped = clip(x, lower, upper)
         _stop(t, "clip", n, i)
         assert_equal(clipped.stored_count(), n)
@@ -228,6 +229,9 @@ def _four_inputs(samples: Int) raises:
 def main() raises:
     set_num_threads(Int(argv()[1]))
     var samples = Int(argv()[2])
+    if len(argv()) == 5 and argv()[3] == "clip":
+        _arities(Int(argv()[4]), samples, plans=False)
+        return
     if len(argv()) == 4 and argv()[3] == "prefix":
         for keep in [0, 1, 14561, 14562, 14563, 29124, 29125, 32768, 65536, 72814, 100000, 131072]:
             _mostly_pruned(131072, samples, prefix=keep)

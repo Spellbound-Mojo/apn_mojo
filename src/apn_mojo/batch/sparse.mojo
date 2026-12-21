@@ -560,15 +560,18 @@ def _component[
 
 def _append_block[
     V: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, field: Int,
-](mut out_data: _Entries[R], indices: List[Int], gap: Int, start: Int, mapped: _Values[V]) raises:
-    """Remove the inserted fill slot when translating both range bounds."""
+](
+    mut out_data: _Entries[R], indices: List[Int], gap: Int, start: Int, mapped: _Values[V],
+    *, skip: Int = 0,
+) raises:
+    """Translate bounds past the fill, skipping any processed exceptions."""
     var end = start + len(mapped)
     if start == 0 and gap == out_data.size:
         # Without a fill every mapped value is retained.
         out_data.reserve(len(indices))
     if start <= gap < end:
         out_data.fill = _component[R, field](mapped[gap - start])
-    var first = start - Int(start > gap)
+    var first = start - Int(start > gap) + skip
     var stop = end - Int(end > gap)
     for i in range(first, stop):
         out_data.append(indices[i], _component[R, field](mapped[_work_index(i, gap) - start]))
@@ -630,8 +633,7 @@ def _flush_prefix[R: _BatchElement & ImplicitlyCopyable & Deinitable](
         while capacity < count:
             capacity *= 2
     out_data.reserve(capacity)
-    for i in range(count):
-        out_data.indices.append(indices[i])
+    out_data.indices.extend(ImmSpan(indices)[:count])
     for var block in blocks^:
         out_data.values.extend(block^)
     blocks = List[List[R]]()
@@ -648,15 +650,26 @@ def _retain_prefix[R: _BatchElement & ImplicitlyCopyable & Deinitable](
         out_data.fill = mapped[gap - start]
     for j in range(len(mapped)):
         if start + j != gap and mapped[j].same_representation(out_data.fill.value()):
-            if len(blocks):
-                _flush_prefix(out_data, blocks, indices, start - Int(start > gap))
-            _append_block[0](out_data, indices, gap, start, mapped)
+            # Every earlier exception survived. Copy their coordinates once
+            # and resume normal pruning just past this first rejected slot.
+            var first = start - Int(start > gap)
+            var rejected = start + j - Int(start + j > gap)
+            if rejected:
+                _flush_prefix(out_data, blocks, indices, rejected)
+                for i in range(first, rejected):
+                    out_data.values.append(mapped[_work_index(i, gap) - start])
+            _append_block[0](out_data, indices, gap, start, mapped, skip=rejected - first + 1)
             return
     # These values are all part of the output. Transfer ownership instead
     # of copying each number and then releasing the original on its worker.
     var block = mapped^.take_list()
     if has_fill:
         _ = block.pop(gap - start)
+    if start == 0 and len(block) == len(indices):
+        # Every exception survived in one block, already in view order.
+        out_data.indices = indices.copy()
+        out_data.values = block^
+        return
     blocks.append(block^)
     var retained = end - Int(end > gap)
     if retained > len(indices) // 2:
@@ -699,7 +712,7 @@ def _map_blocks[
             _append_block[0](first, indices, gap, start, mapped)
             _append_block[1](second.value(), indices, gap, start, mapped)
         else:
-            if (start == 0 and count > limit and gap < size) or len(prefix):
+            if (start == 0 and gap < size and count > 1) or len(prefix):
                 _retain_prefix(first, prefix, indices, gap, start, rebind_var[_Values[R]](mapped^))
             else:
                 _append_block[0](first, indices, gap, start, mapped)

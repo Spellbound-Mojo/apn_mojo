@@ -234,6 +234,58 @@ def test_alignment_requires_all_positions_to_match_without_expansion() raises:
         assert_equal(result[i], x[i] + row[i % 2])
 
 
+def test_alignment_checks_the_last_coordinate_in_full() raises:
+    # The last position differs only in a high byte of the final Int.
+    var high = 1 << 40
+    var positions: List[Int] = [0, 1, 3, 5, 8, 13, 21, 34, 55]
+    var values = List[Integer](length=len(positions), fill=3)
+    var a = SparseBatch[Integer](shape=[high + 56], fill=0, indices=positions, values=values)
+    positions[8] += high
+    var b = SparseBatch[Integer](shape=a.shape(), fill=0, indices=positions, values=values)
+    var result = math.add(a, b)
+    assert_equal(result.stored_count(), 10)
+    assert_equal(result[34], Integer(6))
+    assert_equal(result[55], Integer(3))
+    assert_equal(result[high + 55], Integer(3))
+
+
+def test_clip_collection_across_the_block_boundary() raises:
+    comptime limit = 1_048_576 // size_of[Integer]()
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            for n in [limit - 1, limit, limit + 1]:
+                var gap = n // 2
+                var indices = List[Int](capacity=n)
+                for i in range(n):
+                    indices.append(i + Int(i >= gap))
+                var values = List[Integer](length=n, fill=2)
+                values[gap] = 5
+                values[n - 1] = -2
+                var x = SparseBatch[Integer](shape=[n + 1], fill=-1, indices=indices, values=values)
+                var lower = SparseBatch[Integer](
+                    shape=x.shape(), fill=0, indices=indices, values=List[Integer](length=n, fill=1),
+                )
+                var upper = SparseBatch[Integer](
+                    shape=x.shape(), fill=4, indices=indices, values=List[Integer](length=n, fill=3),
+                )
+                var all_kept = math.clip(x, lower, upper)
+                assert_equal(all_kept.indices(), indices)
+                assert_equal(all_kept[gap - 1], Integer(2))
+                assert_equal(all_kept[gap], Integer(0))
+                assert_equal(all_kept[gap + 1], Integer(3))
+                assert_equal(all_kept[n], Integer(1))
+                # A scalar lower bound makes just the last result equal the fill.
+                var pruned = math.clip(x, Integer(0), upper)
+                assert_equal(pruned.stored_count(), n - 1)
+                assert_equal(pruned[gap + 1], Integer(3))
+                assert_equal(pruned[n], Integer(0))
+                assert_equal(x[n], Integer(-2))
+    finally:
+        set_num_threads(old)
+
+
 def test_shared_positions_report_failures_at_the_logical_index() raises:
     var a = SparseBatch[Integer](shape=[2, 3], fill=1, indices=[0, 4], values=[2, 3])
     var b = SparseBatch[Integer](shape=a.shape(), fill=1, indices=[0, 4], values=[2, 0])

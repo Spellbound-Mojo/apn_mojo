@@ -17,6 +17,34 @@ def allocations(directory):
     return result
 
 
+def compare_clip(old, new):
+    """Alternate driver order and compare medians across the Integer block boundary."""
+    print("workers stored case old_us new_us faster_pairs")
+    with (new / "clip_timings").open("w") as raw:
+        for workers, cpus in [(1, os.getenv("CPU", "2")), (4, os.getenv("CPUS", "0-3"))]:
+            for n in (64, 8192, 65535, 65536, 65537, 131072, 196608):
+                runs = defaultdict(list)
+                versions = [("old", old), ("new", new)]
+                for trial in range(8):
+                    for version, path in versions:
+                        cmd = ["taskset", "-c", cpus, path / "time", str(workers), "22", "clip", str(n)]
+                        samples = defaultdict(list)
+                        for line in subprocess.check_output(cmd, text=True).splitlines():
+                            case, count, sample, _, _, ns = line.split()
+                            print(trial, version, workers, line, file=raw)
+                            assert int(count) == n
+                            if int(sample) >= 2:
+                                samples[case].append(int(ns))
+                        for case in ("clip", "mixed-clip"):
+                            assert len(samples[case]) == 20
+                            runs[case, version].append(median(samples[case]))
+                    versions.reverse()
+                for case in ("clip", "mixed-clip"):
+                    a, b = runs[case, "old"], runs[case, "new"]
+                    wins = sum(y < x for x, y in zip(a, b))
+                    print(workers, n, case, round(median(a) / 1000, 2), round(median(b) / 1000, 2), wins)
+
+
 def compare(old, new):
     before, after = allocations(old), allocations(new)
     assert len(before) == 37 and before.keys() == after.keys()
@@ -43,6 +71,11 @@ def compare(old, new):
             # Identical coordinates can reuse the input positions.
             minimum = 24 * int(count) if case in ("alignment", "nested-alignment") else 8
             assert minimum <= new_live <= live, (case, count, live, new_live)
+        elif case in ("keep", "clip", "mixed-clip", "hyp2f1") and int(count) <= 4096:
+            # The single retained block can keep the removed fill's slot.
+            # Float and Integer sizes here are for the Linux x86-64 driver.
+            width = 72 if case in ("keep", "hyp2f1") else 16
+            assert new_live in (live, live + width), (case, count, live, new_live)
         else:
             assert live == new_live, (case, count, live, new_live)
         row = []
@@ -55,4 +88,7 @@ def compare(old, new):
 
 
 if __name__ == "__main__":
-    compare(Path(sys.argv[1]), Path(sys.argv[2]))
+    if len(sys.argv) == 4 and sys.argv[3] == "--clip":
+        compare_clip(Path(sys.argv[1]), Path(sys.argv[2]))
+    else:
+        compare(Path(sys.argv[1]), Path(sys.argv[2]))
