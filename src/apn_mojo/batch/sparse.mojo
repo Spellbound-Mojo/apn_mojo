@@ -587,20 +587,34 @@ comptime _NumericResult[R: _BatchElement & ImplicitlyCopyable & Deinitable, pair
 )
 
 
-def _late_fill[K: _ElementKernel, E: _ElementErrors](
-    job: K.Job, errors: E, gap: Int, limit: Int,
-) raises -> K.Element:
+# Keep the kernel specialization out of the collector. A block and any
+# diagnostic replay use the same callback with (job, errors, start, length).
+comptime _BlockEvaluator[
+    J: Copyable & Deinitable, E: _ElementErrors, V: ImplicitlyCopyable & Deinitable,
+] = def(J, E, Int, Int, /) raises thin -> _Values[V]
+
+
+def _evaluate_block[K: _ElementKernel, E: _ElementErrors](
+    job: K.Job, errors: E, start: Int, length: Int, /,
+) raises -> _Values[K.Element]:
+    return _execute_values[K](job, length, errors, start=start)
+
+
+def _late_fill[J: Copyable & Deinitable, E: _ElementErrors, V: ImplicitlyCopyable & Deinitable](
+    job: J, errors: E, gap: Int, limit: Int,
+    evaluate: _BlockEvaluator[J, E, V],
+) raises -> V:
     """Evaluate a pure fill once without keeping its whole prefix alive.
 
     A failing fill must yield to an earlier error. Run just the prefix in
     that case, discarding each successful block before visiting the next.
     """
     try:
-        var mapped = _execute_values[K](job, 1, errors, start=gap)
+        var mapped = evaluate(job, errors, gap, 1)
         return mapped[0]
     except error:
         for start in range(0, gap, limit):
-            _ = _execute_values[K](job, min(limit, gap - start), errors, start=start)
+            _ = evaluate(job, errors, start, min(limit, gap - start))
         raise error^
 
 
@@ -649,15 +663,19 @@ def _retain_prefix[R: _BatchElement & ImplicitlyCopyable & Deinitable](
         _flush_prefix(out_data, blocks, indices, retained)
 
 
-def _map_blocks[K: _ElementKernel, R: _BatchElement & ImplicitlyCopyable & Deinitable, pair: Bool, E: _ElementErrors](
-    job: K.Job, errors: E, shape: List[Int], size: Int, indices: List[Int], gap: Int,
+def _map_blocks[
+    R: _BatchElement & ImplicitlyCopyable & Deinitable, pair: Bool, J: Copyable & Deinitable,
+    E: _ElementErrors, V: ImplicitlyCopyable & Deinitable,
+](
+    job: J, errors: E, shape: List[Int], size: Int, indices: List[Int], gap: Int,
+    evaluate: _BlockEvaluator[J, E, V],
 ) raises -> _NumericResult[R, pair]:
     """Collect independent outputs from one evaluation of each block.
 
     Limit inline staging to 1 MiB. Scalar payloads, final exception lists
     and any coordinate alignment are separate from this budget.
     """
-    comptime limit = max(1, 1_048_576 // size_of[K.Element]())
+    comptime limit = max(1, 1_048_576 // size_of[V]())
     var count = _work_count(len(indices), gap, size)
     var first = _Entries[R](shape.copy(), None)
     var second: Optional[_Entries[R]] = None
@@ -667,7 +685,7 @@ def _map_blocks[K: _ElementKernel, R: _BatchElement & ImplicitlyCopyable & Deini
     # prefix precedes it, fetch the fill and skip its slot in the loop.
     var late = limit <= gap < size
     if late:
-        var fill = _late_fill[K](job, errors, gap, limit)
+        var fill = _late_fill(job, errors, gap, limit, evaluate)
         first.fill = _component[R, 0](fill)
         comptime if pair:
             second.value().fill = _component[R, 1](fill)
@@ -676,7 +694,7 @@ def _map_blocks[K: _ElementKernel, R: _BatchElement & ImplicitlyCopyable & Deini
     while start < count:
         var stop = gap if late and start < gap else count
         var length = min(stop - start, limit)
-        var mapped = _execute_values[K](job, length, errors, start=start)
+        var mapped = evaluate(job, errors, start, length)
         comptime if pair:
             _append_block[0](first, indices, gap, start, mapped)
             _append_block[1](second.value(), indices, gap, start, mapped)
@@ -703,21 +721,35 @@ def _map_numeric[
     comptime V = Tuple[R, R] if pair else R
     var job = _SparseCall[E, C](source, context)
     ref data = source._data[]
-    return _map_blocks[_IndexedKernel[_apply[E, T, C, V, function]], R, pair](
-        job, job, data.shape, data.size, data.indices(), data.gap,
+    comptime K = _IndexedKernel[_apply[E, T, C, V, function]]
+    return _map_blocks[R, pair](
+        job, job, data.shape, data.size, data.indices(), data.gap, _evaluate_block[K, type_of(job)],
     )
 
 
 @always_inline
 def _apply_aligned[
-    width: Int, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    shared: Bool, width: Int, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
     function: def(_AlignedSlots[width], /, *, context: C) raises thin -> R,
 ](job: Tuple[_Alignment[width], C], index: Int) raises -> R:
     ref plan = job[0]
-    var row = _AlignedSlots[width]()
     if case .some(slot) = _work_slot(index, plan.gap):
-        row = _AlignedSlots[width](slot) if plan.shared else plan.slots[slot]
-    return function(row, context=job[1])
+        comptime if shared:
+            return function(_AlignedSlots[width](slot), context=job[1])
+        else:
+            return function(plan.slots[slot], context=job[1])
+    return function(_AlignedSlots[width](), context=job[1])
+
+
+def _evaluate_aligned[
+    width: Int, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(_AlignedSlots[width], /, *, context: C) raises thin -> R,
+](job: Tuple[_Alignment[width], C], plan: _Alignment[width], start: Int, length: Int, /) raises -> _Values[R]:
+    comptime Shared = _IndexedKernel[_apply_aligned[True, width, C, R, function]]
+    comptime Merged = _IndexedKernel[_apply_aligned[False, width, C, R, function]]
+    if plan.shared:
+        return _execute_values[Shared](job, length, plan, start=start)
+    return _execute_values[Merged](job, length, plan, start=start)
 
 
 def _map_aligned[
@@ -726,8 +758,9 @@ def _map_aligned[
 ](var alignment: _Alignment[width], context: C) raises -> SparseBatch[R]:
     var job = (alignment^, context)
     ref plan = job[0]
-    return _map_blocks[_IndexedKernel[_apply_aligned[width, C, R, function]], R, False](
-        job, plan, plan.shape, plan.size, plan.indices(), plan.gap,
+    comptime evaluate = _evaluate_aligned[width, C, R, function]
+    return _map_blocks[R, False](
+        job, plan, plan.shape, plan.size, plan.indices(), plan.gap, evaluate,
     )
 
 

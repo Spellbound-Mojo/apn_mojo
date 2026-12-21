@@ -355,6 +355,36 @@ def test_parallel_failure_after_gap_and_recovery() raises:
         set_num_threads(old)
 
 
+def test_late_fill_replays_with_the_selected_alignment() raises:
+    # The first implicit coordinate follows a whole block of Rational results.
+    comptime gap = 1_048_576 // size_of[Rational]() + 3
+    var indices = List[Int](capacity=gap + 1)
+    for i in range(gap):
+        indices.append(i)
+    indices.append(gap + 1)
+    var x = SparseBatch[Integer](
+        shape=[gap + 2], fill=1, indices=indices, values=List[Integer](length=gap + 1, fill=2),
+    )
+    var values = List[Integer](length=gap + 1, fill=1)
+    var same = SparseBatch[Integer](shape=x.shape(), fill=0, indices=indices, values=values)
+    # A missing divisor in the prefix must take precedence over the late fill.
+    values[gap - 1] = 0
+    var merged = SparseBatch[Integer](shape=x.shape(), fill=0, indices=indices, values=values)
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            with assert_raises(contains=String("mapped index ", gap, ":")):
+                _ = math.divide(x, same)
+            with assert_raises(contains=String("mapped index ", gap - 1, ":")):
+                _ = math.divide(x, merged)
+            var recovered = math.divide(x, x)
+            assert_equal(recovered.stored_count(), 0)
+            assert_equal(recovered[gap + 1], Rational(1))
+    finally:
+        set_num_threads(old)
+
+
 def test_broadcast_error_in_later_block() raises:
     var columns = List[Int]()
     for i in range(512):

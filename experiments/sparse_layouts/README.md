@@ -430,7 +430,101 @@ before entering the block loop. In a 60-call comparison on the same
 host, disjoint addition took 4.56 ms on the baseline, 4.99 ms with the
 shared mapper and 4.38 ms in the prototype. The prototype also produced
 two specialized copies of the block path. Its stripped addition driver
-grew from 104,504 to 116,792 bytes. This implementation keeps one mapper
-and accepts the measured cost for disjoint inputs. A narrower experiment
-could dispatch at the point where a block is evaluated while keeping
-collection and pruning common.
+grew from 104,504 to 116,792 bytes. Revision `1f465e3` kept one mapper
+and accepted this cost for disjoint inputs.
+
+
+## Selecting a slot reader per block
+
+The aligned evaluator checks the layout at the start of a block and
+passes a specialized reader to the existing executor. A late fill and
+its diagnostic replay use this same evaluator. The collector and the
+pruning logic stay independent of the row format.
+
+### Reproduce the addition comparison
+
+The [addition driver](add.mojo) uses 65,536 Integer exceptions per input.
+The first operand stores every third position. The second has identical
+positions, moves just its last position forward by one, or moves them all
+forward by one. Each call checks the output count and two values outside
+the timed interval. Run from the project root on idle Linux CPUs.
+
+```bash
+out=build/sparse_add
+for rev in 7934264 1f465e3; do
+    mkdir -p "$out/$rev"
+    git archive "$rev" src | tar -xf - -C "$out/$rev"
+done
+for rev in 7934264 1f465e3 current; do
+    source_dir="$out/$rev/src"
+    if [ "$rev" = current ]; then source_dir=src; fi
+    pixi run --locked mojo build -O3 -j3 --fp-mode=contract=off --Werror \
+        -I "$source_dir" experiments/sparse_layouts/add.mojo -o "$out/add-$rev"
+    strip -o "$out/stripped-$rev" "$out/add-$rev"
+    wc -c "$out/stripped-$rev"
+done
+CPU=2 CPUS=0-3 python3 experiments/sparse_layouts/add_report.py \
+    "$out/add-7934264" "$out/add-1f465e3" "$out/add-current"
+```
+
+The [report](add_report.py) rotates executable order in both directions.
+With three versions each median includes 120 calls per case, discarding
+two warmups per run. The first revision always allocated rows. The second
+introduced coordinate sharing and checked the layout at each position.
+The current version selects a reader at the start of each block.
+
+### Results on High-RAM Colab Linux x86-64
+
+The builds used locked Mojo 1.3.0. The table gives milliseconds per
+addition on the same runtime, with inputs constructed before timing.
+
+| Workers | Positions | Fixed rows (`7934264`) | Per position (`1f465e3`) | Per block |
+|---:|---|---:|---:|---:|
+| 1 | Equal | 1.894 | 1.684 | 1.388 |
+| 1 | Last position differs | 2.646 | 2.745 | 2.560 |
+| 1 | Disjoint | 4.237 | 4.446 | 4.046 |
+| 4 | Equal | 1.169 | 0.801 | 0.770 |
+| 4 | Last position differs | 1.880 | 1.815 | 1.763 |
+| 4 | Disjoint | 2.743 | 2.552 | 2.516 |
+
+The stripped addition executable grew from 120,888 to 124,984 bytes.
+In the earlier disjoint-only driver the stripped sizes were 104,504
+bytes for the per-position version, 112,696 for block dispatch and
+116,792 for two versions of the whole block loop. In an 80-call run on
+one worker, disjoint addition took 4.65, 4.08 and 3.98 ms respectively.
+Specializing the whole loop took more space for a small extra gain.
+
+Use `1f465e3` in the collection commands above to repeat the other
+comparisons. The stripped collection driver grew from 2,660,408 to
+2,684,984 bytes (0.9%). Peak and retained allocations matched for all
+37 collection cases and all 12 retained-prefix cases. Matching positions
+still share the input coordinates.
+
+In a second addition run we alternated the order of `1f465e3` and the
+block version for 12 pairs. Each trial used two warmups and 20 timed
+calls. Taking the median of trial medians, one-worker disjoint addition
+fell from 4.455 to 4.048 ms (9.1%). All three one-worker cases improved
+in every pair. Four-worker disjoint addition was effectively flat
+(2.625 to 2.648 ms, faster in 7 of 12 pairs).
+
+### Effects on other operations
+
+These collection driver medians are in milliseconds. The cases use
+131,072 positions except for `hyp2f1`, which uses 1,024.
+
+| Case | 1 worker, per position | 1 worker, per block | 4 workers, per position | 4 workers, per block |
+|---|---:|---:|---:|---:|
+| Broadcast add | 4.802 | 4.703 | 2.898 | 3.070 |
+| Broadcast multiply with pruning | 5.134 | 5.358 | 4.453 | 4.578 |
+| Sparse `clip` | 3.395 | 3.760 | 1.856 | 2.159 |
+| Mixed `clip` | 3.296 | 3.442 | 1.707 | 1.931 |
+| `hyp2f1` | 2.735 | 2.642 | 1.382 | 1.290 |
+
+We repeated the two large `clip` cases in isolation for ten alternating
+pairs, with one warmup and 17 timed calls per trial. On four workers the
+median of trial medians rose from 2.026 to 2.127 ms for sparse inputs
+(5.0%) and from 1.784 to 1.949 ms for mixed inputs (9.3%). The slowdown
+also appeared in five of six paired runs of the full collection driver
+for each case. One-worker results varied with the workload. In isolation
+sparse `clip` went from 3.452 to 3.469 ms and mixed `clip` from 3.108
+to 2.982 ms.

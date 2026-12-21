@@ -207,10 +207,12 @@ the planner writes its column directly into the existing rows. Work and
 storage scale with represented positions and rank, including broadcast
 repetitions.
 
-The same block loop covers the merged positions and, when needed, a single
-representative for the first gap. The existing scalar kernel and output
-collector handle promotion, errors and pruning. Mixed dense and sparse
-arguments require [explicit conversion](../tutorial/batches.md#combining-sparse-batches).
+At the start of each block, the evaluator selects a slot reader for shared
+positions or merged rows. Each reader uses the same executor and scalar
+kernel. The reader knows its layout at compile time, so the inner loop
+needs no layout test. Both layouts share first-gap handling, error replay,
+output collection and pruning. Mixed dense and sparse arguments require
+[explicit conversion](../tutorial/batches.md#combining-sparse-batches).
 
 ## Operator rules
 
