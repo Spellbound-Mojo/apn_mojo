@@ -757,9 +757,17 @@ def _float_power[
     return _shape_like(result^, shape)
 
 
-trait _BatchShape(ImplicitlyCopyable, Sized):
-    """A batch of any family; its rank and shape are runtime values."""
+from ..common._traits import _MathInput
+
+
+trait _UnaryBatch(ImplicitlyCopyable, Deinitable, _MathInput):
+    """An input to elementwise unary math, independent of its storage."""
+
     comptime Element: ImplicitlyCopyable & Deinitable
+
+
+trait _BatchShape(_UnaryBatch, Sized):
+    """Dense inputs expose the layout needed by vmap."""
 
     def ndim(self) -> Int: ...
 

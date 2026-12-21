@@ -3,7 +3,7 @@
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from apn_mojo import (
     ArithmeticContext, Ball, Batch, Complex, ComplexBall, Float, FloatFormat,
-    Integer, Rational, add, atan2, batch, cos, exp, float, reciprocal, sin,
+    Integer, Rational, SparseBatch, add, atan2, batch, clip, cos, exp, float, pow_int, reciprocal, sin,
     sin_cos, vmap,
 )
 
@@ -30,6 +30,25 @@ def test_scalar_results_require_no_type_hints() raises:
     assert_equal(r, rounded)
     with assert_raises():
         _ = sin(Integer(1))
+
+
+def test_operand_keywords_are_shared_across_storage_types() raises:
+    var c = ArithmeticContext(format=FloatFormat.binary64())
+    var x = Float(2, context=c)
+    var dense = Batch[Float]([x])
+    var sparse = SparseBatch[Float](shape=[3], fill=x)
+    var expected = sin(value=x, context=c)
+    assert_equal(sin(value=dense, context=c)[0], expected)
+    assert_equal(sin(value=sparse, context=c)[1], expected)
+    assert_equal(batch.sin(value=dense, context=c)[0], expected)
+    assert_equal(batch.sin(value=sparse, context=c)[2], expected)
+    var total = add(left=x, right=x, context=c)
+    assert_equal(add(left=dense, right=x, context=c)[0], total)
+    assert_equal(add(left=x, right=sparse, context=c)[0], total)
+    assert_equal(batch.add(left=sparse, right=x, context=c)[1], total)
+    assert_equal(clip(value=dense, a_min=x, a_max=total)[0], x)
+    assert_equal(batch.clip(value=sparse, a_min=x, a_max=total)[0], x)
+    assert_equal(pow_int(value=sparse, exponent=Integer(2), context=c)[0], total)
 
 
 def test_one_expression_across_ranks() raises:

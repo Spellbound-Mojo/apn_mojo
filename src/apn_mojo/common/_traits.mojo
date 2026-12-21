@@ -1,7 +1,12 @@
 """Marker traits shared by every numeric family; no numeric dependencies."""
 
 
-trait _MapArgument:
+trait _MathInput:
+    """An operand for lifted math. Only _MapArgument values can enter dense vmap."""
+    pass
+
+
+trait _MapArgument(_MathInput):
     """A value mapping accepts as an argument: a library number, batch, mask, Bool or literal.
 
     Library types declare it directly: conformance added only through

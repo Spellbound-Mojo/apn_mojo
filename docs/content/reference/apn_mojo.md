@@ -4,6 +4,13 @@ Import common number types, arithmetic functions, reductions, `lift`, and
 integer `axpy` from the root package. For a function to pass to `vmap` or
 `lift`, use its single declaration in a family package.
 
+Use a single mathematical name across input types. For example, `sin(value=x)`
+returns a scalar for a scalar, a `Batch` for a dense batch and a `SparseBatch`
+for a sparse batch. A rank-zero batch stays a batch. See the
+[math function table](batch.md#numpy-style-functions) for the supported names
+and [sparse examples](../tutorial/batches.md#sparse-batches-with-a-fill-value)
+for the rules on implicit values.
+
 <!-- api: apn_mojo -->
 
 ## Lifting binary functions

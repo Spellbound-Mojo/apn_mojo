@@ -10,7 +10,10 @@ from ._parallel import _ElementErrors, _IndexedKernel, _execute_values
 from .mapping import _Context, _flat_failure, _scalar_argument, _without_context
 from ._values import _Values
 from .shape_errors import shape_size
-from .value import Batch, _coordinates
+from .value import Batch, _UnaryBatch, _coordinates
+from .sparse_mask import SparseMask, _Exceptions, _check_position
+from ..float.value import Float
+from ..complex.value import Complex
 
 
 struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
@@ -44,7 +47,7 @@ struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
             self.gap += 1
 
 
-struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](ImplicitlyCopyable, Sized):
+struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBatch, Sized):
     """A tensor storing one fill value and the positions that differ from it.
 
     Positions are zero-based flat indices in row-major order. A single
@@ -55,6 +58,8 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](Implicitl
     Parameters:
         T: A numeric Batch element type.
     """
+
+    comptime Element = Self.T
 
     var _data: ArcPointer[_Entries[Self.T]]
 
@@ -85,13 +90,77 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](Implicitl
         var previous = -1
         for i in range(len(indices)):
             var at = indices[i]
-            if at < 0 or at >= data.size:
-                raise Error("Sparse index outside the logical shape.")
-            if at <= previous:
-                raise Error("Sparse indices must be strictly increasing.")
+            _check_position(at, previous, data.size)
             previous = at
             data.append(at, values[i])
         self = Self(_entries=data^)
+
+    def is_zero(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
+        """Test which elements are zero.
+
+        Returns:
+            A sparse Boolean mask of the same shape, including the implicit positions.
+
+        Raises:
+            If storage for the mapped entries exceeds the addressable size.
+        """
+        comptime if Self.T == Complex:
+            return sparse_map[Complex.is_zero](self)
+        else:
+            return sparse_map[Float.is_zero](self)
+
+    def is_finite(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
+        """Test which elements are finite.
+
+        Returns:
+            A sparse Boolean mask of the same shape, including the implicit positions.
+
+        Raises:
+            If storage for the mapped entries exceeds the addressable size.
+        """
+        comptime if Self.T == Complex:
+            return sparse_map[Complex.is_finite](self)
+        else:
+            return sparse_map[Float.is_finite](self)
+
+    def is_infinite(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
+        """Test which elements are infinite.
+
+        Returns:
+            A sparse Boolean mask of the same shape, including the implicit positions.
+
+        Raises:
+            If storage for the mapped entries exceeds the addressable size.
+        """
+        comptime if Self.T == Complex:
+            return sparse_map[Complex.is_infinite](self)
+        else:
+            return sparse_map[Float.is_infinite](self)
+
+    def is_nan(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
+        """Test which elements are NaN.
+
+        Returns:
+            A sparse Boolean mask of the same shape, including the implicit positions.
+
+        Raises:
+            If storage for the mapped entries exceeds the addressable size.
+        """
+        comptime if Self.T == Complex:
+            return sparse_map[Complex.is_nan](self)
+        else:
+            return sparse_map[Float.is_nan](self)
+
+    def signbit(self) raises -> SparseMask where Self.T == Float:
+        """Find elements with the sign bit set, including negative zero.
+
+        Returns:
+            A sparse Boolean mask of the same shape, including the implicit positions.
+
+        Raises:
+            If storage for the mapped entries exceeds the addressable size.
+        """
+        return sparse_map[Float.signbit](self)
 
     @staticmethod
     def from_dense(source: Batch[Self.T], *, fill: Self.T) raises -> Self:
@@ -245,7 +314,7 @@ struct _SparseCall[
 
 def _apply[
     E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
     function: def(T, /, *, context: C) raises thin -> R,
 ](job: _SparseCall[E, C], index: Int) raises -> R:
     ref data = job.source._data[]
@@ -260,20 +329,45 @@ def _apply[
 
 def _map[
     E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable, R: ImplicitlyCopyable & Deinitable,
     function: def(T, /, *, context: C) raises thin -> R,
-](source: SparseBatch[E], context: C) raises -> SparseBatch[R]:
+](source: SparseBatch[E], context: C) raises -> _Values[R]:
     var job = _SparseCall[E, C](source, context)
     ref data = source._data[]
     var count = len(data.indices) + Int(data.gap < data.size)
-    var mapped = _execute_values[_IndexedKernel[_apply[E, T, C, R, function]]](job, count, job)
+    return _execute_values[_IndexedKernel[_apply[E, T, C, R, function]]](job, count, job)
+
+
+def _component[
+    V: ImplicitlyCopyable & Deinitable, //, R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
+](ref value: V) -> ref[value] R:
+    comptime if V == R:
+        comptime assert field == 0
+        return rebind[R](value)
+    else:
+        comptime assert V == Tuple[R, R]
+        return rebind[Tuple[R, R]](value)[field]
+
+
+def _collect[
+    E: _BatchElement & ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deinitable, //,
+    R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
+](source: SparseBatch[E], mapped: _Values[V]) raises -> SparseBatch[R]:
+    """Each output prunes against its own fill, using the same evaluated slots."""
+    ref data = source._data[]
     var fill = Optional[R]()
     if data.gap < data.size:
-        fill = mapped[data.gap]
+        fill = _component[R, field](mapped[data.gap])
     var out_data = _Entries[R](source.shape(), fill)
     for i in range(len(data.indices)):
-        out_data.append(data.indices[i], mapped[i if i < data.gap else i + 1])
+        out_data.append(data.indices[i], _component[R, field](mapped[i if i < data.gap else i + 1]))
     return SparseBatch[R](_entries=out_data^)
+
+
+def _collect_pair[
+    E: _BatchElement & ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
+](source: SparseBatch[E], mapped: _Values[Tuple[R, R]]) raises -> Tuple[SparseBatch[R], SparseBatch[R]]:
+    return (_collect[R, 0](source, mapped), _collect[R, 1](source, mapped))
 
 
 def sparse_map[
@@ -302,7 +396,8 @@ def sparse_map[
     Raises:
         On a checked size error or the earliest failing logical element.
     """
-    return _map[E, T, Bool, R, _without_context[T, R, function]](source, False)
+    var mapped = _map[E, T, Bool, R, _without_context[T, R, function]](source, False)
+    return _collect[R, 0](source, mapped)
 
 
 def sparse_map[
@@ -312,4 +407,59 @@ def sparse_map[
     function: def(T, /, *, context: C) raises thin -> R,
 ](source: SparseBatch[E], *, context: C = C()) raises -> SparseBatch[R] where _Context[C]:
     """Apply a pure unary function such as `float.sin` with its scalar context."""
-    return _map[E, T, C, R, function](source, context)
+    var mapped = _map[E, T, C, R, function](source, context)
+    return _collect[R, 0](source, mapped)
+
+
+def sparse_map[
+    E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
+    R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
+    function: def(T) raises thin -> Tuple[R, R],
+](source: SparseBatch[E]) raises -> Tuple[SparseBatch[R], SparseBatch[R]]:
+    """Map a scalar pair once per work item and compress the results independently."""
+    comptime Pair = Tuple[R, R]
+    var mapped = _map[E, T, Bool, Pair, _without_context[T, Pair, function]](source, False)
+    return _collect_pair(source, mapped)
+
+
+def sparse_map[
+    E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable,
+    R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
+    function: def(T, /, *, context: C) raises thin -> Tuple[R, R],
+](source: SparseBatch[E], *, context: C = C()) raises -> Tuple[SparseBatch[R], SparseBatch[R]] where _Context[C]:
+    """Map a scalar pair such as float.sin_cos using the supplied scalar context."""
+    var mapped = _map[E, T, C, Tuple[R, R], function](source, context)
+    return _collect_pair(source, mapped)
+
+
+def _collect_mask[E: _BatchElement & ImplicitlyCopyable & Deinitable, //](
+    source: SparseBatch[E], mapped: _Values[Bool],
+) raises -> SparseMask:
+    ref data = source._data[]
+    # A fully explicit input needs no extra call. Use False as the encoding
+    # default in that case, even when there are no positions.
+    var fill = mapped[data.gap] if data.gap < data.size else False
+    var indices = List[Int]()
+    for i in range(len(data.indices)):
+        if mapped[i if i < data.gap else i + 1] != fill:
+            _ = _checked_count(_checked_sum(len(indices), 1), size_of[Int]())
+            indices.append(data.indices[i])
+    return SparseMask(_exceptions=_Exceptions(source.shape(), data.size, indices^), fill=fill)
+
+
+def sparse_map[
+    E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, //,
+    function: def(T) raises thin -> Bool,
+](source: SparseBatch[E]) raises -> SparseMask:
+    """Lift a pure predicate over the same ordered work as numeric callbacks."""
+    return _collect_mask(source, _map[E, T, Bool, Bool, _without_context[T, Bool, function]](source, False))
+
+
+def sparse_map[
+    E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, //,
+    function: def(T, /, *, context: C) raises thin -> Bool,
+](source: SparseBatch[E], *, context: C = C()) raises -> SparseMask where _Context[C]:
+    """Lift a predicate with its scalar context."""
+    return _collect_mask(source, _map[E, T, C, Bool, function](source, context))

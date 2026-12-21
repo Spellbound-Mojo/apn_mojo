@@ -21,10 +21,18 @@ row-major order. The exceptions hold actual values, so a zero can be
 explicit. To compress an existing batch or a view, use
 `SparseBatch[Float].from_dense(xs, fill=Float(0))`.
 
-Pass a pure unary scalar function to `sparse_map`. For example, applying
-`exp` to a tensor with a zero fill gives a tensor with a fill of one.
-For exact inputs to a rounded function, supply the output context as in
-`sparse_map[float.sin](xs, context=c)`.
+Import `exp` from `apn_mojo` and call `exp(value=x)` just as you would for
+a scalar or dense input. A zero fill becomes one. For exact inputs to a
+rounded function, supply the output context as in `sin(value=x, context=c)`.
+You can put one sparse input in any operand position alongside scalars.
+For example, `subtract(left=one, right=x)` computes one minus each value.
+
+A pure unary callback passed to `sparse_map` can return a number, a pair of
+numbers of one family, or a Boolean. A pair produces two sparse batches,
+each with its own fill and exceptions. A predicate such as `x.is_zero()`
+returns a `SparseMask`. Its indices identify positions opposite to its Boolean
+fill. Negation with `~` shares those indices, and `count()`, `any()` and
+`all()` account for implicit positions without expanding them.
 
 <!-- example: docs/examples/batch_sparse.mojo -->
 
@@ -36,9 +44,10 @@ Compression distinguishes positive and negative zero and preserves each
 element's precision.
 
 Only call `to_dense()` when the whole tensor fits in memory. Pass
-`max_elements=` to reject a large expansion before allocating it. This
-first sparse interface supports scalar numeric results. For binary
-broadcasting, masks and reductions, explicitly materialize small inputs.
+`max_elements=` to reject a large expansion before allocating it. Combining sparse
+and dense operands or two sparse operands in a named operation requires
+explicit conversion. The same applies to dense reductions and selection
+with a dense mask. A rank-zero dense batch still counts as a batch.
 
 ## Snapshots and slicing
 
@@ -101,8 +110,8 @@ as `batch.exp(xs)`, `batch.atan2(ys, xs)`, `batch.where(xs > 0, xs, zero)`,
 reuse scalar arithmetic: Integer results stay exact, Float results round
 once, and balls enclose their results. Elementwise arguments broadcast over
 matching or size-one trailing dimensions, including one-element vectors.
-A scalar is shared by every element. Scalar functions remain available at
-the package root.
+A scalar is shared by every element. The same math functions are available
+at the package root, so `exp(xs)` and `batch.exp(xs)` use the same mapper.
 
 <!-- example: docs/examples/batch_functions.mojo -->
 

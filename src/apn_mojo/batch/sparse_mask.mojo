@@ -30,7 +30,16 @@ struct SparseMask(ImplicitlyCopyable, Sized):
     var _fill: Bool
 
     def __init__(out self, *, shape: List[Int], fill: Bool, indices: List[Int] = List[Int]()) raises:
-        """Each index is an exception to the fill. The positions must increase."""
+        """Create a mask with a common Boolean fill.
+
+        Args:
+            shape: Dimensions in logical axis order.
+            fill: The value at every position missing from `indices`.
+            indices: Strictly increasing flat positions where the value is inverted.
+
+        Raises:
+            If the shape, allocation size or positions are invalid.
+        """
         var size = shape_size(shape)
         _ = _checked_count(len(indices), size_of[Int]())
         var previous = -1
@@ -46,7 +55,18 @@ struct SparseMask(ImplicitlyCopyable, Sized):
 
     @staticmethod
     def from_dense(source: Mask, *, fill: Bool) raises -> Self:
-        """Compress a mask in logical row-major order."""
+        """Compress a dense mask in row-major order.
+
+        Args:
+            source: The dense mask to read.
+            fill: The value to leave implicit.
+
+        Returns:
+            A sparse mask of the same shape and values.
+
+        Raises:
+            If the exceptions exceed the addressable storage size.
+        """
         var indices = List[Int]()
         for i in range(len(source)):
             if source[i] != fill:
@@ -55,27 +75,56 @@ struct SparseMask(ImplicitlyCopyable, Sized):
         return Self(_exceptions=_Exceptions(source.shape(), len(source), indices^), fill=fill)
 
     def shape(self) -> List[Int]:
+        """Read the mask dimensions.
+
+        Returns:
+            A copy of the dimensions in logical axis order.
+        """
         return self._data[].shape.copy()
 
     def ndim(self) -> Int:
+        """Read the rank.
+
+        Returns:
+            The number of axes, including axes of length zero.
+        """
         return len(self._data[].shape)
 
     def __len__(self) -> Int:
         return self._data[].size
 
     def size(self) -> Int:
+        """Count all logical positions.
+
+        Returns:
+            The product of the dimensions, or one for a scalar.
+        """
         return len(self)
 
     def stored_count(self) -> Int:
+        """Count the stored exceptions.
+
+        Returns:
+            The number of positions whose value differs from the fill.
+        """
         return len(self._data[].indices)
 
     def fill_value(self) -> Optional[Bool]:
-        """No fill is used when every position is explicit."""
+        """Read the implicit Boolean value.
+
+        Returns:
+            The fill, or None for an empty or fully explicit mask.
+        """
         if self.stored_count() == len(self):
             return None
         return self._fill
 
     def indices(self) -> List[Int]:
+        """Read the exception positions.
+
+        Returns:
+            A copy of the sorted flat indices in row-major order.
+        """
         return self._data[].indices.copy()
 
     def __getitem__(self, index: Int) raises -> Bool:
@@ -95,13 +144,27 @@ struct SparseMask(ImplicitlyCopyable, Sized):
         return self[0]
 
     def count(self) -> Int:
-        """The number of true positions, including implicit ones."""
+        """Count true elements without expanding the mask.
+
+        Returns:
+            The number of true positions, including implicit ones.
+        """
         return len(self) - self.stored_count() if self._fill else self.stored_count()
 
     def any(self) -> Bool:
+        """Test whether at least one element is true.
+
+        Returns:
+            True if the mask has a true element. Empty masks return False.
+        """
         return self.count() != 0
 
     def all(self) -> Bool:
+        """Test whether every element is true.
+
+        Returns:
+            True if no element is false, including for empty masks.
+        """
         return self.count() == len(self)
 
     def __invert__(self) -> Self:
@@ -111,7 +174,17 @@ struct SparseMask(ImplicitlyCopyable, Sized):
         return result
 
     def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Mask:
-        """Materialize a packed Mask only on explicit request."""
+        """Materialize a packed dense mask.
+
+        Args:
+            max_elements: Optional upper bound on the logical size, checked before allocation.
+
+        Returns:
+            A Mask with the same shape and values.
+
+        Raises:
+            If the logical size exceeds the bound or the allocation is too large.
+        """
         if max_elements and len(self) > max_elements.value():
             raise Error("Sparse materialization exceeds max_elements.")
         var bits = List[Bool](capacity=_checked_count(len(self), size_of[Bool]()))

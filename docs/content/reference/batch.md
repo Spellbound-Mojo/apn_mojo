@@ -13,8 +13,14 @@ contract is described in [apn_mojo](apn_mojo.md).
 
 Import `batch` with `from apn_mojo import batch` for calls familiar from
 `numpy` or `jax.numpy`: `batch.exp(xs)`, `batch.atan2(ys, xs)`, and
-`batch.where(mask, a, b)`. Scalar functions stay at the package root, keeping
-`apn_mojo.exp(x)` and `batch.exp(xs)` unambiguous.
+`batch.where(mask, a, b)`. The mathematical functions in the first five rows below
+are also available from `apn_mojo`, with identical operand names. For example,
+`exp(value=xs)` uses the same implementation as `batch.exp(value=xs)`.
+
+When updating named calls, use `value=` in place of `values=` for unary
+math, `clip` and `pow_int`. Use `left=` and `right=` for `add`, `subtract`,
+`multiply`, `divide`, `minimum` and `maximum`. Other names such as `beta(a, b)`
+and `atan2(y, x)` retain their scalar conventions. Positional calls are unchanged.
 
 <!-- example: docs/examples/batch_functions.mojo -->
 
@@ -30,9 +36,10 @@ Import `batch` with `from apn_mojo import batch` for calls familiar from
 | Joining | `concatenate`, `stack` |
 | Reductions | `sum`, `prod`, `min`, `max`, `argmin`, `argmax`, `dot`, `vdot`, `cumsum`, `cumprod` |
 
-Each elementwise function uses `vmap` to call the same family declarations as
-its root counterpart. Every element therefore follows the scalar function's
-rules:
+Each math function calls the scalar kernel for the selected family.
+Dense inputs broadcast. With one sparse input and scalar companions, the
+same kernel maps the fill and stored entries, preserving sparse storage.
+See [sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value).
 
 - **Families.** A function takes the families that declare it. Integer and
   Rational elements give correctly rounded Floats under a `context=`, Complex

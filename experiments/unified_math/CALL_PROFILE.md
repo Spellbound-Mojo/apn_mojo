@@ -24,7 +24,7 @@ collector are unchanged.
 - The [scalar tests](../../tests/test_elementary.mojo) check values and
   flags in 1,370 sine and cosine MPFR cases, five rounding modes,
   different precisions, narrow exponents and both retry orders.
-  [Lifted tests](test_sparse_unified.mojo) compare each output with
+  [Lifted tests](../../tests/test_sparse_unified.mojo) compare each output with
   scalar references, including independent pruning, on one and four
   workers.
 

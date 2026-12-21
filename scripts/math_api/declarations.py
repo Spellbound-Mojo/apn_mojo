@@ -1,25 +1,26 @@
-"""Generate Option B batch declarations from scalar contracts.
+"""Lift scalar contracts into storage-aware signatures and dispatch calls."""
 
-The existing declarations are compatibility checks and documentation donors.
-No overload, operand, control or forwarding call is discovered from source.
-"""
-
-from collections import Counter
 from dataclasses import dataclass
-import re
 
-from catalog import Function, Unary, contracts
-from operands import COPY, TYPES, joined, result_types
+from catalog import Function, Unary, REAL_COMPLEX, contracts
+
+TYPES = "ABDE"
+COPY = "ImplicitlyCopyable & Deinitable"
+
+
+def joined(items):
+    return ", ".join(items)
 
 
 @dataclass(frozen=True)
 class Overload:
     op: Function
     explicit: bool = False
+    families: tuple = ()
 
     @property
     def axes(self):
-        return TYPES[:len(self.op.names)]
+        return TYPES[:len(self.op.operands)]
 
     def result(self, element):
         policy = self.op.policy
@@ -58,27 +59,18 @@ class Overload:
             ctx = f"_ContextOf[{family}]"
         return (["k: Int = 0"] if policy == "branch" else []) + [f"context: {ctx} = {ctx}()"]
 
-    def header(self, *, root=False, sparse=False):
+    def header(self, *, root=False):
         single = len(self.axes) == 1
         gate = ""
-        element = "T"
+        element = "V.Element"
         if single:
-            if sparse or root:
-                element = "V.Element"
-                generic = ["V: _UnaryBatch" if sparse else "V: _BatchShape"]
-                args = [f"{self.op.names[0]}: V"]
-                if not sparse:
-                    gate = " where V == Batch[V.Element]"
-            else:
-                generic = [f"T: {COPY}"]
-                args = [f"{self.op.names[0]}: Batch[T]"]
+            generic = ["V: _UnaryBatch"]
+            args = [f"{self.op.operands[0]}: V"]
         else:
-            trait = "_MathInput" if sparse else "_MapArgument"
-            generic = [f"{t}: {trait} & {COPY}" for t in self.axes]
-            args = [f"{name}: {t}" for name, t in zip(self.op.names, self.axes)]
+            generic = [f"{t}: _MathInput & {COPY}" for t in self.axes]
+            args = [f"{name}: {t}" for name, t in zip(self.op.operands, self.axes)]
             if root:
-                test = "_Lifted" if sparse else "_Batched"
-                gate = " where (" + " or ".join(f"{test}[{t}]" for t in self.axes) + ")"
+                gate = " where (" + " or ".join(f"_Lifted[{t}]" for t in self.axes) + ")"
         if self.explicit:
             generic.append("C: ImplicitlyCopyable")
         if self.op.policy == "root":
@@ -87,60 +79,48 @@ class Overload:
         if controls:
             args += ["*", *controls]
         leaf = self.result(element)
-        if sparse and single:
-            out = f"_Stored[V, {leaf}]"
-        elif sparse:
-            out = f"_Result[{leaf}, {joined(self.axes)}]"
-        else:
-            out = f"Batch[{leaf}]"
+        out = f"_Stored[V, {leaf}]" if single else f"_Result[{leaf}, {joined(self.axes)}]"
         if self.op.policy == "pair":
             out = f"Tuple[{out}, {out}]"
         return f"def {self.op.name}[{joined(generic)}, //]({joined(args)}) raises -> {out}{gate}:"
 
-    def forward(self, sparse):
-        args = list(self.op.names)
-        if len(args) == 1 and not sparse:
-            args[0] = f"rebind[Batch[V.Element]]({args[0]})"
+    def arguments(self):
+        args = list(self.op.operands)
         if self.op.policy == "root":
             args.append("n")
         for control in self.controls("V.Element"):
             key = control.split(":")[0]
             args.append(f"{key}={key}")
-        return self.header(root=True, sparse=sparse) + f"\n    return _batch_{self.op.name}({joined(args)})"
+        return joined(args)
+
+    def forward(self):
+        return f"return _batch_{self.op.name}({self.arguments()})"
 
 
-def overloads():
-    for op in contracts():
-        if isinstance(op, Unary):
-            op = Function(op.name, ("value",), "pair" if len(op.outputs) == 2 else "unary", ("values",))
+def lift(op):
+    if isinstance(op, Unary):
+        policy = "pair" if len(op.outputs) == 2 else "unary"
+        yield Overload(Function(op.name, ("value",), policy), families=op.families)
+    else:
         yield Overload(op)
         if op.policy in ("arithmetic", "ordered", "clip", "reciprocal"):
             yield Overload(op, True)
 
 
-def normalized(s):
-    return "".join(s.split()).replace(",)", ")").replace(",]", "]")
+def overloads():
+    for op in contracts():
+        yield from lift(op)
 
 
-def additions(exports, sparse):
-    records = list(overloads())
-    expected = {n.split(".")[1]: d["overloads"] for n, d in exports.items()
-                if d["provider"] == "batch/functions" and n != "batch.where"}
-    actual = Counter(normalized(record.header()) for record in records)
-    reviewed = Counter(normalized(d["signature"]) for cases in expected.values() for d in cases)
-    if actual != reviewed:
-        raise ValueError(f"Batch inventory mismatch. Generated {list(actual-reviewed)[:3]}, reviewed {list(reviewed-actual)[:3]}")
-    names = sorted({record.op.name for record in records})
-    extra = "    _Stored, _Result, _Lifted,\n" if sparse else ""
-    imports = """from ._traits import _MapArgument
-from ..batch.value import _BatchShape, Batch
+def imports():
+    names = sorted({op.name for op in contracts()})
+    return """from ._traits import _MathInput
+from ..batch.value import _UnaryBatch
 from ..batch.functions import (
-    _Batched, _Mapped, _ContextOf, _Pair, _Triple, _Quadruple, _Arithmetic,
+    _Mapped, _ContextOf, _Pair, _Triple, _Quadruple, _Arithmetic,
     _WithContext, _MagnitudeContext, _Magnitude, _Clipped,
-""" + extra + "\n".join(f"    {name} as _batch_{name}," for name in names) + "\n)"
-    if sparse:
-        imports += "\nfrom ..batch.value import _UnaryBatch\nfrom ._traits import _MathInput"
-    return "\n\n\n".join([imports, *(r.forward(sparse) for r in records)]) + "\n", names
+    _Stored, _Result, _Lifted,
+""" + "\n".join(f"    {name} as _batch_{name}," for name in names) + "\n)"
 
 
 def sparse_arithmetic(record, body):
@@ -152,13 +132,13 @@ def sparse_arithmetic(record, body):
     comptime Result = _Result[{leaf}, A, B]
     comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[{leaf}]:
         comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
-            return rebind_var[Result](_map2[_no_context[_integer_{name}]](a, b, _ComplexContextArgument()))
+            return rebind_var[Result](_map2[_no_context[_integer_{name}]](left, right, _ComplexContextArgument()))
         elif {leaf} == Rational:
-            return rebind_var[Result](_map2[_no_context[_rational_{name}]](a, b, _ComplexContextArgument()))
+            return rebind_var[Result](_map2[_no_context[_rational_{name}]](left, right, _ComplexContextArgument()))
         elif {leaf} == Complex:
-            return rebind_var[Result](_map2[_complex_{name}](a, b, _ComplexContextArgument()))
+            return rebind_var[Result](_map2[_complex_{name}](left, right, _ComplexContextArgument()))
         else:
-            return rebind_var[Result](_map2[_float_{name}](a, b, Optional[ArithmeticContext]()))
+            return rebind_var[Result](_map2[_float_{name}](left, right, Optional[ArithmeticContext]()))
     else:
         {body.strip()}"""
 
@@ -168,8 +148,13 @@ def selector(record):
     op = record.op
     name = op.name
     policy = op.policy
-    args = list(op.names)
-    if policy in ("real", "order", "riemann", "power", "integer_power"):
+    args = list(op.operands)
+    if record.families:
+        dispatch = "_unary" if record.families == REAL_COMPLEX else "_real_unary"
+        if policy == "pair":
+            dispatch += "_pair"
+        families = [family.module for family in record.families]
+    elif policy in ("real", "order", "riemann", "power", "integer_power"):
         arity = {1: "unary", 2: "binary", 3: "ternary", 4: "quaternary"}[len(args)]
         complex_input = policy in ("power", "integer_power")
         dispatch = "_" + arity if complex_input else "_real_" + arity
@@ -184,7 +169,7 @@ def selector(record):
     elif policy == "arithmetic":
         if not record.explicit:
             integer = "Rational" if name == "divide" else "Integer"
-            return f"return _arithmetic[{integer}, _{name.upper()}, _ball_{name}, _complex_ball_{name}](a, b)"
+            return f"return _arithmetic[{integer}, _{name.upper()}, _ball_{name}, _complex_ball_{name}](left, right)"
         dispatch, families = "_rounded_arithmetic", ["float", "complex", "ball", "complex_ball"]
     else:
         return None
@@ -194,22 +179,13 @@ def selector(record):
     return f"return {dispatch}[{kernels}]({joined(args)})"
 
 
-def lifted_body(record, body):
-    call = selector(record)
-    if call:
-        if normalized(call) != normalized(body):
-            raise ValueError(f"Review the family selector for {record.op.name}")
-        body = "\n    " + call
+def lifted_body(record):
+    call = selector(record) or f"return _lift_{record.op.name}({record.arguments()})"
+    body = "\n    " + call
     if len(record.axes) == 1:
-        body = body.replace("rebind_var[Batch[", "rebind_var[_Stored[V, ")
-        body = body.replace("_Pair[Batch[T], Integer]", "_Pair[V, Integer]")
-        if re.search(r"\bT\b", body):
-            body = "\n    comptime T = V.Element" + body
         return body
     if record.op.policy == "arithmetic" and not record.explicit:
         body = sparse_arithmetic(record, body)
-    else:
-        body = result_types(body, record.axes)
     # Alignment is a separate operation. Reject it before specializing
     # callbacks, so the error comes from the requested operation.
     axes = record.axes
@@ -219,22 +195,3 @@ def lifted_body(record, body):
         "{record.op.name} takes one SparseBatch with scalar operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )""" + body
-
-
-def rewrite_batch(source):
-    expected = {normalized(r.header()): r for r in overloads() if r.op.policy not in ("unary", "pair")}
-    # The public overloads use the existing family selectors. Preserve the
-    # numerical dispatch bodies and change only their result storage.
-    def replace(match):
-        header, doc, body = match.groups()
-        record = expected.pop(normalized(header), None)
-        if not record:
-            return match[0]
-        if len(record.axes) == 1:
-            doc = doc.replace("T: The element type", "V: The batch type")
-        return record.header(sparse=True) + doc + lifted_body(record, body)
-    source = re.sub(r'^(def [a-z]\w*\[[^"]+?raises -> [^:]+:)(\s*""".*?""")(.*?)(?=\n\n\n|\Z)',
-                    replace, source, flags=re.S | re.M)
-    if expected:
-        raise ValueError(f"Missing catalog declarations {list(expected)[:3]}")
-    return source

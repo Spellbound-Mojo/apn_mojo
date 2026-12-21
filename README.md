@@ -146,17 +146,19 @@ for domain rules and set operations.
 
 `Batch[T]` holds multidimensional arrays of `Integer`, `Rational`, `Float`,
 `Complex`, `Ball`, or `ComplexBall` values. You can index, slice, reshape,
-and select elements with a `Mask`. Use the NumPy-style `batch.*` functions
-for elementwise calculations, array construction, and reductions:
+and select elements with a `Mask`. Import elementwise math from the package
+root to use the same call with scalars, dense batches and sparse batches.
+For example, `sqrt(value=values, context=context)` preserves the input shape.
+The `batch` namespace also exposes these functions, constructors and reductions.
 
 ```mojo
-from apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, batch
+from apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, batch, sqrt
 
 
 def main() raises:
     var values = Batch[Integer]([1, 4, 9, 16])
     var context = ArithmeticContext(format=FloatFormat(256))
-    var roots = batch.sqrt(values, context=context)
+    var roots = sqrt(value=values, context=context)
     print("roots:", roots)
     print("sum:", batch.sum(roots, context=context))
 ```

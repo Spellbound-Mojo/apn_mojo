@@ -6,6 +6,8 @@ Each family also has its own package (`apn_mojo.integer`, `apn_mojo.float`, ...)
 declaring one function per name, which is what `vmap` and `lift` take. The
 names listed here are the ones only this package declares: functions that pick
 a family from their arguments, the reductions, `lift` and `axpy`.
+Elementwise math accepts scalars, dense batches and sparse batches under
+the same name. A sparse input can be accompanied by scalar operands.
 """
 
 from .integer.value import Integer
@@ -16,59 +18,80 @@ from .complex.context import ComplexContext
 from .exact_complex.value import ExactComplex
 from .complex_ball.value import ComplexBall
 from .complex.math import norm_sqr
-from .common.functions import add, subtract, multiply, divide, sqrt, pow_int, abs, stable_hash
-from .common.functions import reciprocal, conjugate, real, imag, floor, ceil, trunc, round, maximum, minimum, clip, comb
+from .common.functions import stable_hash
+
+# Generated math exports from scripts/math_api/catalog.py
 from .common.functions import (
-    exp,
-    expm1,
-    exp2,
-    log,
-    log1p,
-    log2,
-    log10,
-    sin,
-    cos,
-    tan,
-    sin_cos,
-    atan,
-    asin,
+    abs,
     acos,
-    atan2,
-    sinh,
-    cosh,
-    tanh,
-    asinh,
     acosh,
-    atanh,
-    pow,
-    rootn,
+    add,
     angle,
-    gamma,
-    gammaln,
+    asin,
+    asinh,
+    atan,
+    atan2,
+    atanh,
+    beta,
+    betainc,
+    betaln,
+    ceil,
+    clip,
+    comb,
+    conjugate,
+    cos,
+    cosh,
     digamma,
+    divide,
     erf,
     erfc,
     erfi,
-    expi,
-    sici,
-    shichi,
-    fresnel,
-    lambertw,
-    ndtr,
-    log_ndtr,
-    beta,
-    betaln,
-    poch,
     erfinv,
-    ndtri,
-    zeta,
-    polygamma,
-    hyp1f1,
+    exp,
+    exp2,
+    expi,
+    expm1,
+    floor,
+    fresnel,
+    gamma,
     gammainc,
     gammaincc,
+    gammaln,
+    hyp1f1,
     hyp2f1,
-    betainc,
+    imag,
+    lambertw,
+    log,
+    log10,
+    log1p,
+    log2,
+    log_ndtr,
+    maximum,
+    minimum,
+    multiply,
+    ndtr,
+    ndtri,
+    poch,
+    polygamma,
+    pow,
+    pow_int,
+    real,
+    reciprocal,
+    rootn,
+    round,
+    shichi,
+    sici,
+    sin,
+    sin_cos,
+    sinh,
+    sqrt,
+    subtract,
+    tan,
+    tanh,
+    trunc,
+    zeta,
 )
+
 from .common.keys import FloatKey, ComplexKey, BallKey
 from .ball.value import Ball, BallOrder
 from .ball.context import BallContext
@@ -100,6 +123,7 @@ from .rational.math import pow_rational, root_exact
 from .integer.division import div_rem_floor, div_rem_trunc, div_rem_euclid
 from .batch.value import Batch
 from .batch.sparse import SparseBatch, sparse_map
+from .batch.sparse_mask import SparseMask
 from .batch.mask import Mask
 from .batch.mapping import vmap
 from .batch.lift import lift

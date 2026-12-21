@@ -1,16 +1,8 @@
-"""NumPy-style functions of batches: `apn_mojo.batch.exp(xs)` is `numpy.exp`.
+"""Elementwise math for dense and sparse batches.
 
-Each function maps, through `vmap`, the family declarations that the scalar
-`apn_mojo` function of the same name dispatches to, so the mathematics is the
-scalar's: Integer and Rational results are exact, each Float is rounded once,
-and balls enclose. Batch arguments broadcast as the arithmetic operators do,
-a scalar argument is shared by every element, and the result has the
-broadcast shape. Each function needs a batch argument; the scalar functions
-stay at the package root.
-
-A function takes the families that declare it. Exact elements give Floats
-under a `context=`; the arithmetic functions keep them exact without one, as
-the scalar functions do.
+The package root forwards batch inputs here. Dense operands broadcast through
+the shared mapper. A sparse operand with scalar companions maps its fill and
+exceptions without materializing implicit positions. Both use scalar kernels.
 """
 
 from ..integer.value import Integer
@@ -24,7 +16,7 @@ from ..float.context import ArithmeticContext
 from ..ball.context import BallContext
 from ..complex.context import ComplexContext, _ComplexContextArgument
 from ..common._traits import _MapArgument
-from ..common.functions import zeta as _root_zeta, comb as _root_comb
+from ..common._adapters import _float_riemann, _ball_riemann, _comb_repeated
 from ..integer.math import (
     reciprocal as _integer_reciprocal, abs as _integer_abs,
     floor as _integer_floor, ceil as _integer_ceil, trunc as _integer_trunc, round as _integer_round,
@@ -105,18 +97,50 @@ from ..ball.special import (
     betainc as _ball_betainc,
 )
 from ._layout import _BroadcastPlan
-from .value import Batch, _BatchShape, _ElementOf, _Sum, _Quotient, _broadcast_operand, _plan_pair, _shape_of
+from .sparse import SparseBatch, sparse_map, _map, _collect
+from ..common._traits import _BatchElement, _MathInput
+from std.builtin.rebind import downcast
+from .value import _UnaryBatch, Batch, _BatchShape, _ElementOf, _Sum, _Quotient, _broadcast_operand, _plan_pair, _shape_of
 from .mask import Mask
-from .mapping import vmap, _AxisLevels, _Axes, _Context, _Outputs, _WholeLiteral
+from .mapping import vmap, _AxisLevels, _Axes, _Context, _Outputs, _WholeLiteral, _scalar_argument
 from .lift import _no_context
 from .reductions import _uniform_reduction_context, _complex_reduction_context
+from ..integer.math import add as _integer_add, subtract as _integer_subtract, multiply as _integer_multiply, divide as _integer_divide
+from ..rational.math import add as _rational_add, subtract as _rational_subtract, multiply as _rational_multiply, divide as _rational_divide
 
 
-# ---------------------------------------------------------------- families
+# --------------------------------------------------------- storage and families
+
+
+comptime _Sparse[V: AnyType] = conforms_to(V, _UnaryBatch) and not conforms_to(V, _MapArgument)
+comptime _Lifted[V: AnyType] = conforms_to(V, _UnaryBatch)
+comptime _Result[
+    R: ImplicitlyCopyable & Deinitable, A: AnyType, B: AnyType, D: AnyType = Integer, E: AnyType = Integer,
+] = (SparseBatch[downcast[R, _BatchElement & ImplicitlyCopyable & Deinitable]]
+     if _Sparse[A] or _Sparse[B] or _Sparse[D] or _Sparse[E] else Batch[R])
+
+
+def _dense[T: _MathInput & ImplicitlyCopyable & Deinitable, //](
+    ref value: T,
+) -> ref[value] downcast[T, _MapArgument & ImplicitlyCopyable & Deinitable]:
+    return rebind[downcast[T, _MapArgument & ImplicitlyCopyable & Deinitable]](value)
+
+
+def _operand[
+    T: ImplicitlyCopyable & Deinitable, V: _MathInput & ImplicitlyCopyable & Deinitable,
+    E: _BatchElement & ImplicitlyCopyable & Deinitable,
+](element: E, original: V) raises -> T:
+    comptime if _Sparse[V]:
+        return _scalar_argument[T](element)
+    else:
+        return _scalar_argument[T](original)
 
 
 # The family of an argument: a batch's elements, or a scalar's own family.
-comptime _FamilyOf[V: ImplicitlyCopyable & Deinitable] = Integer if conforms_to(V, _WholeLiteral) else _ElementOf[V]
+comptime _FamilyOf[V: ImplicitlyCopyable & Deinitable] = (
+    Integer if conforms_to(V, _WholeLiteral)
+    else downcast[V, _UnaryBatch].Element if _Sparse[V] else _ElementOf[V]
+)
 comptime _Batched[V: AnyType] = conforms_to(V, _BatchShape)
 comptime _Exact[T: ImplicitlyCopyable & Deinitable] = T == Integer or T == Rational
 comptime _Real[T: ImplicitlyCopyable & Deinitable] = _Exact[T] or T == Float
@@ -213,30 +237,78 @@ def _mapped_result[R: ImplicitlyCopyable & Deinitable](plan: _BroadcastPlan, var
     return result^ if len(plan.shape) else result.reshape(plan.shape)
 
 
+comptime _Stored[V: _UnaryBatch, R: ImplicitlyCopyable & Deinitable] = (
+    Batch[R] if _Batched[V] else SparseBatch[downcast[R, _BatchElement & ImplicitlyCopyable & Deinitable]]
+)
+comptime _UnaryResult[V: _UnaryBatch] = _Stored[V, _Mapped[V.Element]]
+
+
 def _map1[
     V: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
-    R: ImplicitlyCopyable & Deinitable, E: ImplicitlyCopyable & Deinitable, //,
+    R: _BatchElement & ImplicitlyCopyable & Deinitable, X: _UnaryBatch, //,
     function: def(V, /, *, context: C) raises thin -> R,
-](values: Batch[E], context: C) raises -> Batch[R] where _Context[C]:
-    var plan = _BroadcastPlan(values.shape())
-    var result = vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
-    return _mapped_result(plan, rebind_var[Batch[R]](result^))
+](source: X, context: C) raises -> _Stored[X, R] where _Context[C]:
+    """Use the selected scalar function with the input's storage."""
+    comptime if X == Batch[X.Element]:
+        ref values = rebind[Batch[X.Element]](source)
+        var plan = _BroadcastPlan(values.shape())
+        var result = vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
+        return rebind_var[_Stored[X, R]](_mapped_result(plan, rebind_var[Batch[R]](result^)))
+    else:
+        comptime E = downcast[X.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
+        comptime assert X == SparseBatch[E]
+        return rebind_var[_Stored[X, R]](sparse_map[function](rebind[SparseBatch[E]](source), context=context))
 
 
 def _map1_pair[
     V: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
-    R: type_of(Tuple), E: ImplicitlyCopyable & Deinitable, //,
-    function: def(V, /, *, context: C) raises thin -> R, X: ImplicitlyCopyable & Deinitable,
-](values: Batch[E], context: C) raises -> Tuple[Batch[X], Batch[X]] where _Context[C]:
-    """A function with two results of family X."""
-    var plan = _BroadcastPlan(values.shape())
-    var first, second = rebind_var[Tuple[Batch[X], Batch[X]]](
-        vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
-    )
-    return (_mapped_result(plan, first^), _mapped_result(plan, second^))
+    R: _BatchElement & ImplicitlyCopyable & Deinitable, X: _UnaryBatch, //,
+    function: def(V, /, *, context: C) raises thin -> Tuple[R, R],
+](source: X, context: C) raises -> Tuple[_Stored[X, R], _Stored[X, R]] where _Context[C]:
+    comptime Pair = Tuple[_Stored[X, R], _Stored[X, R]]
+    comptime if X == Batch[X.Element]:
+        ref values = rebind[Batch[X.Element]](source)
+        var plan = _BroadcastPlan(values.shape())
+        var first, second = rebind_var[Tuple[Batch[R], Batch[R]]](
+            vmap[function](in_axes=_map_levels(plan, [True]))(_mapped_operand(values, plan), context=context)
+        )
+        return rebind_var[Pair]((_mapped_result(plan, first^), _mapped_result(plan, second^)))
+    else:
+        comptime E = downcast[X.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
+        comptime assert X == SparseBatch[E]
+        return rebind_var[Pair](sparse_map[function](rebind[SparseBatch[E]](source), context=context))
+
+
+def _bound2[
+    T: _BatchElement & ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(V, W, /, *, context: C) raises thin -> R,
+](element: T, /, *, context: Tuple[A, B, C]) raises -> R:
+    return function(_operand[V](element, context[0]), _operand[W](element, context[1]), context=context[2])
 
 
 def _map2[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, /, *, context: C) raises thin -> R,
+](a: A, b: B, context: C) raises -> _Result[R, A, B] where _Context[C]:
+    comptime Output = _Result[R, A, B]
+    comptime if _Sparse[A]:
+        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](a)
+        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[B]:
+        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](b)
+        var mapped = _map[T, T, Tuple[A, B, C], R, _bound2[T, A, B, V, W, C, R, function]](source, (a, b, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    else:
+        return rebind_var[Output](_dense2[function](_dense(a), _dense(b), context))
+
+
+def _dense2[
     V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
     A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //,
@@ -252,7 +324,41 @@ def _map2[
     return _mapped_result(plan, rebind_var[Batch[R]](result^))
 
 
+def _bound3[
+    T: _BatchElement & ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable,
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(V, W, X, /, *, context: C) raises thin -> R,
+](element: T, /, *, context: Tuple[A, B, D, C]) raises -> R:
+    return function(_operand[V](element, context[0]), _operand[W](element, context[1]), _operand[X](element, context[2]), context=context[3])
+
+
 def _map3[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, X, /, *, context: C) raises thin -> R,
+](a: A, b: B, d: D, context: C) raises -> _Result[R, A, B, D] where _Context[C]:
+    comptime Output = _Result[R, A, B, D]
+    comptime if _Sparse[A]:
+        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](a)
+        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[B]:
+        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](b)
+        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[D]:
+        comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](d)
+        var mapped = _map[T, T, Tuple[A, B, D, C], R, _bound3[T, A, B, D, V, W, X, C, R, function]](source, (a, b, d, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    else:
+        return rebind_var[Output](_dense3[function](_dense(a), _dense(b), _dense(d), context))
+
+
+def _dense3[
     V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable & Deinitable & Defaultable, R: ImplicitlyCopyable & Deinitable,
     A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
@@ -269,7 +375,46 @@ def _map3[
     return _mapped_result(plan, rebind_var[Batch[R]](result^))
 
 
+def _bound4[
+    T: _BatchElement & ImplicitlyCopyable & Deinitable, A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable,
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
+](element: T, /, *, context: Tuple[A, B, D, E, C]) raises -> R:
+    return function(_operand[V](element, context[0]), _operand[W](element, context[1]), _operand[X](element, context[2]), _operand[Y](element, context[3]), context=context[4])
+
+
 def _map4[
+    V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable, Y: ImplicitlyCopyable & Deinitable,
+    C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable, //,
+    function: def(V, W, X, Y, /, *, context: C) raises thin -> R,
+](a: A, b: B, d: D, e: E, context: C) raises -> _Result[R, A, B, D, E] where _Context[C]:
+    comptime Output = _Result[R, A, B, D, E]
+    comptime if _Sparse[A]:
+        comptime T = downcast[_FamilyOf[A], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](a)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[B]:
+        comptime T = downcast[_FamilyOf[B], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](b)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[D]:
+        comptime T = downcast[_FamilyOf[D], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](d)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    elif _Sparse[E]:
+        comptime T = downcast[_FamilyOf[E], _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref source = rebind[SparseBatch[T]](e)
+        var mapped = _map[T, T, Tuple[A, B, D, E, C], R, _bound4[T, A, B, D, E, V, W, X, Y, C, R, function]](source, (a, b, d, e, context))
+        return rebind_var[Output](_collect[R, 0](source, mapped))
+    else:
+        return rebind_var[Output](_dense4[function](_dense(a), _dense(b), _dense(d), _dense(e), context))
+
+
+def _dense4[
     V: ImplicitlyCopyable & Deinitable, W: ImplicitlyCopyable & Deinitable, X: ImplicitlyCopyable & Deinitable,
     Y: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable,
     R: ImplicitlyCopyable & Deinitable, A: _MapArgument & ImplicitlyCopyable & Deinitable,
@@ -313,48 +458,51 @@ def _bare3[
 
 
 def _unary[
-    T: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable,
+    V: _UnaryBatch, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable,
     CV: ImplicitlyCopyable & Deinitable, KV: ImplicitlyCopyable & Deinitable, //,
     real: def(RV, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
     ball: def(BV, /, *, context: Optional[BallContext]) raises thin -> Ball,
     complex: def(CV, /, *, context: _ComplexContextArgument) raises thin -> Complex,
     complex_ball: def(KV, /, *, context: Optional[BallContext]) raises thin -> ComplexBall,
-](values: Batch[T], context: _ContextOf[T]) raises -> Batch[_Mapped[T]]:
+](values: V, context: _ContextOf[V.Element]) raises -> _UnaryResult[V]:
+    comptime T = V.Element
     comptime if T == ComplexBall:
-        return rebind_var[Batch[_Mapped[T]]](_map1[complex_ball](values, rebind[Optional[BallContext]](context)))
+        return rebind_var[_UnaryResult[V]](_map1[complex_ball](values, rebind[Optional[BallContext]](context)))
     elif T == Complex:
-        return rebind_var[Batch[_Mapped[T]]](_map1[complex](values, rebind[_ComplexContextArgument](context)))
+        return rebind_var[_UnaryResult[V]](_map1[complex](values, rebind[_ComplexContextArgument](context)))
     else:
         return _real_unary[real, ball](values, context)
 
 
 def _real_unary[
-    T: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
+    V: _UnaryBatch, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
     real: def(RV, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
     ball: def(BV, /, *, context: Optional[BallContext]) raises thin -> Ball,
-](values: Batch[T], context: _ContextOf[T]) raises -> Batch[_Mapped[T]]:
+](values: V, context: _ContextOf[V.Element]) raises -> _UnaryResult[V]:
+    comptime T = V.Element
     comptime if T == Ball:
-        return rebind_var[Batch[_Mapped[T]]](_map1[ball](values, rebind[Optional[BallContext]](context)))
+        return rebind_var[_UnaryResult[V]](_map1[ball](values, rebind[Optional[BallContext]](context)))
     else:
         comptime assert _Real[T], "This function takes Integer, Rational, Float or Ball elements."
-        return rebind_var[Batch[_Mapped[T]]](_map1[real](values, rebind[Optional[ArithmeticContext]](context)))
+        return rebind_var[_UnaryResult[V]](_map1[real](values, rebind[Optional[ArithmeticContext]](context)))
 
 
 def _real_unary_pair[
-    T: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
+    V: _UnaryBatch, RV: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, //,
     real: def(RV, /, *, context: Optional[ArithmeticContext]) raises thin -> Tuple[Float, Float],
     ball: def(BV, /, *, context: Optional[BallContext]) raises thin -> Tuple[Ball, Ball],
-](values: Batch[T], context: _ContextOf[T]) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:
-    comptime Pair = Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]
+](values: V, context: _ContextOf[V.Element]) raises -> Tuple[_UnaryResult[V], _UnaryResult[V]]:
+    comptime T = V.Element
+    comptime Pair = Tuple[_UnaryResult[V], _UnaryResult[V]]
     comptime if T == Ball:
-        return rebind_var[Pair](_map1_pair[ball, Ball](values, rebind[Optional[BallContext]](context)))
+        return rebind_var[Pair](_map1_pair[ball](values, rebind[Optional[BallContext]](context)))
     else:
         comptime assert _Real[T], "This function takes Integer, Rational, Float or Ball elements."
-        return rebind_var[Pair](_map1_pair[real, Float](values, rebind[Optional[ArithmeticContext]](context)))
+        return rebind_var[Pair](_map1_pair[real](values, rebind[Optional[ArithmeticContext]](context)))
 
 
 def _binary[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
     RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
     BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable,
     CV: ImplicitlyCopyable & Deinitable, CW: ImplicitlyCopyable & Deinitable,
@@ -363,60 +511,60 @@ def _binary[
     ball: def(BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
     complex: def(CV, CW, /, *, context: _ComplexContextArgument) raises thin -> Complex,
     complex_ball: def(KV, KW, /, *, context: Optional[BallContext]) raises thin -> ComplexBall,
-](a: A, b: B, context: _ContextOf[_Pair[A, B]]) raises -> Batch[_Pair[A, B]]:
+](a: A, b: B, context: _ContextOf[_Pair[A, B]]) raises -> _Result[_Pair[A, B], A, B]:
     comptime if _Pair[A, B] == ComplexBall:
-        return rebind_var[Batch[_Pair[A, B]]](_map2[complex_ball](a, b, rebind[Optional[BallContext]](context)))
+        return rebind_var[_Result[_Pair[A, B], A, B]](_map2[complex_ball](a, b, rebind[Optional[BallContext]](context)))
     elif _Pair[A, B] == Complex:
-        return rebind_var[Batch[_Pair[A, B]]](_map2[complex](a, b, rebind[_ComplexContextArgument](context)))
+        return rebind_var[_Result[_Pair[A, B], A, B]](_map2[complex](a, b, rebind[_ComplexContextArgument](context)))
     else:
         return _real_binary[real, ball](a, b, context)
 
 
 def _real_binary[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
     RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
     BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable, //,
     real: def(RV, RW, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
     ball: def(BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
-](a: A, b: B, context: _ContextOf[_Pair[A, B]]) raises -> Batch[_Pair[A, B]]:
+](a: A, b: B, context: _ContextOf[_Pair[A, B]]) raises -> _Result[_Pair[A, B], A, B]:
     comptime if _Pair[A, B] == Ball:
-        return rebind_var[Batch[_Pair[A, B]]](_map2[ball](a, b, rebind[Optional[BallContext]](context)))
+        return rebind_var[_Result[_Pair[A, B], A, B]](_map2[ball](a, b, rebind[Optional[BallContext]](context)))
     else:
         comptime assert _Pair[A, B] == Float, "This function takes Integer, Rational, Float or Ball values."
-        return rebind_var[Batch[_Pair[A, B]]](_map2[real](a, b, rebind[Optional[ArithmeticContext]](context)))
+        return rebind_var[_Result[_Pair[A, B], A, B]](_map2[real](a, b, rebind[Optional[ArithmeticContext]](context)))
 
 
 def _real_ternary[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
+    D: _MathInput & ImplicitlyCopyable & Deinitable,
     RU: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
     BU: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable, //,
     real: def(RU, RV, RW, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
     ball: def(BU, BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
-](a: A, b: B, d: D, context: _ContextOf[_Triple[A, B, D]]) raises -> Batch[_Triple[A, B, D]]:
+](a: A, b: B, d: D, context: _ContextOf[_Triple[A, B, D]]) raises -> _Result[_Triple[A, B, D], A, B, D]:
     comptime F = _Triple[A, B, D]
     comptime if F == Ball:
-        return rebind_var[Batch[F]](_map3[ball](a, b, d, rebind[Optional[BallContext]](context)))
+        return rebind_var[_Result[F, A, B, D]](_map3[ball](a, b, d, rebind[Optional[BallContext]](context)))
     else:
         comptime assert F == Float, "This function takes Integer, Rational, Float or Ball values."
-        return rebind_var[Batch[F]](_map3[real](a, b, d, rebind[Optional[ArithmeticContext]](context)))
+        return rebind_var[_Result[F, A, B, D]](_map3[real](a, b, d, rebind[Optional[ArithmeticContext]](context)))
 
 
 def _real_quaternary[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable, E: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
+    D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable,
     RU: ImplicitlyCopyable & Deinitable, RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
     RX: ImplicitlyCopyable & Deinitable, BU: ImplicitlyCopyable & Deinitable, BV: ImplicitlyCopyable & Deinitable,
     BW: ImplicitlyCopyable & Deinitable, BX: ImplicitlyCopyable & Deinitable, //,
     real: def(RU, RV, RW, RX, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
     ball: def(BU, BV, BW, BX, /, *, context: Optional[BallContext]) raises thin -> Ball,
-](a: A, b: B, d: D, e: E, context: _ContextOf[_Quadruple[A, B, D, E]]) raises -> Batch[_Quadruple[A, B, D, E]]:
+](a: A, b: B, d: D, e: E, context: _ContextOf[_Quadruple[A, B, D, E]]) raises -> _Result[_Quadruple[A, B, D, E], A, B, D, E]:
     comptime F = _Quadruple[A, B, D, E]
     comptime if F == Ball:
-        return rebind_var[Batch[F]](_map4[ball](a, b, d, e, rebind[Optional[BallContext]](context)))
+        return rebind_var[_Result[F, A, B, D, E]](_map4[ball](a, b, d, e, rebind[Optional[BallContext]](context)))
     else:
         comptime assert F == Float, "This function takes Integer, Rational, Float or Ball values."
-        return rebind_var[Batch[F]](_map4[real](a, b, d, e, rebind[Optional[ArithmeticContext]](context)))
+        return rebind_var[_Result[F, A, B, D, E]](_map4[real](a, b, d, e, rebind[Optional[ArithmeticContext]](context)))
 
 
 comptime _ADD = 0
@@ -462,26 +610,26 @@ def _operator[
 
 
 def _arithmetic[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
     BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable,
     KV: ImplicitlyCopyable & Deinitable, KW: ImplicitlyCopyable & Deinitable, //,
     I: ImplicitlyCopyable & Deinitable, operation: Int,
     ball: def(BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
     complex_ball: def(KV, KW, /, *, context: Optional[BallContext]) raises thin -> ComplexBall,
-](a: A, b: B) raises -> Batch[_Arithmetic[A, B, I]]:
+](a: A, b: B) raises -> _Result[_Arithmetic[A, B, I], A, B]:
     """Arithmetic without a context, exact for exact families: the batch
     operators, which have no ball forms, or the mapped ball functions."""
     comptime R = _Arithmetic[A, B, I]
     comptime if R == ComplexBall:
-        return rebind_var[Batch[R]](_map2[complex_ball](a, b, Optional[BallContext]()))
+        return rebind_var[_Result[R, A, B]](_map2[complex_ball](a, b, Optional[BallContext]()))
     elif R == Ball:
-        return rebind_var[Batch[R]](_map2[ball](a, b, Optional[BallContext]()))
+        return rebind_var[_Result[R, A, B]](_map2[ball](a, b, Optional[BallContext]()))
     else:
-        return _operator[operation, R](a, b)
+        return rebind_var[_Result[R, A, B]](_operator[operation, R](_dense(a), _dense(b)))
 
 
 def _rounded_arithmetic[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable, RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
     CV: ImplicitlyCopyable & Deinitable, CW: ImplicitlyCopyable & Deinitable,
     BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable,
@@ -490,304 +638,90 @@ def _rounded_arithmetic[
     complex: def(CV, CW, /, *, context: _ComplexContextArgument) raises thin -> Complex,
     ball: def(BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
     complex_ball: def(KV, KW, /, *, context: Optional[BallContext]) raises thin -> ComplexBall,
-](a: A, b: B, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
+](a: A, b: B, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
     """Arithmetic rounded with the context's family: Float, Complex or a ball."""
     comptime F = _Arithmetic[A, B, Integer]
     comptime R = _WithContext[F, C]
     comptime assert not _Balls[F] or _BallContextType[C], "Ball values take a BallContext."
     comptime if R == ComplexBall:
-        return rebind_var[Batch[R]](_map2[complex_ball](a, b, _ball_context(context)))
+        return rebind_var[_Result[R, A, B]](_map2[complex_ball](a, b, _ball_context(context)))
     elif R == Ball:
-        return rebind_var[Batch[R]](_map2[ball](a, b, _ball_context(context)))
+        return rebind_var[_Result[R, A, B]](_map2[ball](a, b, _ball_context(context)))
     elif R == Complex:
-        return rebind_var[Batch[R]](_map2[complex](a, b, _complex_reduction_context(context)))
+        return rebind_var[_Result[R, A, B]](_map2[complex](a, b, _complex_reduction_context(context)))
     else:
-        return rebind_var[Batch[R]](_map2[real](a, b, _uniform_reduction_context(context)))
+        return rebind_var[_Result[R, A, B]](_map2[real](a, b, _uniform_reduction_context(context)))
 
 
 def _ordered[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
     RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
     BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable, //,
     integer: def(Integer, Integer) raises thin -> Integer,
     rational: def(Rational, Rational) raises thin -> Rational,
     real: def(RV, RW, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
     ball: def(BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
-](a: A, b: B) raises -> Batch[_Arithmetic[A, B, Integer]]:
+](a: A, b: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:
     """maximum and minimum: exact without a context; real families only."""
     comptime R = _Arithmetic[A, B, Integer]
     comptime assert R != Complex and R != ComplexBall, "Complex numbers have no order."
     comptime if R == Integer:
-        return rebind_var[Batch[R]](_map2[_no_context[integer]](a, b, _ComplexContextArgument()))
+        return rebind_var[_Result[R, A, B]](_map2[_no_context[integer]](a, b, _ComplexContextArgument()))
     elif R == Rational:
-        return rebind_var[Batch[R]](_map2[_no_context[rational]](a, b, _ComplexContextArgument()))
+        return rebind_var[_Result[R, A, B]](_map2[_no_context[rational]](a, b, _ComplexContextArgument()))
     elif R == Ball:
-        return rebind_var[Batch[R]](_map2[ball](a, b, Optional[BallContext]()))
+        return rebind_var[_Result[R, A, B]](_map2[ball](a, b, Optional[BallContext]()))
     else:
-        return rebind_var[Batch[R]](_map2[real](a, b, Optional[ArithmeticContext]()))
+        return rebind_var[_Result[R, A, B]](_map2[real](a, b, Optional[ArithmeticContext]()))
 
 
 def _ordered_with[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
+    A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable,
     C: ImplicitlyCopyable, RV: ImplicitlyCopyable & Deinitable, RW: ImplicitlyCopyable & Deinitable,
     BV: ImplicitlyCopyable & Deinitable, BW: ImplicitlyCopyable & Deinitable, //,
     real: def(RV, RW, /, *, context: Optional[ArithmeticContext]) raises thin -> Float,
     ball: def(BV, BW, /, *, context: Optional[BallContext]) raises thin -> Ball,
-](a: A, b: B, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
+](a: A, b: B, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
     comptime F = _Arithmetic[A, B, Integer]
     comptime R = _WithContext[F, C]
     comptime assert R == Float or R == Ball, "maximum, minimum and clip take real values with an ArithmeticContext or a BallContext."
     comptime assert not _Balls[F] or _BallContextType[C], "Ball values take a BallContext."
     comptime if R == Ball:
-        return rebind_var[Batch[R]](_map2[ball](a, b, _ball_context(context)))
+        return rebind_var[_Result[R, A, B]](_map2[ball](a, b, _ball_context(context)))
     else:
-        return rebind_var[Batch[R]](_map2[real](a, b, _uniform_reduction_context(context)))
+        return rebind_var[_Result[R, A, B]](_map2[real](a, b, _uniform_reduction_context(context)))
 
 
-# ------------------------------------------------------------- arithmetic
-
-
-def add[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B,
-) raises -> Batch[_Arithmetic[A, B, Integer]]:
-    """`a + b` elementwise, like `numpy.add`.
-
-    Integers and Rationals stay exact; a Float value gives Floats rounded once
-    to the operands' format, a Complex value Complex numbers, a ball balls.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _arithmetic[Integer, _ADD, _ball_add, _complex_ball_add](a, b)
-
-
-def add[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable, //,
-](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
-    """`a + b` elementwise, each sum rounded once with `context`: an
-    ArithmeticContext gives Floats (Complex for complex values), a
-    ComplexContext Complex numbers, a BallContext balls."""
-    return _rounded_arithmetic[_float_add, _complex_add, _ball_add, _complex_ball_add](a, b, context)
-
-
-def subtract[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B,
-) raises -> Batch[_Arithmetic[A, B, Integer]]:
-    """`a - b` elementwise, like `numpy.subtract`; families as for `add`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _arithmetic[Integer, _SUBTRACT, _ball_subtract, _complex_ball_subtract](a, b)
-
-
-def subtract[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable, //,
-](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
-    """`a - b` elementwise, each difference rounded once with `context`, as for `add`."""
-    return _rounded_arithmetic[_float_subtract, _complex_subtract, _ball_subtract, _complex_ball_subtract](
-        a, b, context
-    )
-
-
-def multiply[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B,
-) raises -> Batch[_Arithmetic[A, B, Integer]]:
-    """`a * b` elementwise, like `numpy.multiply`; families as for `add`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _arithmetic[Integer, _MULTIPLY, _ball_multiply, _complex_ball_multiply](a, b)
-
-
-def multiply[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable, //,
-](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
-    """`a * b` elementwise, each product rounded once with `context`, as for `add`."""
-    return _rounded_arithmetic[_float_multiply, _complex_multiply, _ball_multiply, _complex_ball_multiply](
-        a, b, context
-    )
-
-
-def divide[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B,
-) raises -> Batch[_Arithmetic[A, B, Rational]]:
-    """`a / b` elementwise, like `numpy.divide`: Integers give exact
-    Rationals; other families as for `add`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        On division by zero of exact values, when the shapes do not broadcast,
-        or as the scalar function does.
-    """
-    return _arithmetic[Rational, _DIVIDE, _ball_divide, _complex_ball_divide](a, b)
-
-
-def divide[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable, //,
-](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
-    """`a / b` elementwise, each quotient rounded once with `context`, as for `add`."""
-    return _rounded_arithmetic[_float_divide, _complex_divide, _ball_divide, _complex_ball_divide](a, b, context)
-
-
-def reciprocal[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[
-    Rational if T == Integer else T
-]:
-    """`1 / x` elementwise, like `numpy.reciprocal`: Integers give exact
-    Rationals, Rationals stay exact, the other families keep theirs.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
+def _lift_reciprocal[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Rational if V.Element == Integer else V.Element]:
+    comptime T = V.Element
     comptime R = Rational if T == Integer else T
     comptime if T == Integer:
-        return rebind_var[Batch[R]](_map1[_bare1[_integer_reciprocal]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, R]](_map1[_bare1[_integer_reciprocal]](value, _ComplexContextArgument()))
     elif T == Rational:
-        return rebind_var[Batch[R]](_map1[_bare1[_rational_reciprocal]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, R]](_map1[_bare1[_rational_reciprocal]](value, _ComplexContextArgument()))
     elif T == Float:
-        return rebind_var[Batch[R]](_map1[_float_reciprocal](values, Optional[ArithmeticContext]()))
+        return rebind_var[_Stored[V, R]](_map1[_float_reciprocal](value, Optional[ArithmeticContext]()))
     elif T == Complex:
-        return rebind_var[Batch[R]](_map1[_complex_reciprocal](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, R]](_map1[_complex_reciprocal](value, _ComplexContextArgument()))
     elif T == Ball:
-        return rebind_var[Batch[R]](_map1[_ball_reciprocal](values, Optional[BallContext]()))
+        return rebind_var[_Stored[V, R]](_map1[_ball_reciprocal](value, Optional[BallContext]()))
     else:
         comptime assert T == ComplexBall, "reciprocal takes Integer, Rational, Float, Complex or ball elements."
-        return rebind_var[Batch[R]](_map1[_complex_ball_reciprocal](values, Optional[BallContext]()))
+        return rebind_var[_Stored[V, R]](_map1[_complex_ball_reciprocal](value, Optional[BallContext]()))
 
 
-def reciprocal[T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](
-    values: Batch[T], *, context: C,
-) raises -> Batch[_WithContext[T, C]]:
-    """`1 / x` elementwise, each rounded once with `context`, as for `add`."""
+def _lift_reciprocal[V: _UnaryBatch, C: ImplicitlyCopyable, //](value: V, *, context: C) raises -> _Stored[V, _WithContext[V.Element, C]]:
+    comptime T = V.Element
     comptime R = _WithContext[T, C]
     comptime assert not _Balls[T] or _BallContextType[C], "Ball values take a BallContext."
     comptime if R == ComplexBall:
-        return rebind_var[Batch[R]](_map1[_complex_ball_reciprocal](values, _ball_context(context)))
+        return rebind_var[_Stored[V, R]](_map1[_complex_ball_reciprocal](value, _ball_context(context)))
     elif R == Ball:
-        return rebind_var[Batch[R]](_map1[_ball_reciprocal](values, _ball_context(context)))
+        return rebind_var[_Stored[V, R]](_map1[_ball_reciprocal](value, _ball_context(context)))
     elif R == Complex:
-        return rebind_var[Batch[R]](_map1[_complex_reciprocal](values, _complex_reduction_context(context)))
+        return rebind_var[_Stored[V, R]](_map1[_complex_reciprocal](value, _complex_reduction_context(context)))
     else:
-        return rebind_var[Batch[R]](_map1[_float_reciprocal](values, _uniform_reduction_context(context)))
-
-
-def maximum[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B,
-) raises -> Batch[_Arithmetic[A, B, Integer]]:
-    """The larger of each pair, like `numpy.maximum`; a NaN wins, as in numpy.
-
-    Exact families stay exact. Real families and balls only.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _ordered[_integer_maximum, _rational_maximum, _float_maximum, _ball_maximum](a, b)
-
-
-def maximum[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable, //,
-](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
-    """The larger of each pair, rounded once with `context`."""
-    return _ordered_with[_float_maximum, _ball_maximum](a, b, context)
-
-
-def minimum[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B,
-) raises -> Batch[_Arithmetic[A, B, Integer]]:
-    """The smaller of each pair, like `numpy.minimum`; as for `maximum`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _ordered[_integer_minimum, _rational_minimum, _float_minimum, _ball_minimum](a, b)
-
-
-def minimum[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    C: ImplicitlyCopyable, //,
-](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:
-    """The smaller of each pair, rounded once with `context`."""
-    return _ordered_with[_float_minimum, _ball_minimum](a, b, context)
+        return rebind_var[_Stored[V, R]](_map1[_float_reciprocal](value, _uniform_reduction_context(context)))
 
 
 comptime _Clipped[
@@ -795,155 +729,55 @@ comptime _Clipped[
 ] = _ExactPair[_Arithmetic[A, B, Integer], _FamilyOf[D], Integer]
 
 
-def clip[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable, //,
-](values: A, a_min: B, a_max: D) raises -> Batch[_Clipped[A, B, D]]:
-    """Each value limited to `[a_min, a_max]`, like `numpy.clip`.
-
-    Exact families stay exact. Real families and balls only.
-
-    Parameters:
-        A: The type of `values`, inferred.
-        B: The type of `a_min`, inferred.
-        D: The type of `a_max`, inferred.
-
-    Args:
-        values: A batch or a scalar.
-        a_min: The lower bounds: a batch or a scalar.
-        a_max: The upper bounds: a batch or a scalar; at least one argument is a batch.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
+def _lift_clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](value: A, a_min: B, a_max: D) raises -> _Result[_Clipped[A, B, D], A, B, D]:
     comptime R = _Clipped[A, B, D]
     comptime assert R != Complex and R != ComplexBall, "Complex numbers have no order."
     comptime if R == Integer:
-        return rebind_var[Batch[R]](_map3[_bare3[_integer_clip]](values, a_min, a_max, _ComplexContextArgument()))
+        return rebind_var[_Result[R, A, B, D]](_map3[_bare3[_integer_clip]](value, a_min, a_max, _ComplexContextArgument()))
     elif R == Rational:
-        return rebind_var[Batch[R]](_map3[_bare3[_rational_clip]](values, a_min, a_max, _ComplexContextArgument()))
+        return rebind_var[_Result[R, A, B, D]](_map3[_bare3[_rational_clip]](value, a_min, a_max, _ComplexContextArgument()))
     elif R == Ball:
-        return rebind_var[Batch[R]](_map3[_ball_clip](values, a_min, a_max, Optional[BallContext]()))
+        return rebind_var[_Result[R, A, B, D]](_map3[_ball_clip](value, a_min, a_max, Optional[BallContext]()))
     else:
-        return rebind_var[Batch[R]](_map3[_float_clip](values, a_min, a_max, Optional[ArithmeticContext]()))
+        return rebind_var[_Result[R, A, B, D]](_map3[_float_clip](value, a_min, a_max, Optional[ArithmeticContext]()))
 
 
-def clip[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //,
-](values: A, a_min: B, a_max: D, *, context: C) raises -> Batch[_WithContext[_Clipped[A, B, D], C]]:
-    """Each value limited to `[a_min, a_max]`, rounded once with `context`."""
+def _lift_clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](value: A, a_min: B, a_max: D, *, context: C) raises -> _Result[_WithContext[_Clipped[A, B, D], C], A, B, D]:
     comptime F = _Clipped[A, B, D]
     comptime R = _WithContext[F, C]
     comptime assert R == Float or R == Ball, "clip takes real values with an ArithmeticContext or a BallContext."
     comptime assert not _Balls[F] or _BallContextType[C], "Ball values take a BallContext."
     comptime if R == Ball:
-        return rebind_var[Batch[R]](_map3[_ball_clip](values, a_min, a_max, _ball_context(context)))
+        return rebind_var[_Result[R, A, B, D]](_map3[_ball_clip](value, a_min, a_max, _ball_context(context)))
     else:
-        return rebind_var[Batch[R]](_map3[_float_clip](values, a_min, a_max, _uniform_reduction_context(context)))
+        return rebind_var[_Result[R, A, B, D]](_map3[_float_clip](value, a_min, a_max, _uniform_reduction_context(context)))
 
 
-def abs[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _MagnitudeContext[T] = _MagnitudeContext[T](),
-) raises -> Batch[_Magnitude[T]]:
-    """The absolute value of every element, like `numpy.abs`.
-
-    Integers, Rationals and Floats keep their family exactly; Complex numbers
-    give their magnitudes as Floats rounded once, and balls give balls.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The rounding of Complex magnitudes, or the ball context; none
-            for the other families.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
+def _lift_abs[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:
+    comptime T = V.Element
     comptime R = _Magnitude[T]
     comptime if T == Integer:
-        return rebind_var[Batch[R]](_map1[_bare1[_integer_abs]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, R]](_map1[_bare1[_integer_abs]](value, _ComplexContextArgument()))
     elif T == Rational:
-        return rebind_var[Batch[R]](_map1[_bare1[_rational_abs]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, R]](_map1[_bare1[_rational_abs]](value, _ComplexContextArgument()))
     elif T == Float:
-        return rebind_var[Batch[R]](_map1[_bare1[_float_abs]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, R]](_map1[_bare1[_float_abs]](value, _ComplexContextArgument()))
     elif T == Complex:
-        return rebind_var[Batch[R]](_map1[_complex_abs](values, rebind[Optional[ArithmeticContext]](context)))
+        return rebind_var[_Stored[V, R]](_map1[_complex_abs](value, rebind[Optional[ArithmeticContext]](context)))
     elif T == Ball:
-        return rebind_var[Batch[R]](_map1[_ball_abs](values, rebind[Optional[BallContext]](context)))
+        return rebind_var[_Stored[V, R]](_map1[_ball_abs](value, rebind[Optional[BallContext]](context)))
     else:
         comptime assert T == ComplexBall, "abs takes Integer, Rational, Float, Complex or ball elements."
-        return rebind_var[Batch[R]](_map1[_complex_ball_abs](values, rebind[Optional[BallContext]](context)))
-
-
-def sqrt[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The square root of every element, like `numpy.sqrt`.
-
-    Integer, Rational and Float elements give correctly rounded Floats; Complex
-    elements give principal roots; balls give enclosing balls.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_sqrt, _ball_sqrt, _complex_sqrt, _complex_ball_sqrt](values, context)
-
-
-def pow_int[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    values: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """Each value to an Integer power, rounded once.
-
-    Exact values give Floats under a context; Complex values, Complex numbers;
-    balls, balls.
-
-    Parameters:
-        A: The type of `values`, inferred.
-        B: The type of `exponent`, inferred.
-
-    Args:
-        values: A batch or a scalar of any family.
-        exponent: Integers: a batch or a scalar.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _binary[_float_pow_int, _ball_pow_int, _complex_pow_int, _complex_ball_pow_int](values, exponent, context)
-
-
-# ---------------------------------------------------------- rounding to integers
+        return rebind_var[_Stored[V, R]](_map1[_complex_ball_abs](value, rebind[Optional[BallContext]](context)))
 
 
 def _integral[
-    T: ImplicitlyCopyable & Deinitable, //,
+    V: _UnaryBatch, //,
     integer: def(Integer) raises thin -> Integer,
     rational: def(Rational) raises thin -> Integer,
     real: def(Float) raises thin -> Integer,
-](values: Batch[T]) raises -> Batch[Integer]:
+](values: V) raises -> _Stored[V, Integer]:
+    comptime T = V.Element
     comptime if T == Integer:
         return _map1[_bare1[integer]](values, _ComplexContextArgument())
     elif T == Rational:
@@ -953,669 +787,40 @@ def _integral[
         return _map1[_bare1[real]](values, _ComplexContextArgument())
 
 
-def floor[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:
-    """The largest Integer at most each element, exactly, like `numpy.floor`
-    but with Integer results.
-
-    Parameters:
-        T: The element type, inferred: Integer, Rational or Float.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        Integers, in a batch of the same shape.
-
-    Raises:
-        For a NaN or an infinity among Float elements.
-    """
-    return _integral[_integer_floor, _rational_floor, _float_floor](values)
-
-
-def ceil[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:
-    """The smallest Integer at least each element, exactly, like `numpy.ceil`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        Integers, in a batch of the same shape.
-
-    Raises:
-        For a NaN or an infinity among Float elements.
-    """
-    return _integral[_integer_ceil, _rational_ceil, _float_ceil](values)
-
-
-def trunc[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:
-    """Each element rounded toward zero to an Integer, like `numpy.trunc`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        Integers, in a batch of the same shape.
-
-    Raises:
-        For a NaN or an infinity among Float elements.
-    """
-    return _integral[_integer_trunc, _rational_trunc, _float_trunc](values)
-
-
-def round[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:
-    """Each element rounded to the nearest Integer, ties to even, like `numpy.round`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        Integers, in a batch of the same shape.
-
-    Raises:
-        For a NaN or an infinity among Float elements.
-    """
-    return _integral[_integer_round, _rational_round, _float_round](values)
-
-
-# ------------------------------------------------------------ complex parts
-
-
-def conjugate[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[T]:
-    """The complex conjugate of every element, like `numpy.conjugate`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        Only on a checked size error.
-    """
+def _lift_conjugate[V: _UnaryBatch, //](value: V) raises -> _Stored[V, V.Element]:
+    comptime T = V.Element
     comptime if T == Complex:
-        return rebind_var[Batch[T]](_map1[_bare1[_complex_conjugate]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, T]](_map1[_bare1[_complex_conjugate]](value, _ComplexContextArgument()))
     else:
         comptime assert T == ComplexBall, "conjugate takes Complex or ComplexBall elements."
-        return rebind_var[Batch[T]](_map1[_bare1[_complex_ball_conjugate]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, T]](_map1[_bare1[_complex_ball_conjugate]](value, _ComplexContextArgument()))
 
 
-def real[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[_Magnitude[T]]:
-    """The real part of every element, like `numpy.real`: Floats or balls.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        Only on a checked size error.
-    """
+def _lift_real[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:
+    comptime T = V.Element
     comptime if T == Complex:
-        return rebind_var[Batch[_Magnitude[T]]](_map1[_bare1[_complex_real]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, _Magnitude[T]]](_map1[_bare1[_complex_real]](value, _ComplexContextArgument()))
     else:
         comptime assert T == ComplexBall, "real takes Complex or ComplexBall elements."
-        return rebind_var[Batch[_Magnitude[T]]](_map1[_bare1[_complex_ball_real]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, _Magnitude[T]]](_map1[_bare1[_complex_ball_real]](value, _ComplexContextArgument()))
 
 
-def imag[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[_Magnitude[T]]:
-    """The imaginary part of every element, like `numpy.imag`: Floats or balls.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        Only on a checked size error.
-    """
+def _lift_imag[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:
+    comptime T = V.Element
     comptime if T == Complex:
-        return rebind_var[Batch[_Magnitude[T]]](_map1[_bare1[_complex_imag]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, _Magnitude[T]]](_map1[_bare1[_complex_imag]](value, _ComplexContextArgument()))
     else:
         comptime assert T == ComplexBall, "imag takes Complex or ComplexBall elements."
-        return rebind_var[Batch[_Magnitude[T]]](_map1[_bare1[_complex_ball_imag]](values, _ComplexContextArgument()))
+        return rebind_var[_Stored[V, _Magnitude[T]]](_map1[_bare1[_complex_ball_imag]](value, _ComplexContextArgument()))
 
 
-def angle[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _MagnitudeContext[T] = _MagnitudeContext[T](),
-) raises -> Batch[_Magnitude[T]]:
-    """The argument of every element in `(-pi, pi]`, like `numpy.angle`:
-    Floats rounded once, or balls.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
+def _lift_angle[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:
+    comptime T = V.Element
     comptime if T == Complex:
-        return rebind_var[Batch[_Magnitude[T]]](_map1[_complex_angle](values, rebind[Optional[ArithmeticContext]](context)))
+        return rebind_var[_Stored[V, _Magnitude[T]]](_map1[_complex_angle](value, rebind[Optional[ArithmeticContext]](context)))
     else:
         comptime assert T == ComplexBall, "angle takes Complex or ComplexBall elements."
-        return rebind_var[Batch[_Magnitude[T]]](_map1[_complex_ball_angle](values, rebind[Optional[BallContext]](context)))
-
-
-# ------------------------------------------------------------- elementary
-
-
-def exp[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """`apn_mojo.exp` of every element, like `numpy.exp`.
-
-    Integer, Rational and Float elements give correctly rounded Floats; Complex
-    elements give Complex numbers; balls give balls enclosing the function's
-    values. The other one-argument functions follow the same rules.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_exp, _ball_exp, _complex_exp, _complex_ball_exp](values, context)
-
-
-def expm1[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """`exp(x) - 1` of every real element or ball, like `numpy.expm1`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_expm1, _ball_expm1](values, context)
-
-
-def exp2[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """`2**x` of every real element or ball, like `numpy.exp2`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_exp2, _ball_exp2](values, context)
-
-
-def log[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The natural logarithm of every element, like `numpy.log`; Complex
-    elements take the principal branch.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_log, _ball_log, _complex_log, _complex_ball_log](values, context)
-
-
-def log1p[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """`log(1 + x)` of every real element or ball, like `numpy.log1p`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_log1p, _ball_log1p](values, context)
-
-
-def log2[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The base-2 logarithm of every real element or ball, like `numpy.log2`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_log2, _ball_log2](values, context)
-
-
-def log10[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The base-10 logarithm of every real element or ball, like `numpy.log10`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_log10, _ball_log10](values, context)
-
-
-def sin[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The sine of every element, like `numpy.sin`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_sin, _ball_sin, _complex_sin, _complex_ball_sin](values, context)
-
-
-def cos[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The cosine of every element, like `numpy.cos`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_cos, _ball_cos, _complex_cos, _complex_ball_cos](values, context)
-
-
-def tan[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The tangent of every element, like `numpy.tan`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_tan, _ball_tan, _complex_tan, _complex_ball_tan](values, context)
-
-
-def sin_cos[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:
-    """The sines and the cosines of every real element or ball, computed together.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of each result, both of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary_pair[_float_sin_cos, _ball_sin_cos](values, context)
-
-
-def atan[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The arctangent of every element, like `numpy.arctan`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_atan, _ball_atan, _complex_atan, _complex_ball_atan](values, context)
-
-
-def asin[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The arcsine of every element, like `numpy.arcsin`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_asin, _ball_asin, _complex_asin, _complex_ball_asin](values, context)
-
-
-def acos[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The arccosine of every element, like `numpy.arccos`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_acos, _ball_acos, _complex_acos, _complex_ball_acos](values, context)
-
-
-def atan2[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    y: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """The angle of each point `(x, y)`, like `numpy.arctan2`.
-
-    Two-argument functions broadcast their arguments; either may be a scalar.
-
-    Parameters:
-        A: The type of `y`, inferred.
-        B: The type of `x`, inferred.
-
-    Args:
-        y: A batch or a scalar.
-        x: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape: Floats, or balls if either argument holds balls.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_atan2, _ball_atan2](y, x, context)
-
-
-def sinh[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The hyperbolic sine of every element, like `numpy.sinh`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_sinh, _ball_sinh, _complex_sinh, _complex_ball_sinh](values, context)
-
-
-def cosh[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The hyperbolic cosine of every element, like `numpy.cosh`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_cosh, _ball_cosh, _complex_cosh, _complex_ball_cosh](values, context)
-
-
-def tanh[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The hyperbolic tangent of every element, like `numpy.tanh`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_tanh, _ball_tanh, _complex_tanh, _complex_ball_tanh](values, context)
-
-
-def asinh[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The inverse hyperbolic sine of every element, like `numpy.arcsinh`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_asinh, _ball_asinh, _complex_asinh, _complex_ball_asinh](values, context)
-
-
-def acosh[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The inverse hyperbolic cosine of every element, like `numpy.arccosh`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_acosh, _ball_acosh, _complex_acosh, _complex_ball_acosh](values, context)
-
-
-def atanh[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The inverse hyperbolic tangent of every element, like `numpy.arctanh`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _unary[_float_atanh, _ball_atanh, _complex_atanh, _complex_ball_atanh](values, context)
-
-
-def pow[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    base: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """`base ** exponent` elementwise, like `numpy.power`, for real, Complex and ball values.
-
-    Parameters:
-        A: The type of `base`, inferred.
-        B: The type of `exponent`, inferred.
-
-    Args:
-        base: A batch or a scalar.
-        exponent: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _binary[_float_pow, _ball_pow, _complex_pow, _complex_ball_pow](base, exponent, context)
+        return rebind_var[_Stored[V, _Magnitude[T]]](_map1[_complex_ball_angle](value, rebind[Optional[BallContext]](context)))
 
 
 def _float_root(value: _FloatArgument, n: Integer, /, *, context: Optional[ArithmeticContext]) raises -> Float:
@@ -1626,340 +831,11 @@ def _ball_root(value: _BallArgument, n: Integer, /, *, context: Optional[BallCon
     return _ball_rootn(value, Int(n), context=context)
 
 
-def rootn[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], n: Int, *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The real `n`th root of every real element or ball.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        n: The degree of the root.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
+def _lift_rootn[V: _UnaryBatch, //](value: V, n: Int, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    comptime T = V.Element
     comptime R = _Mapped[T]
-    var result = _real_binary[_float_root, _ball_root](values, Integer(n), rebind[_ContextOf[_Pair[Batch[T], Integer]]](context))
-    return rebind_var[Batch[R]](result^)
-
-
-# ---------------------------------------------------------------- special
-
-
-def gamma[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The gamma function of every real element or ball, like `scipy.special.gamma`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_gamma, _ball_gamma](values, context)
-
-
-def gammaln[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """`log|gamma(x)|` of every real element or ball, like `scipy.special.gammaln`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_gammaln, _ball_gammaln](values, context)
-
-
-def digamma[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The digamma function of every real element or ball, like `scipy.special.digamma`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_digamma, _ball_digamma](values, context)
-
-
-def erf[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The error function of every real element or ball, like `scipy.special.erf`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_erf, _ball_erf](values, context)
-
-
-def erfc[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The complementary error function of every real element or ball, like `scipy.special.erfc`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_erfc, _ball_erfc](values, context)
-
-
-def erfi[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The imaginary error function of every real element or ball, like `scipy.special.erfi`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_erfi, _ball_erfi](values, context)
-
-
-def erfinv[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The inverse error function of every real element or ball, like `scipy.special.erfinv`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_erfinv, _ball_erfinv](values, context)
-
-
-def expi[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The exponential integral Ei of every real element or ball, like `scipy.special.expi`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_expi, _ball_expi](values, context)
-
-
-def ndtr[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The standard normal distribution function of every real element or ball, like `scipy.special.ndtr`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_ndtr, _ball_ndtr](values, context)
-
-
-def log_ndtr[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The logarithm of `ndtr` of every real element or ball, like `scipy.special.log_ndtr`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_log_ndtr, _ball_log_ndtr](values, context)
-
-
-def ndtri[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The inverse of `ndtr` of every real element or ball, like `scipy.special.ndtri`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary[_float_ndtri, _ball_ndtri](values, context)
-
-
-def sici[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:
-    """The sine and cosine integrals of every real element or ball, like `scipy.special.sici`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of each result, both of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary_pair[_float_sici, _ball_sici](values, context)
-
-
-def shichi[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:
-    """The hyperbolic sine and cosine integrals of every real element or ball, like `scipy.special.shichi`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of each result, both of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary_pair[_float_shichi, _ball_shichi](values, context)
-
-
-def fresnel[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:
-    """The Fresnel integrals `(S, C)` of every real element or ball, like `scipy.special.fresnel`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of each result, both of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
-    return _real_unary_pair[_float_fresnel, _ball_fresnel](values, context)
+    var result = _real_binary[_float_root, _ball_root](value, Integer(n), rebind[_ContextOf[_Pair[V, Integer]]](context))
+    return rebind_var[_Stored[V, R]](result^)
 
 
 def _float_branch(value: _FloatArgument, k: Integer, /, *, context: Optional[ArithmeticContext]) raises -> Float:
@@ -1970,323 +846,15 @@ def _ball_branch(value: _BallArgument, k: Integer, /, *, context: Optional[BallC
     return _ball_lambertw(value, k=Int(k), context=context)
 
 
-def lambertw[T: ImplicitlyCopyable & Deinitable, //](
-    values: Batch[T], *, k: Int = 0, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """Branch `k` of the Lambert W function of every real element or ball, like `scipy.special.lambertw`.
-
-    Parameters:
-        T: The element type, inferred.
-
-    Args:
-        values: The batch.
-        k: The branch.
-        context: The family's context, as for the scalar function; exact
-            elements need one.
-
-    Returns:
-        A batch of the same shape.
-
-    Raises:
-        As the scalar function does, with the failing element's position.
-    """
+def _lift_lambertw[V: _UnaryBatch, //](value: V, *, k: Int = 0, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    comptime T = V.Element
     var result = _real_binary[_float_branch, _ball_branch](
-        values, Integer(k), rebind[_ContextOf[_Pair[Batch[T], Integer]]](context)
+        value, Integer(k), rebind[_ContextOf[_Pair[V, Integer]]](context)
     )
-    return rebind_var[Batch[_Mapped[T]]](result^)
+    return rebind_var[_Stored[V, _Mapped[T]]](result^)
 
 
-def beta[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """The beta function of each pair, like `scipy.special.beta`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_beta, _ball_beta](a, b, context)
-
-
-def betaln[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """`log|beta(a, b)|` of each pair, like `scipy.special.betaln`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_betaln, _ball_betaln](a, b, context)
-
-
-def poch[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    z: A, m: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """The Pochhammer symbol `(z)_m` of each pair, like `scipy.special.poch`.
-
-    Parameters:
-        A: The type of `z`, inferred.
-        B: The type of `m`, inferred.
-
-    Args:
-        z: A batch or a scalar.
-        m: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_poch, _ball_poch](z, m, context)
-
-
-def _float_riemann(x: _FloatArgument, /, *, context: Optional[ArithmeticContext]) raises -> Float:
-    return _root_zeta(x, context=context)
-
-
-def _ball_riemann(x: Ball, /, *, context: Optional[BallContext]) raises -> Ball:
-    return _root_zeta(x, context=context)
-
-
-def zeta[T: ImplicitlyCopyable & Deinitable, //](
-    x: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](),
-) raises -> Batch[_Mapped[T]]:
-    """The Riemann zeta function of every real element or ball, like `scipy.special.zeta` without `q`."""
-    return _real_unary[_float_riemann, _ball_riemann](x, context)
-
-
-def zeta[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    x: A, q: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """The Hurwitz zeta function `zeta(x, q)` of each pair, like `scipy.special.zeta`.
-
-    Parameters:
-        A: The type of `x`, inferred.
-        B: The type of `q`, inferred.
-
-    Args:
-        x: A batch or a scalar.
-        q: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_zeta, _ball_zeta](x, q, context)
-
-
-def polygamma[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    n: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """The `n`th derivative of digamma at each `x`, like `scipy.special.polygamma`; `n` is Integers.
-
-    Parameters:
-        A: The type of `n`, inferred.
-        B: The type of `x`, inferred.
-
-    Args:
-        n: The orders, Integers: a batch or a scalar.
-        x: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_polygamma, _ball_polygamma](n, x, context)
-
-
-def gammainc[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """The regularized lower incomplete gamma function, like `scipy.special.gammainc`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `x`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        x: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_gammainc, _ball_gammainc](a, x, context)
-
-
-def gammaincc[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](),
-) raises -> Batch[_Pair[A, B]]:
-    """The regularized upper incomplete gamma function, like `scipy.special.gammaincc`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `x`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        x: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_binary[_float_gammaincc, _ball_gammaincc](a, x, context)
-
-
-def hyp1f1[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable, //,
-](
-    a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]](),
-) raises -> Batch[_Triple[A, B, D]]:
-    """Kummer's confluent hypergeometric function, like `scipy.special.hyp1f1`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-        D: The type of `x`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar.
-        x: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_ternary[_float_hyp1f1, _ball_hyp1f1](a, b, x, context)
-
-
-def betainc[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable, //,
-](
-    a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]](),
-) raises -> Batch[_Triple[A, B, D]]:
-    """The regularized incomplete beta function, like `scipy.special.betainc`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-        D: The type of `x`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar.
-        x: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_ternary[_float_betainc, _ball_betainc](a, b, x, context)
-
-
-def hyp2f1[
-    A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable,
-    D: _MapArgument & ImplicitlyCopyable & Deinitable, E: _MapArgument & ImplicitlyCopyable & Deinitable, //,
-](
-    a: A, b: B, c: D, x: E, *, context: _ContextOf[_Quadruple[A, B, D, E]] = _ContextOf[_Quadruple[A, B, D, E]](),
-) raises -> Batch[_Quadruple[A, B, D, E]]:
-    """The Gauss hypergeometric function, like `scipy.special.hyp2f1`.
-
-    Parameters:
-        A: The type of `a`, inferred.
-        B: The type of `b`, inferred.
-        D: The type of `c`, inferred.
-        E: The type of `x`, inferred.
-
-    Args:
-        a: A batch or a scalar.
-        b: A batch or a scalar.
-        c: A batch or a scalar.
-        x: A batch or a scalar; at least one argument is a batch.
-        context: The family's context; exact values need one.
-
-    Returns:
-        A batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or as the scalar function does.
-    """
-    return _real_quaternary[_float_hyp2f1, _ball_hyp2f1](a, b, c, x, context)
-
-
-# ---------------------------------------------------------------- integers
-
-
-def _comb_repeated(N: Integer, k: Integer) raises -> Integer:
-    return _root_comb(N, k, repetition=True)
-
-
-def comb[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](
-    N: A, k: B, *, repetition: Bool = False,
-) raises -> Batch[Integer]:
-    """The number of ways to choose `k` of `N` things, exactly, like
-    `scipy.special.comb` with `exact=True`; 0 when `k > N`, `N < 0` or `k < 0`.
-
-    Parameters:
-        A: The type of `N`, inferred.
-        B: The type of `k`, inferred.
-
-    Args:
-        N: The numbers of things: Integers, a batch or a scalar.
-        k: The numbers taken: Integers, a batch or a scalar; at least one
-            argument is a batch.
-        repetition: Whether a thing may be taken more than once.
-
-    Returns:
-        Integers, in a batch of the broadcast shape.
-
-    Raises:
-        When the shapes do not broadcast, or a count exceeds the addressable size.
-    """
+def _lift_comb[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](N: A, k: B, *, repetition: Bool = False) raises -> _Result[Integer, A, B]:
     if repetition:
         return _map2[_no_context[_comb_repeated]](N, k, _ComplexContextArgument())
     return _map2[_no_context[_integer_comb]](N, k, _ComplexContextArgument())
@@ -2336,3 +904,1609 @@ def where[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & I
         mask, _mapped_operand(a, plan), _mapped_operand(b, plan),
     )
     return _mapped_result(plan, rebind_var[Batch[_Chosen[A, B]]](result^))
+
+
+# Generated by scripts/math_api/generate.py. Edit docstrings here and signatures in the catalog.
+
+
+def sqrt[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The square root of every element, like `numpy.sqrt`.
+
+    Integer, Rational and Float elements give correctly rounded Floats; Complex
+    elements give principal roots; balls give enclosing balls.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_sqrt, _ball_sqrt, _complex_sqrt, _complex_ball_sqrt](value, context)
+
+
+def exp[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """`apn_mojo.exp` of every element, like `numpy.exp`.
+
+    Integer, Rational and Float elements give correctly rounded Floats; Complex
+    elements give Complex numbers; balls give balls enclosing the function's
+    values. The other one-argument functions follow the same rules.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_exp, _ball_exp, _complex_exp, _complex_ball_exp](value, context)
+
+
+def expm1[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """`exp(x) - 1` of every real element or ball, like `numpy.expm1`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_expm1, _ball_expm1](value, context)
+
+
+def exp2[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """`2**x` of every real element or ball, like `numpy.exp2`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_exp2, _ball_exp2](value, context)
+
+
+def log[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The natural logarithm of every element, like `numpy.log`; Complex
+    elements take the principal branch.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_log, _ball_log, _complex_log, _complex_ball_log](value, context)
+
+
+def log1p[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """`log(1 + x)` of every real element or ball, like `numpy.log1p`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_log1p, _ball_log1p](value, context)
+
+
+def log2[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The base-2 logarithm of every real element or ball, like `numpy.log2`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_log2, _ball_log2](value, context)
+
+
+def log10[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The base-10 logarithm of every real element or ball, like `numpy.log10`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_log10, _ball_log10](value, context)
+
+
+def sin[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The sine of every element, like `numpy.sin`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_sin, _ball_sin, _complex_sin, _complex_ball_sin](value, context)
+
+
+def cos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The cosine of every element, like `numpy.cos`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_cos, _ball_cos, _complex_cos, _complex_ball_cos](value, context)
+
+
+def tan[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The tangent of every element, like `numpy.tan`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_tan, _ball_tan, _complex_tan, _complex_ball_tan](value, context)
+
+
+def sin_cos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:
+    """The sines and the cosines of every real element or ball, computed together.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of each result, both of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary_pair[_float_sin_cos, _ball_sin_cos](value, context)
+
+
+def atan[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The arctangent of every element, like `numpy.arctan`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_atan, _ball_atan, _complex_atan, _complex_ball_atan](value, context)
+
+
+def asin[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The arcsine of every element, like `numpy.arcsin`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_asin, _ball_asin, _complex_asin, _complex_ball_asin](value, context)
+
+
+def acos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The arccosine of every element, like `numpy.arccos`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_acos, _ball_acos, _complex_acos, _complex_ball_acos](value, context)
+
+
+def sinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The hyperbolic sine of every element, like `numpy.sinh`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_sinh, _ball_sinh, _complex_sinh, _complex_ball_sinh](value, context)
+
+
+def cosh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The hyperbolic cosine of every element, like `numpy.cosh`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_cosh, _ball_cosh, _complex_cosh, _complex_ball_cosh](value, context)
+
+
+def tanh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The hyperbolic tangent of every element, like `numpy.tanh`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_tanh, _ball_tanh, _complex_tanh, _complex_ball_tanh](value, context)
+
+
+def asinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The inverse hyperbolic sine of every element, like `numpy.arcsinh`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_asinh, _ball_asinh, _complex_asinh, _complex_ball_asinh](value, context)
+
+
+def acosh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The inverse hyperbolic cosine of every element, like `numpy.arccosh`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_acosh, _ball_acosh, _complex_acosh, _complex_ball_acosh](value, context)
+
+
+def atanh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The inverse hyperbolic tangent of every element, like `numpy.arctanh`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _unary[_float_atanh, _ball_atanh, _complex_atanh, _complex_ball_atanh](value, context)
+
+
+def gamma[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The gamma function of every real element or ball, like `scipy.special.gamma`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_gamma, _ball_gamma](value, context)
+
+
+def gammaln[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """`log|gamma(x)|` of every real element or ball, like `scipy.special.gammaln`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_gammaln, _ball_gammaln](value, context)
+
+
+def digamma[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The digamma function of every real element or ball, like `scipy.special.digamma`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_digamma, _ball_digamma](value, context)
+
+
+def erf[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The error function of every real element or ball, like `scipy.special.erf`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_erf, _ball_erf](value, context)
+
+
+def erfc[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The complementary error function of every real element or ball, like `scipy.special.erfc`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_erfc, _ball_erfc](value, context)
+
+
+def erfi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The imaginary error function of every real element or ball, like `scipy.special.erfi`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_erfi, _ball_erfi](value, context)
+
+
+def erfinv[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The inverse error function of every real element or ball, like `scipy.special.erfinv`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_erfinv, _ball_erfinv](value, context)
+
+
+def expi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The exponential integral Ei of every real element or ball, like `scipy.special.expi`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_expi, _ball_expi](value, context)
+
+
+def sici[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:
+    """The sine and cosine integrals of every real element or ball, like `scipy.special.sici`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of each result, both of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary_pair[_float_sici, _ball_sici](value, context)
+
+
+def shichi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:
+    """The hyperbolic sine and cosine integrals of every real element or ball, like `scipy.special.shichi`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of each result, both of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary_pair[_float_shichi, _ball_shichi](value, context)
+
+
+def fresnel[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:
+    """The Fresnel integrals `(S, C)` of every real element or ball, like `scipy.special.fresnel`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of each result, both of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary_pair[_float_fresnel, _ball_fresnel](value, context)
+
+
+def ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The standard normal distribution function of every real element or ball, like `scipy.special.ndtr`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_ndtr, _ball_ndtr](value, context)
+
+
+def log_ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The logarithm of `ndtr` of every real element or ball, like `scipy.special.log_ndtr`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_log_ndtr, _ball_log_ndtr](value, context)
+
+
+def ndtri[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The inverse of `ndtr` of every real element or ball, like `scipy.special.ndtri`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _real_unary[_float_ndtri, _ball_ndtri](value, context)
+
+
+def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:
+    """`left + right` elementwise, like `numpy.add`.
+
+    Integers and Rationals stay exact; a Float value gives Floats rounded once
+    to the operands' format, a Complex value Complex numbers, a ball balls.
+
+    Parameters:
+        A: The type of `left`, inferred.
+        B: The type of `right`, inferred.
+
+    Args:
+        left: A batch or a scalar.
+        right: A batch or a scalar; at least one argument is a batch.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "add takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
+    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Integer]]:
+        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
+            return rebind_var[Result](_map2[_no_context[_integer_add]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Integer] == Rational:
+            return rebind_var[Result](_map2[_no_context[_rational_add]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Integer] == Complex:
+            return rebind_var[Result](_map2[_complex_add](left, right, _ComplexContextArgument()))
+        else:
+            return rebind_var[Result](_map2[_float_add](left, right, Optional[ArithmeticContext]()))
+    else:
+        return _arithmetic[Integer, _ADD, _ball_add, _complex_ball_add](left, right)
+
+
+def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
+    """`left + right` elementwise, each sum rounded once with `context`: an
+    ArithmeticContext gives Floats (Complex for complex values), a
+    ComplexContext Complex numbers, a BallContext balls."""
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "add takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _rounded_arithmetic[_float_add, _complex_add, _ball_add, _complex_ball_add](left, right, context)
+
+
+def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:
+    """`left - right` elementwise, like `numpy.subtract`; families as for `add`.
+
+    Parameters:
+        A: The type of `left`, inferred.
+        B: The type of `right`, inferred.
+
+    Args:
+        left: A batch or a scalar.
+        right: A batch or a scalar; at least one argument is a batch.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "subtract takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
+    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Integer]]:
+        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
+            return rebind_var[Result](_map2[_no_context[_integer_subtract]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Integer] == Rational:
+            return rebind_var[Result](_map2[_no_context[_rational_subtract]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Integer] == Complex:
+            return rebind_var[Result](_map2[_complex_subtract](left, right, _ComplexContextArgument()))
+        else:
+            return rebind_var[Result](_map2[_float_subtract](left, right, Optional[ArithmeticContext]()))
+    else:
+        return _arithmetic[Integer, _SUBTRACT, _ball_subtract, _complex_ball_subtract](left, right)
+
+
+def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
+    """`left - right` elementwise, each difference rounded once with `context`, as for `add`."""
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "subtract takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _rounded_arithmetic[_float_subtract, _complex_subtract, _ball_subtract, _complex_ball_subtract](left, right, context)
+
+
+def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:
+    """`left * right` elementwise, like `numpy.multiply`; families as for `add`.
+
+    Parameters:
+        A: The type of `left`, inferred.
+        B: The type of `right`, inferred.
+
+    Args:
+        left: A batch or a scalar.
+        right: A batch or a scalar; at least one argument is a batch.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "multiply takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    comptime Result = _Result[_Arithmetic[A, B, Integer], A, B]
+    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Integer]]:
+        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
+            return rebind_var[Result](_map2[_no_context[_integer_multiply]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Integer] == Rational:
+            return rebind_var[Result](_map2[_no_context[_rational_multiply]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Integer] == Complex:
+            return rebind_var[Result](_map2[_complex_multiply](left, right, _ComplexContextArgument()))
+        else:
+            return rebind_var[Result](_map2[_float_multiply](left, right, Optional[ArithmeticContext]()))
+    else:
+        return _arithmetic[Integer, _MULTIPLY, _ball_multiply, _complex_ball_multiply](left, right)
+
+
+def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
+    """`left * right` elementwise, each product rounded once with `context`, as for `add`."""
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "multiply takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _rounded_arithmetic[_float_multiply, _complex_multiply, _ball_multiply, _complex_ball_multiply](left, right, context)
+
+
+def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Rational], A, B]:
+    """`left / right` elementwise, like `numpy.divide`: Integers give exact
+    Rationals; other families as for `add`.
+
+    Parameters:
+        A: The type of `left`, inferred.
+        B: The type of `right`, inferred.
+
+    Args:
+        left: A batch or a scalar.
+        right: A batch or a scalar; at least one argument is a batch.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        On division by zero of exact values, when the shapes do not broadcast,
+        or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "divide takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    comptime Result = _Result[_Arithmetic[A, B, Rational], A, B]
+    comptime if (_Sparse[A] or _Sparse[B]) and not _Balls[_Arithmetic[A, B, Rational]]:
+        comptime if _FamilyOf[A] == Integer and _FamilyOf[B] == Integer:
+            return rebind_var[Result](_map2[_no_context[_integer_divide]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Rational] == Rational:
+            return rebind_var[Result](_map2[_no_context[_rational_divide]](left, right, _ComplexContextArgument()))
+        elif _Arithmetic[A, B, Rational] == Complex:
+            return rebind_var[Result](_map2[_complex_divide](left, right, _ComplexContextArgument()))
+        else:
+            return rebind_var[Result](_map2[_float_divide](left, right, Optional[ArithmeticContext]()))
+    else:
+        return _arithmetic[Rational, _DIVIDE, _ball_divide, _complex_ball_divide](left, right)
+
+
+def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
+    """`left / right` elementwise, each quotient rounded once with `context`, as for `add`."""
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "divide takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _rounded_arithmetic[_float_divide, _complex_divide, _ball_divide, _complex_ball_divide](left, right, context)
+
+
+def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:
+    """The larger of each pair, like `numpy.maximum`; a NaN wins, as in numpy.
+
+    Exact families stay exact. Real families and balls only.
+
+    Parameters:
+        A: The type of `left`, inferred.
+        B: The type of `right`, inferred.
+
+    Args:
+        left: A batch or a scalar.
+        right: A batch or a scalar; at least one argument is a batch.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "maximum takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _ordered[_integer_maximum, _rational_maximum, _float_maximum, _ball_maximum](left, right)
+
+
+def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
+    """The larger of each pair, rounded once with `context`."""
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "maximum takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _ordered_with[_float_maximum, _ball_maximum](left, right, context)
+
+
+def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:
+    """The smaller of each pair, like `numpy.minimum`; as for `maximum`.
+
+    Parameters:
+        A: The type of `left`, inferred.
+        B: The type of `right`, inferred.
+
+    Args:
+        left: A batch or a scalar.
+        right: A batch or a scalar; at least one argument is a batch.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "minimum takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _ordered[_integer_minimum, _rational_minimum, _float_minimum, _ball_minimum](left, right)
+
+
+def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
+    """The smaller of each pair, rounded once with `context`."""
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "minimum takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _ordered_with[_float_minimum, _ball_minimum](left, right, context)
+
+
+def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](value: A, a_min: B, a_max: D) raises -> _Result[_Clipped[A, B, D], A, B, D]:
+    """Each value limited to `[a_min, a_max]`, like `numpy.clip`.
+
+    Exact families stay exact. Real families and balls only.
+
+    Parameters:
+        A: The type of `value`, inferred.
+        B: The type of `a_min`, inferred.
+        D: The type of `a_max`, inferred.
+
+    Args:
+        value: A batch or a scalar.
+        a_min: The lower bounds: a batch or a scalar.
+        a_max: The upper bounds: a batch or a scalar; at least one argument is a batch.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
+        "clip takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _lift_clip(value, a_min, a_max)
+
+
+def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](value: A, a_min: B, a_max: D, *, context: C) raises -> _Result[_WithContext[_Clipped[A, B, D], C], A, B, D]:
+    """Each value limited to `[a_min, a_max]`, rounded once with `context`."""
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
+        "clip takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _lift_clip(value, a_min, a_max, context=context)
+
+
+def reciprocal[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Rational if V.Element == Integer else V.Element]:
+    """`1 / x` elementwise, like `numpy.reciprocal`: Integers give exact
+    Rationals, Rationals stay exact, the other families keep theirs.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _lift_reciprocal(value)
+
+
+def reciprocal[V: _UnaryBatch, C: ImplicitlyCopyable, //](value: V, *, context: C) raises -> _Stored[V, _WithContext[V.Element, C]]:
+    """`1 / x` elementwise, each rounded once with `context`, as for `add`."""
+    return _lift_reciprocal(value, context=context)
+
+
+def abs[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:
+    """The absolute value of every element, like `numpy.abs`.
+
+    Integers, Rationals and Floats keep their family exactly; Complex numbers
+    give their magnitudes as Floats rounded once, and balls give balls.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The rounding of Complex magnitudes, or the ball context; none
+            for the other families.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _lift_abs(value, context=context)
+
+
+def floor[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:
+    """The largest Integer at most each element, exactly, like `numpy.floor`
+    but with Integer results.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred: Integer, Rational or Float.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        Integers, in a batch of the same shape.
+
+    Raises:
+        For a NaN or an infinity among Float elements.
+    """
+    return _integral[_integer_floor, _rational_floor, _float_floor](value)
+
+
+def ceil[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:
+    """The smallest Integer at least each element, exactly, like `numpy.ceil`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        Integers, in a batch of the same shape.
+
+    Raises:
+        For a NaN or an infinity among Float elements.
+    """
+    return _integral[_integer_ceil, _rational_ceil, _float_ceil](value)
+
+
+def trunc[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:
+    """Each element rounded toward zero to an Integer, like `numpy.trunc`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        Integers, in a batch of the same shape.
+
+    Raises:
+        For a NaN or an infinity among Float elements.
+    """
+    return _integral[_integer_trunc, _rational_trunc, _float_trunc](value)
+
+
+def round[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:
+    """Each element rounded to the nearest Integer, ties to even, like `numpy.round`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        Integers, in a batch of the same shape.
+
+    Raises:
+        For a NaN or an infinity among Float elements.
+    """
+    return _integral[_integer_round, _rational_round, _float_round](value)
+
+
+def conjugate[V: _UnaryBatch, //](value: V) raises -> _Stored[V, V.Element]:
+    """The complex conjugate of every element, like `numpy.conjugate`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        Only on a checked size error.
+    """
+    return _lift_conjugate(value)
+
+
+def real[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:
+    """The real part of every element, like `numpy.real`: Floats or balls.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        Only on a checked size error.
+    """
+    return _lift_real(value)
+
+
+def imag[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:
+    """The imaginary part of every element, like `numpy.imag`: Floats or balls.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        Only on a checked size error.
+    """
+    return _lift_imag(value)
+
+
+def angle[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:
+    """The argument of every element in `(-pi, pi]`, like `numpy.angle`:
+    Floats rounded once, or balls.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _lift_angle(value, context=context)
+
+
+def pow_int[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](value: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """Each value to an Integer power, rounded once.
+
+    Exact values give Floats under a context; Complex values, Complex numbers;
+    balls, balls.
+
+    Parameters:
+        A: The type of `value`, inferred.
+        B: The type of `exponent`, inferred.
+
+    Args:
+        value: A batch or a scalar of any family.
+        exponent: Integers: a batch or a scalar.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "pow_int takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _binary[_float_pow_int, _ball_pow_int, _complex_pow_int, _complex_ball_pow_int](value, exponent, context)
+
+
+def pow[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](base: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """`base ** exponent` elementwise, like `numpy.power`, for real, Complex and ball values.
+
+    Parameters:
+        A: The type of `base`, inferred.
+        B: The type of `exponent`, inferred.
+
+    Args:
+        base: A batch or a scalar.
+        exponent: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "pow takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _binary[_float_pow, _ball_pow, _complex_pow, _complex_ball_pow](base, exponent, context)
+
+
+def rootn[V: _UnaryBatch, //](value: V, n: Int, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The real `n`th root of every real element or ball.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        n: The degree of the root.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _lift_rootn(value, n, context=context)
+
+
+def lambertw[V: _UnaryBatch, //](value: V, *, k: Int = 0, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Branch `k` of the Lambert W function of every real element or ball, like `scipy.special.lambertw`.
+
+    Parameters:
+        V: The dense or sparse batch type, inferred.
+
+    Args:
+        value: The dense or sparse batch.
+        k: The branch.
+        context: The family's context, as for the scalar function; exact
+            elements need one.
+
+    Returns:
+        A batch of the same shape.
+
+    Raises:
+        As the scalar function does, with the failing element's position.
+    """
+    return _lift_lambertw(value, k=k, context=context)
+
+
+def atan2[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](y: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """The angle of each point `(x, y)`, like `numpy.arctan2`.
+
+    Two-argument functions broadcast their arguments; either may be a scalar.
+
+    Parameters:
+        A: The type of `y`, inferred.
+        B: The type of `x`, inferred.
+
+    Args:
+        y: A batch or a scalar.
+        x: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape: Floats, or balls if either argument holds balls.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "atan2 takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_atan2, _ball_atan2](y, x, context)
+
+
+def beta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """The beta function of each pair, like `scipy.special.beta`.
+
+    Parameters:
+        A: The type of `a`, inferred.
+        B: The type of `b`, inferred.
+
+    Args:
+        a: A batch or a scalar.
+        b: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "beta takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_beta, _ball_beta](a, b, context)
+
+
+def betaln[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """`log|beta(a, b)|` of each pair, like `scipy.special.betaln`.
+
+    Parameters:
+        A: The type of `a`, inferred.
+        B: The type of `b`, inferred.
+
+    Args:
+        a: A batch or a scalar.
+        b: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "betaln takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_betaln, _ball_betaln](a, b, context)
+
+
+def poch[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](z: A, m: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """The Pochhammer symbol `(z)_m` of each pair, like `scipy.special.poch`.
+
+    Parameters:
+        A: The type of `z`, inferred.
+        B: The type of `m`, inferred.
+
+    Args:
+        z: A batch or a scalar.
+        m: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "poch takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_poch, _ball_poch](z, m, context)
+
+
+def zeta[V: _UnaryBatch, //](x: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """The Riemann zeta function of every real element or ball, like `scipy.special.zeta` without `q`."""
+    return _real_unary[_float_riemann, _ball_riemann](x, context)
+
+
+def zeta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, q: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """The Hurwitz zeta function `zeta(x, q)` of each pair, like `scipy.special.zeta`.
+
+    Parameters:
+        A: The type of `x`, inferred.
+        B: The type of `q`, inferred.
+
+    Args:
+        x: A batch or a scalar.
+        q: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "zeta takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_zeta, _ball_zeta](x, q, context)
+
+
+def polygamma[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](n: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """The `n`th derivative of digamma at each `x`, like `scipy.special.polygamma`; `n` is Integers.
+
+    Parameters:
+        A: The type of `n`, inferred.
+        B: The type of `x`, inferred.
+
+    Args:
+        n: The orders, Integers: a batch or a scalar.
+        x: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "polygamma takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_polygamma, _ball_polygamma](n, x, context)
+
+
+def gammainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """The regularized lower incomplete gamma function, like `scipy.special.gammainc`.
+
+    Parameters:
+        A: The type of `a`, inferred.
+        B: The type of `x`, inferred.
+
+    Args:
+        a: A batch or a scalar.
+        x: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "gammainc takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_gammainc, _ball_gammainc](a, x, context)
+
+
+def gammaincc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """The regularized upper incomplete gamma function, like `scipy.special.gammaincc`.
+
+    Parameters:
+        A: The type of `a`, inferred.
+        B: The type of `x`, inferred.
+
+    Args:
+        a: A batch or a scalar.
+        x: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "gammaincc takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_gammaincc, _ball_gammaincc](a, x, context)
+
+
+def hyp1f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]]()) raises -> _Result[_Triple[A, B, D], A, B, D]:
+    """Kummer's confluent hypergeometric function, like `scipy.special.hyp1f1`.
+
+    Parameters:
+        A: The type of `a`, inferred.
+        B: The type of `b`, inferred.
+        D: The type of `x`, inferred.
+
+    Args:
+        a: A batch or a scalar.
+        b: A batch or a scalar.
+        x: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
+        "hyp1f1 takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_ternary[_float_hyp1f1, _ball_hyp1f1](a, b, x, context)
+
+
+def betainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]]()) raises -> _Result[_Triple[A, B, D], A, B, D]:
+    """The regularized incomplete beta function, like `scipy.special.betainc`.
+
+    Parameters:
+        A: The type of `a`, inferred.
+        B: The type of `b`, inferred.
+        D: The type of `x`, inferred.
+
+    Args:
+        a: A batch or a scalar.
+        b: A batch or a scalar.
+        x: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B])), (
+        "betainc takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_ternary[_float_betainc, _ball_betainc](a, b, x, context)
+
+
+def hyp2f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, c: D, x: E, *, context: _ContextOf[_Quadruple[A, B, D, E]] = _ContextOf[_Quadruple[A, B, D, E]]()) raises -> _Result[_Quadruple[A, B, D, E], A, B, D, E]:
+    """The Gauss hypergeometric function, like `scipy.special.hyp2f1`.
+
+    Parameters:
+        A: The type of `a`, inferred.
+        B: The type of `b`, inferred.
+        D: The type of `c`, inferred.
+        E: The type of `x`, inferred.
+
+    Args:
+        a: A batch or a scalar.
+        b: A batch or a scalar.
+        c: A batch or a scalar.
+        x: A batch or a scalar; at least one argument is a batch.
+        context: The family's context; exact values need one.
+
+    Returns:
+        A batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or as the scalar function does.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[A] and _Lifted[D]) or (_Sparse[A] and _Lifted[E]) or (_Sparse[B] and _Lifted[A]) or (_Sparse[B] and _Lifted[D]) or (_Sparse[B] and _Lifted[E]) or (_Sparse[D] and _Lifted[A]) or (_Sparse[D] and _Lifted[B]) or (_Sparse[D] and _Lifted[E]) or (_Sparse[E] and _Lifted[A]) or (_Sparse[E] and _Lifted[B]) or (_Sparse[E] and _Lifted[D])), (
+        "hyp2f1 takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_quaternary[_float_hyp2f1, _ball_hyp2f1](a, b, c, x, context)
+
+
+def comb[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](N: A, k: B, *, repetition: Bool = False) raises -> _Result[Integer, A, B]:
+    """The number of ways to choose `k` of `N` things, exactly, like
+    `scipy.special.comb` with `exact=True`; 0 when `k > N`, `N < 0` or `k < 0`.
+
+    Parameters:
+        A: The type of `N`, inferred.
+        B: The type of `k`, inferred.
+
+    Args:
+        N: The numbers of things: Integers, a batch or a scalar.
+        k: The numbers taken: Integers, a batch or a scalar; at least one
+            argument is a batch.
+        repetition: Whether a thing may be taken more than once.
+
+    Returns:
+        Integers, in a batch of the broadcast shape.
+
+    Raises:
+        When the shapes do not broadcast, or a count exceeds the addressable size.
+    """
+    comptime assert not ((_Sparse[A] and _Lifted[B]) or (_Sparse[B] and _Lifted[A])), (
+        "comb takes one SparseBatch with scalar operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _lift_comb(N, k, repetition=repetition)

@@ -1,25 +1,14 @@
-# Unified math namespace experiment
+# Unified math namespace
 
-The staged [scalar catalog](#scalar-catalog-and-pair-results) covers all
-**68 mathematical names** shared by the root and batch namespaces.
-It emits 244 scalar adapters and 77 lifted overloads. The staged package
-supports dense broadcasting and [one sparse operand with scalar companions](#one-sparse-operand).
-[Boolean predicates](#sparse-boolean-results) preserve sparse storage.
+The [math catalog](../../scripts/math_api/catalog.py) supplies 68 names,
+244 scalar adapters and 77 lifted overloads in each namespace. The
+[maintainer guide](../../scripts/math_api/README.md) covers regeneration.
+Consumers import directly from `src` or a precompiled package. Both public
+spellings use the same batch implementation. The shared Float
+[sine and cosine kernel](CALL_PROFILE.md#library-implementation) is part
+of the package.
 
-Use `bash experiments/unified_math/stage.sh --sparse` on a High-RAM Linux
-Colab runtime, then import from `-I build/unified`. The unified namespace
-and sparse extensions live in that staging tree. The [shared Float
-sine and cosine kernel](CALL_PROFILE.md#library-implementation) lives in
-`src/` on this branch. Historical benchmarks below use earlier builds.
-
-The original two trials compared the public API at `b700110` with a temporary
-package in `build/unified`. The first trial only appends overloads to
-`common/functions.mojo`. The second trial also moves three scalar helpers.
-Both spellings of each batch call reach the same implementation in
-`batch/functions.mojo`. Existing scalar signatures and batch constructors
-remain unchanged.
-
-With the staged package the same expression works on Float scalars and on
+The same expression works on Float scalars and on
 broadcastable Float batches of different ranks.
 
 ```mojo
@@ -30,10 +19,8 @@ var result = sin(xs) * cos(ys) + exp(zs)
 
 ## Sparse inputs
 
-The third trial starts at `nightly` commit `f092658`. It builds on the
-layout without an import cycle. The regular package continues to expose
-`sparse_map[float.sin](x)`. In the staged package, `sin(x)` accepts a scalar,
-a dense batch or a sparse batch.
+A direct call to `sin(x)` accepts a scalar, dense batch or sparse batch.
+The explicit `sparse_map[float.sin](x)` spelling also works.
 
 ```mojo
 from apn_mojo import Batch, Float, SparseBatch, exp, sin
@@ -52,7 +39,7 @@ exception each. The caller can inspect the result without materializing it.
 
 ### Scalar catalog and pair results
 
-[`catalog.py`](catalog.py) records the scalar operation once. For example,
+[`catalog.py`](../../scripts/math_api/catalog.py) records the scalar operation once. For example,
 the following three records describe a single result for all four rounded
 families, a real-only result and two real results in scalar return order.
 
@@ -69,21 +56,12 @@ Integer and Rational inputs with an explicit arithmetic context.
 argument, context and result types. The family modules continue to own all
 numerical algorithms.
 
-[`unary.py`](unary.py) generates 100 scalar forwarding declarations and
-35 storage-independent batch signatures from these records. The root
-batch overloads forward to the `batch` entry points. During this experiment,
-the generator replaces the old wrappers in the staging tree, keeps their
-docstrings and checks that the signatures and scalar targets agree. An
-unexpected overload or a changed kernel stops staging.
-
-For the other 33 names, [the scalar renderer](scalars.py) emits 144
-adapters from the same catalog. [The batch renderer](declarations.py)
-uses mapped operand names, arity, controls and promotion policies to
-generate all forwarding signatures. It compares each declaration with
-the reviewed public inventory. The original wrappers supply documentation
-and a compatibility check. Specialized Mojo bodies still handle cases such
-as clipping and magnitude. The catalog includes both arities of `zeta`
-and preserves separate context-taking forms for exact arithmetic.
+[The scalar renderer](../../scripts/math_api/scalars.py) emits the family
+adapters. [The batch renderer](../../scripts/math_api/declarations.py)
+uses those operands, control arguments and promotion policies to generate
+the batch signatures and root forwarding calls. Specialized Mojo helpers
+handle cases such as clipping and magnitude. The catalog includes both
+arities of `zeta` and separate context-taking forms for exact arithmetic.
 
 ```mojo
 from apn_mojo import Float, SparseBatch, sin_cos
@@ -136,19 +114,19 @@ var reflected = subtract(5, xs)  # fill 3, exception 2
 var ratios = divide(5, xs)       # Rational fill 5/2, exception 5/3
 ```
 
-[Operand binding](operands.py) supplies the current element and the
+[Operand binding](../../src/apn_mojo/batch/functions.mojo) supplies the current element and the
 unchanged scalar arguments to the selected family kernel. The existing
 sparse mapper evaluates the fill at the first gap and reports failures
 in logical order. It does no work for empty inputs and skips an unused
 fill on fully explicit inputs. Dense calls retain the broadcast planner
 and the fast arithmetic operators. Controls such as the order of
 `rootn`, the branch of `lambertw` and the repetition flag of `comb` are
-never mapped. [Tests](test_sparse_operands.mojo) exercise all 33 names,
+never mapped. [Tests](../../tests/test_sparse_operands.mojo) exercise all 33 names,
 including all four operand positions of `hyp2f1`.
 
 ### Sparse Boolean results
 
-A [SparseMask](sparse_mask.mojo) stores the Boolean fill and the sorted
+A [SparseMask](../../src/apn_mojo/batch/sparse_mask.mojo) stores the Boolean fill and the sorted
 positions where that value flips. An explicit constructor takes `shape`,
 `fill` and `indices`. `SparseMask.from_dense(mask, fill=True)` compresses
 a dense mask. Inversion shares the index storage. The methods `count()`,
@@ -165,39 +143,36 @@ var dense = nonzero.to_dense(max_elements=6)
 
 Float and Complex batches expose `is_zero`, `is_finite`, `is_infinite`
 and `is_nan`. Float also exposes `signbit`. Pure Boolean callbacks use
-`sparse_map` with or without a scalar context. [Collection](predicates.mojo)
+`sparse_map` with or without a scalar context. [Collection](../../src/apn_mojo/batch/sparse.mojo)
 uses False as the encoding default when the input has no implicit
 position, without evaluating any extra element. As with numeric results,
 `fill_value()` returns None if there are no omitted positions.
-See the [mask tests](test_sparse_masks.mojo) for edge cases.
+See the [mask tests](../../tests/test_sparse_masks.mojo) for edge cases.
 
 Run on High-RAM Linux Colab using the locked environment.
 
 ```sh
-pixi run --locked bash experiments/unified_math/check.sh --sparse
-pixi run --locked bash experiments/unified_math/bench.sh --sparse
+pixi run --locked bash experiments/unified_math/check.sh
+pixi run --locked bash experiments/unified_math/bench.sh
 pixi run --locked bash experiments/unified_math/small.sh
 pixi run --locked bash experiments/unified_math/profile_pairs.sh
 ```
 
-The staging command alone is `bash experiments/unified_math/stage.sh --sparse`.
-For an independent consumer, import the staged package with
-`-I build/unified`. The original two modes are still available. Their
-historical measurements below predate the five added sparse workloads.
+By default the benchmark compares the explicit and unified spellings of
+the same package. Set `BASELINE_SRC` to an older checkout's `src` directory
+for the explicit side of `bench.sh` and the original variant of `small.sh`.
 
-### Current verification
+### Historical verification at `74c10a5`
 
 On High-RAM Linux x86-64 Colab with Mojo 1.3.0 (421b1046), 37 dense
 and root dispatch tests and 28 sparse tests passed. The sparse suites
 passed against the precompiled package and again under AddressSanitizer.
 All seven catalog tests and 12 expected compile failures passed. These
-are focused checks of the experiment. A full release run and macOS ARM64
-verification remain open.
+are focused checks of the experiment. The measurements and staging commands below refer to the
+experimental revisions. Use commit `74c10a5` for the final staging tools.
 
-### Limits and next decisions
+### Storage limits
 
-- Settle the `value=` and `values=` convention and regenerate the reviewed
-  export inventory and documentation before public rollout.
 - The [sparse call diagnostics](#unsupported-sparse-calls) reject multiple
   sparse inputs and mixed dense and sparse operands. These need an alignment
   policy and a memory budget for broadcasting.

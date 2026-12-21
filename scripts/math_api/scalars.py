@@ -1,16 +1,20 @@
-"""Render the scalar overloads of the non-uniform catalog policies."""
+"""Render the scalar overloads from the public math catalog."""
 
-from collections import Counter
-import re
-
-from catalog import REAL, REAL_COMPLEX, additional_contracts
-from declarations import normalized
+from catalog import REAL, REAL_COMPLEX, Unary
 
 FLOAT, BALL, COMPLEX, COMPLEX_BALL = REAL_COMPLEX
 
 
 def adapters(op):
     """Produce the public declarations and the scalar kernel each must call."""
+    if isinstance(op, Unary):
+        for family in op.families:
+            leaf = family.result
+            result = leaf if len(op.outputs) == 1 else f"Tuple[{leaf}, {leaf}]"
+            header = (f"def {op.name}(value: {family.operand}, *, context: {family.context}) "
+                      f"raises -> {result}:")
+            yield header, f"return _{family.module}_{op.name}(value, context=context)"
+        return
     policy, name = op.policy, op.name
     arity = len(op.operands)
     exact = policy in ("arithmetic", "ordered", "clip", "integral", "reciprocal")
@@ -35,13 +39,13 @@ def adapters(op):
         elif keywords:
             params.append("*")
         if policy == "riemann":
-            args.insert(1, "Integer(1)")
+            kernel = "riemann"
+        else:
+            kernel = name
         header = f"def {name}({', '.join(params + keywords)}) raises -> {result}:"
-        call = f"_{module}_{name}({', '.join(args)})"
-        # decouple.py moves the two constant-argument specializations below
-        # both namespaces after checking the original scalar declarations.
+        call = f"_{module}_{kernel}({', '.join(args)})"
         if policy == "comb":
-            call = f"_integer_comb(N + k - 1, k) if repetition else {call}"
+            call = f"_comb_repeated(N, k) if repetition else {call}"
         return header, f"return {call}"
 
     if policy == "comb":
@@ -91,33 +95,3 @@ def adapters(op):
                 mixed = types.copy()
                 mixed[side] = f"_{f.result}Argument"
                 yield case(f.module, mixed, f.result, f)
-
-
-def rewrite(source, exports):
-    """Generate from the catalog, checking each target against the reviewed API."""
-    operations = list(additional_contracts())
-    names = {op.name for op in operations}
-    actual = [case for op in operations for case in adapters(op)]
-    expected = {normalized(header): (header, body) for header, body in actual}
-    inventory = Counter(normalized(x["signature"]) for name in names
-                        for x in exports[f"apn_mojo.{name}"]["overloads"])
-    generated = Counter(normalized(header) for header, _ in actual)
-    if inventory != generated or len(expected) != len(actual):
-        raise ValueError(f"Scalar inventory mismatch. Generated {list(generated-inventory)[:4]}, "
-                         f"reviewed {list(inventory-generated)[:4]}")
-
-    def replace(m):
-        header, name, doc, body = m.groups()
-        if name not in names:
-            return m[0]
-        signature, call = expected.pop(normalized(header))
-        if call != body.strip():
-            raise ValueError(f"Review the scalar target for {signature}: {body.strip()}")
-        return f"{signature}{doc}    {call}"
-
-    source = re.sub(r'^(def (\w+)[(\[][^"]*? -> \w+:)(\n    """.*?"""\n)(    return [^\n]+)$',
-                    replace, source, flags=re.M | re.S)
-    if expected:
-        raise ValueError(f"Missing scalar declarations: {list(expected)[:3]}")
-    print(f"{len(actual)} additional scalar adapters for {len(names)} names")
-    return source

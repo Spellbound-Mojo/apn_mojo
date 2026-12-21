@@ -3,16 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tools=experiments/unified_math
-bash "$tools/stage.sh" --sparse
 out=build/small
 mkdir -p "$out"
 for variant in original explicit unified; do
-    include=build/unified
+    include=src
     cp "$tools/small.mojo" "$out/measure.mojo"
     case "$variant" in
         original)
-            include=src
-            # The baseline lacks a sparse pair mapper. Keep both results live.
+            include=${BASELINE_SRC:-src}
+            # Measure the cost of two individual sparse maps. Keep both results live.
             sed -i 's/sparse_map\[float\.sin_cos\](x)/(sparse_map[float.sin](x), sparse_map[float.cos](x))/' "$out/measure.mojo"
             ;;
         unified)

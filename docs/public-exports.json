@@ -25,6 +25,10 @@
           "sha256": "92c20358b3552b34f269de4c46cc720685dbd6baa2f8fbe6296b5d9d00470699"
         },
         {
+          "signature": "def abs(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "84c635805e2049672eea007a833aa1d8cab45c50cd75ccbe17aa48a375f5e47c"
+        },
+        {
           "signature": "def abs(value: Complex, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
           "sha256": "38349b58e38f0320d473cfb5d7912aec5b95befaf35d49505c1c8064b9842845"
         },
@@ -33,8 +37,8 @@
           "sha256": "0baadcb1a879304f080201ebdde598a2383de31678f736982ff7b8826d8a8ea8"
         },
         {
-          "signature": "def abs(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "84c635805e2049672eea007a833aa1d8cab45c50cd75ccbe17aa48a375f5e47c"
+          "signature": "def abs[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "4cb2c9a53151841e9fb14d0bebeb514c539c169478ea715dbf445459b708c2a2"
         }
       ],
       "provider": "common/functions"
@@ -57,6 +61,10 @@
         {
           "signature": "def acos(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "48ac40c3590ba1cba446e958037777094aaf17468b8f955a353db41bd3461b30"
+        },
+        {
+          "signature": "def acos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "718c8aadd24380c685928d2a813a083f52a5cfb67f7018ff7e5da2a660ed7062"
         }
       ],
       "provider": "common/functions"
@@ -79,6 +87,10 @@
         {
           "signature": "def acosh(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "103be00310ca2dbd155cc30558abacf42b2430cdae1befad10f1ea91f5847dcb"
+        },
+        {
+          "signature": "def acosh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "ce175556fe0ae36c3428177163ea184be2262c00cb5101f395a6d1a5497acff5"
         }
       ],
       "provider": "common/functions"
@@ -95,36 +107,44 @@
           "sha256": "f1096a2cc1651c13fc956e36db814fc2e164878b913d04e3af9d0c8712833ee4"
         },
         {
-          "signature": "def add( left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "e0f142584de27b839649566a27711c0c8c0133508a864fcd6a57ba3f56e58a46"
-        },
-        {
-          "signature": "def add( left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "1ab169baaffeb60aadd091343d480bd92e88195aeb4f4bc059116109649f7210"
-        },
-        {
-          "signature": "def add( left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "77326548c7c70d864d5e924f58757f441e68f02e810a1a6e3f2fc091e8eeb89d"
-        },
-        {
-          "signature": "def add( left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "83062231749016f2cc838ce17f585b6a2d643942efb9a2a73033cad1e78b660f"
+          "signature": "def add(left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "faf29c791c545e393730d8e1c65f13a4823afa5ed1ba573600d8fdffe956cedd"
         },
         {
           "signature": "def add(left: Ball, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "0c29ba5ee6f71c6da28e8aeec38ed39e0d0a1e19c63c8f7b108812324bff0da6"
         },
         {
-          "signature": "def add(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "a3179c3dc94480c83886f77ae8bdd548d193444a642c87336829b7a26b4d1347"
-        },
-        {
           "signature": "def add(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "2084a2dbd90735ff8d5170e95cb2a6a0b379fca3641da88902636a8f87cb6283"
         },
         {
+          "signature": "def add(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "a3179c3dc94480c83886f77ae8bdd548d193444a642c87336829b7a26b4d1347"
+        },
+        {
+          "signature": "def add(left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "730cf5598dc2a6951f313c0ea38ad148dcfbe2b806a6e52e84371be74c06464b"
+        },
+        {
+          "signature": "def add(left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "da3a091f75455d15625329f325fa1b63e42e8003dd5ee14128ffbe96b82b5ae3"
+        },
+        {
+          "signature": "def add(left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "afdc0dbff0a56fb35e03c333c1bde3bb695528489e563621631f89871dd828f1"
+        },
+        {
           "signature": "def add(left: ComplexBall, right: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "3be30c207994ad5b36d71b0a1d744d206ea909d196d3d8ceba5382af3f5e696c"
+        },
+        {
+          "signature": "def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "d830354a0df9bcd3bf4471528bd77d54b5a3041b8cde4e41adb25337e4c17df8"
+        },
+        {
+          "signature": "def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "3fbba19e36ca362ce6bb6788472dd3aeb935586e5d6d2812b27b8c674eafb6c1"
         }
       ],
       "provider": "common/functions"
@@ -139,6 +159,10 @@
         {
           "signature": "def angle(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "7aa41ab6f1573ba91285551e433d0681235d5f292838dadbede0ae30098eed1f"
+        },
+        {
+          "signature": "def angle[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "bf271f2762fb8c1e9e09782e81424fe2a054c776fd2ef94eeafb689356b87b2e"
         }
       ],
       "provider": "common/functions"
@@ -161,6 +185,10 @@
         {
           "signature": "def asin(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "c67fe2bdb51024b8b4592be5f5f5ce21abebc5fa67431cc8de016c4903a582b6"
+        },
+        {
+          "signature": "def asin[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "84f8387763ce0ef89a51372cf012fea9ca51875f73562e77a18fb5e133b03bbd"
         }
       ],
       "provider": "common/functions"
@@ -183,6 +211,10 @@
         {
           "signature": "def asinh(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "4bca309b4b6d6ca20b2c0d9f9d5b442a11f96d9e32ad9cd9657d00cf20767bc6"
+        },
+        {
+          "signature": "def asinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "e4719ef4147d28f097841010338fa3cd5d11ec62ad33aba24fc72c4b3b084f73"
         }
       ],
       "provider": "common/functions"
@@ -205,6 +237,10 @@
         {
           "signature": "def atan(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "5edc589c1d41ec2a6ba7b4bf62c04d10029a2171544cdcf012de932c19e8c4ae"
+        },
+        {
+          "signature": "def atan[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "cdd2c6b142ecbe1d21548d1428de8900fedee742d90bc5f4543dbe0ed25e6e93"
         }
       ],
       "provider": "common/functions"
@@ -221,12 +257,16 @@
           "sha256": "1a44848da175dd6b7c7436197438c0bce30001a31cdf57a7fecba89e57b61465"
         },
         {
+          "signature": "def atan2(y: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "e46079b35ef7881d72cac0c77e7884e0cc8034c3b533a97b93a3559977099931"
+        },
+        {
           "signature": "def atan2(y: Ball, x: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "ff78775ffa8a60ed13ebb980e3132c68a85bddbeb0b93217c3f3a54d0ce7ce43"
         },
         {
-          "signature": "def atan2(y: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "e46079b35ef7881d72cac0c77e7884e0cc8034c3b533a97b93a3559977099931"
+          "signature": "def atan2[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](y: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "b5ac88891731a6ba37f62055fdfcc7f8a094f881dd942ddcf8162c8332ebc5f1"
         }
       ],
       "provider": "common/functions"
@@ -249,6 +289,10 @@
         {
           "signature": "def atanh(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "a6140f2bfe07dae261f18e5fac8737f5037a88a5ffce3ad177af6162e0560556"
+        },
+        {
+          "signature": "def atanh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "5a7aea80fc4543706299dcece3777fd14c44c8bd2532977cd11012d6ad942e85"
         }
       ],
       "provider": "common/functions"
@@ -275,12 +319,16 @@
           "sha256": "52a13f827db70afa9e089e4178cd7a3a618b4f7863a01624449a3237e70da01c"
         },
         {
+          "signature": "def beta(a: _BallArgument, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "138af774c74e2fd331ac0222fa9f0afcd4d5274c54f8bb26acba5d7f3ba537ee"
+        },
+        {
           "signature": "def beta(a: Ball, b: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "cdbdcf87080fcc3ae90a8c0a3b8608ecc3028553196c9c29d867017c3ac775ff"
         },
         {
-          "signature": "def beta(a: _BallArgument, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "138af774c74e2fd331ac0222fa9f0afcd4d5274c54f8bb26acba5d7f3ba537ee"
+          "signature": "def beta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "4ca714fa0423c9554e13df5df68a66fe0bbded331490daf2aa20744402059ef7"
         }
       ],
       "provider": "common/functions"
@@ -295,6 +343,10 @@
         {
           "signature": "def betainc(a: _BallArgument, b: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "c60caf97d74494a5f177f3ed1eab6ea3a056889b8db86e5e79388969599981db"
+        },
+        {
+          "signature": "def betainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]]()) raises -> _Result[_Triple[A, B, D], A, B, D] where (_Lifted[A] or _Lifted[B] or _Lifted[D]):",
+          "sha256": "f717d783bda174da6d8b45cdda5d421a32ed9207aa03838b42c21adbbb877965"
         }
       ],
       "provider": "common/functions"
@@ -311,12 +363,16 @@
           "sha256": "b77ed349b4c720c8dba0bf83ca21fcd4b7f166bc4098becc124b885dc35abc4a"
         },
         {
+          "signature": "def betaln(a: _BallArgument, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "cf6e92c97572f46eedefa912a65b03b9434f43df1f30e1ac8744c5eb38b64e9d"
+        },
+        {
           "signature": "def betaln(a: Ball, b: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "c8fda91b150c3c334d06fa4f26fc761e0ced236abbc4c1bf256e5b37bd89b1b6"
         },
         {
-          "signature": "def betaln(a: _BallArgument, b: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "cf6e92c97572f46eedefa912a65b03b9434f43df1f30e1ac8744c5eb38b64e9d"
+          "signature": "def betaln[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "5c54ad90c97a458048376097d15da9e24af5c632f49ac4c8b8c6aaed545238f9"
         }
       ],
       "provider": "common/functions"
@@ -335,6 +391,10 @@
         {
           "signature": "def ceil(value: Float) raises -> Integer:",
           "sha256": "eb8ef655e102ef5ebc1db0750aa5b8572c5cccf0eea75db5ebe0a32f78db5946"
+        },
+        {
+          "signature": "def ceil[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "492e709aa1c2248dfa8de9357bb28ba7ac4f587e0bc6454d016dbd21b502755b"
         }
       ],
       "provider": "common/functions"
@@ -351,12 +411,20 @@
           "sha256": "8d787f72fda0c80ed6bc0e30860462b741c00c067cddb51381f5069af80b22d9"
         },
         {
-          "signature": "def clip( value: _FloatArgument, a_min: _FloatArgument, a_max: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "7691c224c5ffa4111449b6a16a9c05067a7e923f447494e0d61a21e652d67e64"
+          "signature": "def clip(value: _FloatArgument, a_min: _FloatArgument, a_max: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "c8139909ab0468749d8b5c9d75ca741e7f0adfbaac154a2c5a75b7ab824b497f"
         },
         {
           "signature": "def clip(value: Ball, a_min: _BallArgument, a_max: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "a325a62d345f20b91224f83c61f9226b0ce68564f606b76d45466c70fe28a1da"
+        },
+        {
+          "signature": "def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](value: A, a_min: B, a_max: D) raises -> _Result[_Clipped[A, B, D], A, B, D] where (_Lifted[A] or _Lifted[B] or _Lifted[D]):",
+          "sha256": "a30862094a330e00665ec6764c44fc4a29bd1177990a814969f3fb0f534032f2"
+        },
+        {
+          "signature": "def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](value: A, a_min: B, a_max: D, *, context: C) raises -> _Result[_WithContext[_Clipped[A, B, D], C], A, B, D] where (_Lifted[A] or _Lifted[B] or _Lifted[D]):",
+          "sha256": "23c967b1c27572f0d1949e7ad9c4ba430c77b77bf97e82661ac21739f4e27037"
         }
       ],
       "provider": "common/functions"
@@ -367,6 +435,10 @@
         {
           "signature": "def comb(N: Integer, k: Integer, *, repetition: Bool = False) raises -> Integer:",
           "sha256": "ce88777b1d0b3034ba297b04ecde2822ca475ec8513c4263afab1b5d9ae80e33"
+        },
+        {
+          "signature": "def comb[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](N: A, k: B, *, repetition: Bool = False) raises -> _Result[Integer, A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "608da0de2b42330da8c221e1d41f28d6a93123cbce9c60c72bae726fd31dc82c"
         }
       ],
       "provider": "common/functions"
@@ -379,12 +451,16 @@
           "sha256": "2b23b6ab165081e5a8cd89f95f14c4274f5120567743f1037d8f2037bc8a3356"
         },
         {
+          "signature": "def conjugate(value: ComplexBall) raises -> ComplexBall:",
+          "sha256": "e3c6d6817c9de4c37574c3b5553af439e6bae554d5345044227e4b9f3b263595"
+        },
+        {
           "signature": "def conjugate(value: ExactComplex) raises -> ExactComplex:",
           "sha256": "70bbf3e7941690c570bcb6eec9bce9121c6047482414218d52621fbde1defe37"
         },
         {
-          "signature": "def conjugate(value: ComplexBall) raises -> ComplexBall:",
-          "sha256": "e3c6d6817c9de4c37574c3b5553af439e6bae554d5345044227e4b9f3b263595"
+          "signature": "def conjugate[V: _UnaryBatch, //](value: V) raises -> _Stored[V, V.Element]:",
+          "sha256": "f330a1de328f5478c080b8d9066b03f449e82c404d220e257b6a7ae7727be927"
         }
       ],
       "provider": "common/functions"
@@ -407,6 +483,10 @@
         {
           "signature": "def cos(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "2732a4f7aeacf4a5596163baee901c9dc56d0794c83c10ab2c1fa6b5b75c58d6"
+        },
+        {
+          "signature": "def cos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "c973ecd44583aae64b8147ef369030137124c1c9476cea21e3d630053218be53"
         }
       ],
       "provider": "common/functions"
@@ -429,6 +509,10 @@
         {
           "signature": "def cosh(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "891af7d328ef5875910965e8208f42d36648362df65650924e63e0295fa8ff05"
+        },
+        {
+          "signature": "def cosh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "68897b808e6d8e75ca2dd947bca58cdbcb4493e7f97babbb91f936931128a73a"
         }
       ],
       "provider": "common/functions"
@@ -443,6 +527,10 @@
         {
           "signature": "def digamma(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "d58a78528848a974aeb7f2f774b04fab218ba26e85100e27c9d0975612f81d7a"
+        },
+        {
+          "signature": "def digamma[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "e52158b99398bf1a0d9218027b11a927d8e875c1be2cbb6e38b17adb31d30296"
         }
       ],
       "provider": "common/functions"
@@ -459,36 +547,44 @@
           "sha256": "3523e41a31b7623709a59a331733b09ea1713b56fad49e840769f90faf6df967"
         },
         {
-          "signature": "def divide( left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "a256f9396d817a0b2ae4d3f2206b2adecc7b8ab72348d75fab36572da2d05ce2"
-        },
-        {
-          "signature": "def divide( left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "9526889c3458e5d3f9f54a1cd155e95d6c7b2ce5f4aefcc1a05fa8cb0800eda4"
-        },
-        {
-          "signature": "def divide( left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "a05a4383b06fa6d88e392a0d11e0e7f076596c3547c8be88e15498bf1df91751"
-        },
-        {
-          "signature": "def divide( left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "8d539edf00ee023a2a48786631a944edc62f7440dfb15ead45990a6dcc307e58"
+          "signature": "def divide(left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "9a46ba9e1a99fb48640fd99960e87a41e95a63b95f9f379a1cab72d2163f3bbf"
         },
         {
           "signature": "def divide(left: Ball, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "baa741d3f99cd1c156fc66fba481fa41caf65be5802e69224584e40082c6e597"
         },
         {
-          "signature": "def divide(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "40066e9b78253409829e757c64985499b8d68311d62bdd8aa814f8fa89d0b16a"
-        },
-        {
           "signature": "def divide(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "5e2ad22430d50c5f099d9f92140e9db5daf57bfad756f7fcce8aac2f844444de"
         },
         {
+          "signature": "def divide(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "40066e9b78253409829e757c64985499b8d68311d62bdd8aa814f8fa89d0b16a"
+        },
+        {
+          "signature": "def divide(left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "c7e8651422b2227d0059f01604b306d946a826e16d34194fcfed57fd2de50bd4"
+        },
+        {
+          "signature": "def divide(left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "9d84bf7d704bd40b946ccb2f169d222f21e338281088c8d75acc57e84bffd80c"
+        },
+        {
+          "signature": "def divide(left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "a1a03c9fc3de7adb164711711d672672461a8baf5a6718b6c9c97bc1f54f3bc7"
+        },
+        {
           "signature": "def divide(left: ComplexBall, right: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "e074f1bb6f45d8fff8fb2b8fa334171ca64b151d3c6dbcaf64ce0a5d2d1195ec"
+        },
+        {
+          "signature": "def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Rational], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "348c65252d0fce3901f8b71985ea105de33256f5a726b9de72484a2cfa099504"
+        },
+        {
+          "signature": "def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "65fecaa2c798f270f93f2150a663a92d961df3907e56071e1dd63c6b7c36af2d"
         }
       ],
       "provider": "common/functions"
@@ -517,6 +613,10 @@
         {
           "signature": "def erf(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "79682d8f4a80809d7a9eedb283eb4c466fad9156f2ba7c0312ee93d1914286df"
+        },
+        {
+          "signature": "def erf[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "80e2464a81932a89fa5ab11c57d4b65776da0ac9a0d57ac3bbd464dbf4df7236"
         }
       ],
       "provider": "common/functions"
@@ -531,6 +631,10 @@
         {
           "signature": "def erfc(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "3a5967accf15ded0f0cdf1eff023b8f7b37e9c440c304673540ba718aa9b3403"
+        },
+        {
+          "signature": "def erfc[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "70e51808ba7aba8a71903448bb24d04f0ca0e2ed05962f643f7108f701f616c5"
         }
       ],
       "provider": "common/functions"
@@ -545,6 +649,10 @@
         {
           "signature": "def erfi(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "edb1e37970cfa0bd1fafa34e9ef4129d56307d57a64a6abe9a2b1f44cab0a976"
+        },
+        {
+          "signature": "def erfi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "00e17beaf457126a800e0dd10a67a7c7807d61ffe0a27e96f94dbba21ad6dc42"
         }
       ],
       "provider": "common/functions"
@@ -559,6 +667,10 @@
         {
           "signature": "def erfinv(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "c042aaa00f156dcf99eef9a518c567df505f5430dd228c39d6c7e6c3142807ec"
+        },
+        {
+          "signature": "def erfinv[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "0e0ea8df71b53822380c9af357e167a3f5a73a6a9f4c804747ebac8847706e1e"
         }
       ],
       "provider": "common/functions"
@@ -581,6 +693,10 @@
         {
           "signature": "def exp(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "3268b129c858b22e582a4ddb50549036373d1a0cab8117e9245e214b9ffddbdc"
+        },
+        {
+          "signature": "def exp[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "f6e9410aede7e6e572b061ef3156173b4f9ccff43af02b3875322355295e85c8"
         }
       ],
       "provider": "common/functions"
@@ -595,6 +711,10 @@
         {
           "signature": "def exp2(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "b2b75a88c490a41ce24163a2a2ae60643ad0065094a0924f556dc1dc5338b0d0"
+        },
+        {
+          "signature": "def exp2[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "070ced7f295aaaaa4ea3d5ce0d5de1d326b085e212e03d80b027fc310413b572"
         }
       ],
       "provider": "common/functions"
@@ -609,6 +729,10 @@
         {
           "signature": "def expi(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "f4ab0b323cf9849d7e1eef86bd7ff77b7bc551b336d339aa495b341c970d0dba"
+        },
+        {
+          "signature": "def expi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "9ec0115413e5cb546dc356ca81e377e544861f482986f7db365a8f85586991a7"
         }
       ],
       "provider": "common/functions"
@@ -623,6 +747,10 @@
         {
           "signature": "def expm1(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "d3962e8665a22ed6f385723500969543a7cc423157135501ba34fd1a94671a2e"
+        },
+        {
+          "signature": "def expm1[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "649181a273a7a61d1b5cee6921644d98e39b8dd96ec8275f888918a71a1450ff"
         }
       ],
       "provider": "common/functions"
@@ -641,6 +769,10 @@
         {
           "signature": "def floor(value: Float) raises -> Integer:",
           "sha256": "29985ae519086f79a31790b3200cef1d8dc7c3de0e8950a7ec54a94df9a909e3"
+        },
+        {
+          "signature": "def floor[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "dd4b6b78512a3d63ea6ac2a549de0b6c83e0ec7368b317d1d75eface710c8389"
         }
       ],
       "provider": "common/functions"
@@ -655,6 +787,10 @@
         {
           "signature": "def fresnel(value: Ball, *, context: Optional[BallContext] = None) raises -> Tuple[Ball, Ball]:",
           "sha256": "2bfaef335552e709d1391bebaefac82ce93599dc7a702e9b68e0d80ea82a340b"
+        },
+        {
+          "signature": "def fresnel[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "f7928c5b49100873f1a00edb84c01137aaab2978a14002fe3c31a61484e8ed7d"
         }
       ],
       "provider": "common/functions"
@@ -669,6 +805,10 @@
         {
           "signature": "def gamma(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "5a24fde015e594f621b48f9637d56caf4026f7dc52e40facbc1feda2ddc9145b"
+        },
+        {
+          "signature": "def gamma[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "fa2a811d409709304f0865b5653a198433d8fd753bd6f30db08faa320a54f8ba"
         }
       ],
       "provider": "common/functions"
@@ -685,12 +825,16 @@
           "sha256": "c148508364243bbd6a063c1fb858c0a4ffe4ce91799d0bbdf0e8ccd686da1e97"
         },
         {
+          "signature": "def gammainc(a: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "ea54ae70de3a0e102f05e4f2b3dc9629850a2c493e64e812b2fafc535a80998e"
+        },
+        {
           "signature": "def gammainc(a: Ball, x: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "c498ccf4ee4acc44a78b3b78d11ff8147b6374d56f83c3e6526ffbc24bfaee6f"
         },
         {
-          "signature": "def gammainc(a: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "ea54ae70de3a0e102f05e4f2b3dc9629850a2c493e64e812b2fafc535a80998e"
+          "signature": "def gammainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "78535842c1fe4ae09422e1811f77a224cd77dc527e7c8cacfa1f9fe1fca2503f"
         }
       ],
       "provider": "common/functions"
@@ -707,12 +851,16 @@
           "sha256": "8aec5de4edc4dafe220c63fde6727a00d5560e1ff5719fb5cffb9c13ed16e10f"
         },
         {
+          "signature": "def gammaincc(a: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "275627995f5f417bd8d316600e833dd56771fca04d749e0c745193ff76797c7d"
+        },
+        {
           "signature": "def gammaincc(a: Ball, x: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "e5d7b097e603aaf1ac33e945ef0a68222876df0ac6f01e195aa18d595ca05f33"
         },
         {
-          "signature": "def gammaincc(a: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "275627995f5f417bd8d316600e833dd56771fca04d749e0c745193ff76797c7d"
+          "signature": "def gammaincc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "a858ba88275d5670f1b8d9b1f7e9f06cfc14e04f4fcdb826fe2b9edb366ba17c"
         }
       ],
       "provider": "common/functions"
@@ -727,6 +875,10 @@
         {
           "signature": "def gammaln(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "6621ed3bd8b65ed97fc6ef23d7ab6011254d17b577fd174225c543aa3277e25d"
+        },
+        {
+          "signature": "def gammaln[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "7701ae0e8e4d114aa94436619619582289a63db2e563de3a7a2fc83c53a148d4"
         }
       ],
       "provider": "common/functions"
@@ -751,6 +903,10 @@
         {
           "signature": "def hyp1f1(a: _BallArgument, b: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "bce1efc853cf42adf23b78259cf886fa772b8cc319bd5a5552743db52c394b51"
+        },
+        {
+          "signature": "def hyp1f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]]()) raises -> _Result[_Triple[A, B, D], A, B, D] where (_Lifted[A] or _Lifted[B] or _Lifted[D]):",
+          "sha256": "2e985ec2d60eabe25f719e2c26504fac2070d92806d33e435c9d80c185bbcc4c"
         }
       ],
       "provider": "common/functions"
@@ -765,6 +921,10 @@
         {
           "signature": "def hyp2f1(a: _BallArgument, b: _BallArgument, c: _BallArgument, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "f436780c1239e1b515a4d8708d427b57a899c63486ff6b763c6cfc29619314ed"
+        },
+        {
+          "signature": "def hyp2f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, c: D, x: E, *, context: _ContextOf[_Quadruple[A, B, D, E]] = _ContextOf[_Quadruple[A, B, D, E]]()) raises -> _Result[_Quadruple[A, B, D, E], A, B, D, E] where (_Lifted[A] or _Lifted[B] or _Lifted[D] or _Lifted[E]):",
+          "sha256": "7927aa73455d342fef71617e9056e77ce03b44572530f86631addc29d0db33c2"
         }
       ],
       "provider": "common/functions"
@@ -777,12 +937,16 @@
           "sha256": "13bcdd89b0753ae4135b1c72ae859879ddd71843c386d66240dbe7374126231f"
         },
         {
+          "signature": "def imag(value: ComplexBall) raises -> Ball:",
+          "sha256": "de3b14396f9cb30c32006c7ec1b3ae9762924513a668e1fa24755e1dc3e406d4"
+        },
+        {
           "signature": "def imag(value: ExactComplex) raises -> Rational:",
           "sha256": "7a2fa15b30cf202bdfa00c0858650c1dfe4640c0819fde8c8d9368882d3791a9"
         },
         {
-          "signature": "def imag(value: ComplexBall) raises -> Ball:",
-          "sha256": "de3b14396f9cb30c32006c7ec1b3ae9762924513a668e1fa24755e1dc3e406d4"
+          "signature": "def imag[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "fcbaeca427d3daed587d9474471788079468f9908f61eaf58ea04a747005ee5f"
         }
       ],
       "provider": "common/functions"
@@ -797,6 +961,10 @@
         {
           "signature": "def lambertw(value: Ball, *, k: Int = 0, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "879df2c16fdea36f3d0df2c209a08137b0113a92f2e560c9ecca2ec793f1307c"
+        },
+        {
+          "signature": "def lambertw[V: _UnaryBatch, //](value: V, *, k: Int = 0, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "7b02ce0e17d63692542d3dcc7951e4a599dfc16aee5f47283d5c61761438faaf"
         }
       ],
       "provider": "common/functions"
@@ -837,6 +1005,10 @@
         {
           "signature": "def log(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "ba0bfab6c771cfa1dc51a4c5f731778a6417c43da3dfda73aec2c2dc1d62a2bb"
+        },
+        {
+          "signature": "def log[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "a9f32223f4bf8cec19848b9ab4395ff537f24ecfbdb9a0a64635cb0d91d5deb6"
         }
       ],
       "provider": "common/functions"
@@ -851,6 +1023,10 @@
         {
           "signature": "def log10(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "c406175fb346bacd46770de8219ec1d958f0bb1833aa28f2ae340fdd75873a6d"
+        },
+        {
+          "signature": "def log10[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "ef2932775a123c9c02df3452efb6d47450df81525894feac8272e889094562d4"
         }
       ],
       "provider": "common/functions"
@@ -865,6 +1041,10 @@
         {
           "signature": "def log1p(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "3c9e1e1c87efc075f91ea6f9ba1d2ef5a42fad987b5116343af409bd541bf059"
+        },
+        {
+          "signature": "def log1p[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "0bfca777982df66835e7e8200cc215f80d010c681b67ffb2821c5eb7cda0f0f0"
         }
       ],
       "provider": "common/functions"
@@ -879,6 +1059,10 @@
         {
           "signature": "def log2(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "18f4c671cedd97e035a9f9d9e9c54a7ef674b9502a8730794e2d2657ff103d7d"
+        },
+        {
+          "signature": "def log2[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "699f4ebf7f4541a3d046eaeac02d3e9e8ec2c3bf02d7f7f97f081fb2cf4a8729"
         }
       ],
       "provider": "common/functions"
@@ -893,6 +1077,10 @@
         {
           "signature": "def log_ndtr(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "26ba1dfb591f09f4a136c067f4986a8d5396a4eebd74c62a174e0e70295db938"
+        },
+        {
+          "signature": "def log_ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "955af74e6d8303532c545244d72e1ed49e4ef6e67afbdb151af7f5d45fe0d400"
         }
       ],
       "provider": "common/functions"
@@ -909,20 +1097,28 @@
           "sha256": "fff4053f8bf58a9d420a830144ffa090f76f7ce4fbc54c116acac2cb40f1d751"
         },
         {
-          "signature": "def maximum( left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "fcc2b592d29bc682614ca08bc7cf90fb9efeffcb87887f8e892fc5637d8defd2"
+          "signature": "def maximum(left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "f3ef6fc17f0607fa70b51af782821f241588998ef154a7381c51d77390633582"
         },
         {
           "signature": "def maximum(left: Ball, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "5d04667eb48662aa76982b846b9ac137226a4a48bcf5cf537d0aab8a93f424fb"
         },
         {
+          "signature": "def maximum(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "5f5ff5e4c6878af76bad6bd1a4db6e7c89fb4e32207a3df0ac35e64267d27a38"
+        },
+        {
           "signature": "def maximum(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "5438a22faf83464a1598602eaae8c3982a5425de44a85c71574d85bd900eac74"
         },
         {
-          "signature": "def maximum(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "5f5ff5e4c6878af76bad6bd1a4db6e7c89fb4e32207a3df0ac35e64267d27a38"
+          "signature": "def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "daabaf0afba015c72a81788e9d14b4762d1140f9082b075b785b6e193f4a1c0f"
+        },
+        {
+          "signature": "def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "c248675ecc90a0c6ea54dc0a2ef608e6f880d2f49fee4895734a2b2febeff729"
         }
       ],
       "provider": "common/functions"
@@ -939,20 +1135,28 @@
           "sha256": "5006d8b50767775b6450b2d9e11245dd34991cd567170cf493d7bffc9a7739b8"
         },
         {
-          "signature": "def minimum( left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "190c8f87a3b92437e40e92007b9bbba83f257d0fa92d940921c0f9c21716a085"
+          "signature": "def minimum(left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "04c1f7a3e91a6e4687c3ea215741a1183aed78763788dd1c924685ba7d3f99e3"
         },
         {
           "signature": "def minimum(left: Ball, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "add68ad1e3edf504fc21e610fc336cdb2f08534ef81268a0a099d0335e90dbae"
         },
         {
+          "signature": "def minimum(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "14444849d82f74b507ecc27ac0a13633dffc0b5bc0fbed6ee7b7863a0f068f91"
+        },
+        {
           "signature": "def minimum(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "db93bbc260556c1a8c0951e9affc8526a20400b3b590a4a6feeaf051831c2ab8"
         },
         {
-          "signature": "def minimum(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "14444849d82f74b507ecc27ac0a13633dffc0b5bc0fbed6ee7b7863a0f068f91"
+          "signature": "def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "8cb429244fc9b063d252ecd6b89f99aad604b06f5db360b3eb0ca40f463d02ac"
+        },
+        {
+          "signature": "def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "528aae261ee2100c7addddf3cba70943908e4635387419fa0cbb4cecf6c0ee76"
         }
       ],
       "provider": "common/functions"
@@ -969,36 +1173,44 @@
           "sha256": "e16d8513cb706b6e107f9fefdcc98e7ca0f0d43e0df30812940e9338f596d1c1"
         },
         {
-          "signature": "def multiply( left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "5b5c216735bdf01c33474bf5a4da4a3c0cc0287713d961f19f5eb0b81cd16407"
-        },
-        {
-          "signature": "def multiply( left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "e5e2c23dabeccbf583b464cdd5f8c1bb6b3dbe2532b7f2a141f27d6690178533"
-        },
-        {
-          "signature": "def multiply( left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "9b40477c6b8381e64addc94dd7ead897266140fbbc35aaf9ab01e6526c620368"
-        },
-        {
-          "signature": "def multiply( left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "486560cf1d9300cdb858dcd0478145f1254190f4e078acf493c613604e56ea4b"
+          "signature": "def multiply(left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "6ae0d6e53ff99bcc710e9de0dcf7169bfa071f50c9150ef2ec12342646d9c613"
         },
         {
           "signature": "def multiply(left: Ball, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "332630ff6eba301452010f7f23d7652f8e20f09e6d1c08064142a45de2ded657"
         },
         {
-          "signature": "def multiply(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "09f4686df0d0720ae9de2d97384ad70e777543fe71a839fc52c1b55f9ce89c61"
-        },
-        {
           "signature": "def multiply(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "8cef1c938e9da4820bd646171623f03a40c0b99fed0b29118d56576b820a8ef6"
         },
         {
+          "signature": "def multiply(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "09f4686df0d0720ae9de2d97384ad70e777543fe71a839fc52c1b55f9ce89c61"
+        },
+        {
+          "signature": "def multiply(left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "43b5fc09ffdd8d5faaad5ea215537807bf02f3cbc50c974c86de7ef5b18065af"
+        },
+        {
+          "signature": "def multiply(left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "d4a5044903bddc8cd90c83c947ae798544096b321cc4c713183751389ed5fb06"
+        },
+        {
+          "signature": "def multiply(left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "fc39fb125cb1ca7d9e3ae52001b87133f3fa4bcaab45ba36b62794edb3627dc4"
+        },
+        {
           "signature": "def multiply(left: ComplexBall, right: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "a85768051bdd73acf509013b1597549639a7485444e5ce338326c75657c34914"
+        },
+        {
+          "signature": "def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "431a9cfac0bc0ea5f437663f64f7ae56020bde02e654558786973f1414c754f2"
+        },
+        {
+          "signature": "def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "92165e61cf2a777f3234377d097e92d9caf40529e8232e0ce10362c2485be0ff"
         }
       ],
       "provider": "common/functions"
@@ -1013,6 +1225,10 @@
         {
           "signature": "def ndtr(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "8356273474b6d274876d5727c686963d704cfa2e7c4b673bb5c5d740ceaf4649"
+        },
+        {
+          "signature": "def ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "9d2c37f6bedd9d2529b2fd2818561bca8c0fe3167d7efd7936f29677dee0160e"
         }
       ],
       "provider": "common/functions"
@@ -1027,6 +1243,10 @@
         {
           "signature": "def ndtri(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "e56d7ed6780d61f48e46632e37be439b280780150f287dea6092dfeb162a2043"
+        },
+        {
+          "signature": "def ndtri[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "b92b1b08aa3f346e3e7021f8fdc712266bb6b143278a406716ee02ddfe68de14"
         }
       ],
       "provider": "common/functions"
@@ -1043,12 +1263,16 @@
           "sha256": "6a0607fe7e65720646338f45eb7885c242a13e0f04f8789d82bc3a57eb114e86"
         },
         {
+          "signature": "def poch(z: _BallArgument, m: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "3f1b559481693033285ec73a91279e991ed64124f50a65228201ecf8fc89a3ca"
+        },
+        {
           "signature": "def poch(z: Ball, m: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "544196d7d8b4a051537bf14dfecfeaa535e939b623f9581f568249eba2f4b1b7"
         },
         {
-          "signature": "def poch(z: _BallArgument, m: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "3f1b559481693033285ec73a91279e991ed64124f50a65228201ecf8fc89a3ca"
+          "signature": "def poch[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](z: A, m: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "cd5011a71f21aaae9355793c5dc89d84c51dc38ecfaa97a47e43f69b10a3d7d5"
         }
       ],
       "provider": "common/functions"
@@ -1063,6 +1287,10 @@
         {
           "signature": "def polygamma(n: Integer, x: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "aaa0e6d2dd05a7a9e83c6759e910f3078177b94d49351913424d6d5de0f90d06"
+        },
+        {
+          "signature": "def polygamma[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](n: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "179a88597acd42fad48b636cf951ad1ea3fb02e099c1adfb6a0315c56a89cf5f"
         }
       ],
       "provider": "common/functions"
@@ -1079,12 +1307,12 @@
           "sha256": "71eeba640f35f0dfa2c2543b3d69d53d873c22b58db40c2f5f90cfa7cf691cfb"
         },
         {
-          "signature": "def pow(base: Ball, exponent: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "e9438bbc0afae84c699d94910b8395337d6831655ea039b31cd95695b5032a05"
-        },
-        {
           "signature": "def pow(base: _BallArgument, exponent: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "ece624928283534bea7101b90b9347a7841a70808ffc409a48ebd4b41f88c63e"
+        },
+        {
+          "signature": "def pow(base: Ball, exponent: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "e9438bbc0afae84c699d94910b8395337d6831655ea039b31cd95695b5032a05"
         },
         {
           "signature": "def pow(base: Complex, exponent: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
@@ -1093,6 +1321,10 @@
         {
           "signature": "def pow(base: ComplexBall, exponent: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "75002a4046c377d92d883d590aef28334559a831f3d82985974ddb75d42508c7"
+        },
+        {
+          "signature": "def pow[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](base: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "8da6baa9151984076f21c66f66b8289f28926885457d6e90dc4cf483241c3451"
         }
       ],
       "provider": "common/functions"
@@ -1101,20 +1333,24 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def pow_int( value: _FloatArgument, exponent: Integer, *, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "4f3718ee2d691807e4befc6a29c31881401bd4baba9a521ac68fc177729d93d2"
-        },
-        {
-          "signature": "def pow_int( value: Complex, exponent: Integer, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "95203ae93c94f501f2105e9ac31027212f5ae23361e92076d35e29e8624f6021"
+          "signature": "def pow_int(value: _FloatArgument, exponent: Integer, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "e4d236ab030d92d115ff74d1cbe1264b1ccfd3315ab3bb2955c57b0e70943b18"
         },
         {
           "signature": "def pow_int(value: Ball, exponent: Integer, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "51a75d8a1dc9f1b750170cbec163b850d31dc76821bb95903928413cfb219dfa"
         },
         {
+          "signature": "def pow_int(value: Complex, exponent: Integer, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "023cdac21f434ff4a60ab669ab73dfc9fbee145973145b43b06b25ffa7518121"
+        },
+        {
           "signature": "def pow_int(value: ComplexBall, exponent: Integer, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "2ca18a0ebe2c5b5465ef9a0e0e1d18a3753fc4408f73f655c9a824f1ff2f2510"
+        },
+        {
+          "signature": "def pow_int[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](value: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "2a4fb4e1661fa65333976eb1878f9ef795db461cc21d2cfcb7a250816d34ee53"
         }
       ],
       "provider": "common/functions"
@@ -1127,12 +1363,16 @@
           "sha256": "b67a1c3ca50a95da3110901ac1984edd5f8b519131b1ae71a4fc09aade75d50a"
         },
         {
+          "signature": "def real(value: ComplexBall) raises -> Ball:",
+          "sha256": "5169586937b68c0abb94e82a5eb55452a3f299bb48d29cf73c63007d5ef7e7f4"
+        },
+        {
           "signature": "def real(value: ExactComplex) raises -> Rational:",
           "sha256": "ab276d371472ff1ac7b7b79d9c70caf101e78dbf06c9fcea44babed92c7cbf49"
         },
         {
-          "signature": "def real(value: ComplexBall) raises -> Ball:",
-          "sha256": "5169586937b68c0abb94e82a5eb55452a3f299bb48d29cf73c63007d5ef7e7f4"
+          "signature": "def real[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "96298d507751bced313a1291fe89f10d0b6548940b63ad462d977a46d6be07db"
         }
       ],
       "provider": "common/functions"
@@ -1149,24 +1389,32 @@
           "sha256": "680c354d0fae950cd792935262485faad27991c8edc5f8d3b0ba7d0c6e987e9d"
         },
         {
-          "signature": "def reciprocal(value: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
-          "sha256": "cb1aef30f3ff7f08d6c483ddf5e505576a4cdd68b5019d7d122afa6ee30bc168"
-        },
-        {
-          "signature": "def reciprocal(value: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
-          "sha256": "aac833a294d9363b45ec3f0272d004451daf47cb1d85bd222e597d69111657d8"
-        },
-        {
           "signature": "def reciprocal(value: ExactComplex) raises -> ExactComplex:",
           "sha256": "bbe53c1b75172252851d347665bed7c93616bec82258f898172195bf236c3f6f"
+        },
+        {
+          "signature": "def reciprocal(value: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "cb1aef30f3ff7f08d6c483ddf5e505576a4cdd68b5019d7d122afa6ee30bc168"
         },
         {
           "signature": "def reciprocal(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "d88f3c397c1f48b2713db41f00515be5a149bcce74c29de792f41445219eb021"
         },
         {
+          "signature": "def reciprocal(value: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "aac833a294d9363b45ec3f0272d004451daf47cb1d85bd222e597d69111657d8"
+        },
+        {
           "signature": "def reciprocal(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "549cadb39430fc13c096ed4ada7a817f9cc18da697bf868d23e651d8982a5af2"
+        },
+        {
+          "signature": "def reciprocal[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Rational if V.Element == Integer else V.Element]:",
+          "sha256": "9401c648f4af2095b3f116764e9b8a0ef5c7809e7e1fe40ca402cc0c2f799bac"
+        },
+        {
+          "signature": "def reciprocal[V: _UnaryBatch, C: ImplicitlyCopyable, //](value: V, *, context: C) raises -> _Stored[V, _WithContext[V.Element, C]]:",
+          "sha256": "2261eb9cd3707db9da3c41fc382d53c1ae1b2cf7c681be40ba06c7f97637f46d"
         }
       ],
       "provider": "common/functions"
@@ -1181,6 +1429,10 @@
         {
           "signature": "def rootn(value: Ball, n: Int, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "f26def6a9cb4917459cb1a2c7876dd56fa0cd4bf30672896f5db1d69a37f314b"
+        },
+        {
+          "signature": "def rootn[V: _UnaryBatch, //](value: V, n: Int, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "1db899cfb56ccbbfcc7d925375ab78488982be67cbd9a39e30debd54ee5965eb"
         }
       ],
       "provider": "common/functions"
@@ -1199,6 +1451,10 @@
         {
           "signature": "def round(value: Float) raises -> Integer:",
           "sha256": "d7e7bb6fd7871725ca78f6571880f3df81d14d1c38fe8e4b7d7c0541e1f3f2ef"
+        },
+        {
+          "signature": "def round[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "07da13cf84842f27cb1f845a415e9293c883c2e14d1656cdbef1b08b03e2d086"
         }
       ],
       "provider": "common/functions"
@@ -1223,6 +1479,10 @@
         {
           "signature": "def shichi(value: Ball, *, context: Optional[BallContext] = None) raises -> Tuple[Ball, Ball]:",
           "sha256": "842dad77edd192f0c3f6f2fdd87a4a5ef4c57929f17cc9f9e90d53e580381f66"
+        },
+        {
+          "signature": "def shichi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "737e98cbf12aa1744e0ef085ad58e84a1e1ca675ad3099f1bec95f7e477d0edf"
         }
       ],
       "provider": "common/functions"
@@ -1237,6 +1497,10 @@
         {
           "signature": "def sici(value: Ball, *, context: Optional[BallContext] = None) raises -> Tuple[Ball, Ball]:",
           "sha256": "6ccc09645023e8d44c36f32b1e2babfaa6f5b07823b3697aaa89f6d86ce0ded9"
+        },
+        {
+          "signature": "def sici[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "7bf250e1a4aec46f4a2fcd53064fc143b8b845ac1dbbc97906db970b26b31701"
         }
       ],
       "provider": "common/functions"
@@ -1259,6 +1523,10 @@
         {
           "signature": "def sin(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "0ebd91ce1dbdb000f214096cdd4a2b55d313a62a9b8563642c00b123557d6a33"
+        },
+        {
+          "signature": "def sin[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "e4fc918ad329b0eea9a114a0ceaf302085120d47de69006cbf8989e9f95aaf72"
         }
       ],
       "provider": "common/functions"
@@ -1273,6 +1541,10 @@
         {
           "signature": "def sin_cos(value: Ball, *, context: Optional[BallContext] = None) raises -> Tuple[Ball, Ball]:",
           "sha256": "cc38df70effc55ab76d9dd9727b0c3ded1462072b38201e378332df43f4a18bb"
+        },
+        {
+          "signature": "def sin_cos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "bef75419398bf37257cc8d7bb560bdf790817cb53d5574e816d4cd0224824661"
         }
       ],
       "provider": "common/functions"
@@ -1295,6 +1567,10 @@
         {
           "signature": "def sinh(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "d2baa5e7e583b6cf7e7e774f3eb3698f62b35864a0c2abead3548df083cc02a4"
+        },
+        {
+          "signature": "def sinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "43558f0086f0ca56ccc263e282b2a91a85a7ca87e614344533d7127ce4da95d1"
         }
       ],
       "provider": "common/functions"
@@ -1303,20 +1579,24 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sqrt( value: _FloatArgument, *, context: Optional[ArithmeticContext] = None ) raises -> Float:",
-          "sha256": "ff651d0fbbed6beb07a6a1d3201dddfba689aa48805a3b9ad5b89a54ba065e0a"
-        },
-        {
-          "signature": "def sqrt( value: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument() ) raises -> Complex:",
-          "sha256": "cff28a40dd981ff9974a94591d6ada5d5c40c552dc4dafda449aafd5320140ab"
+          "signature": "def sqrt(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "4b8cb904be560af3ffa92651bf78e7492403f34118c4645219142551b9a1e2b2"
         },
         {
           "signature": "def sqrt(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "d5002dd33c68e1e6cd2a0baa974963d56351240c4fa9baf6ed513a818ce1a3b6"
         },
         {
+          "signature": "def sqrt(value: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "901ea0f2ba6498cfe88908735673d28a3a1677e0576a5d62db70a1faa305ba0f"
+        },
+        {
           "signature": "def sqrt(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "867fb4e98320f7b7bd4ca9d4cf7639b22467ad93dee814532b8f7a5af2a21b2f"
+        },
+        {
+          "signature": "def sqrt[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "f8a0cbedcfaaaddec61927941104ff09cf595c8be82e1957d7d038fa5958f522"
         }
       ],
       "provider": "common/functions"
@@ -1367,36 +1647,44 @@
           "sha256": "4eaf95d30b2f025a20f1628d3874d462d7e6907818c3c366cbfe26235bd6b49b"
         },
         {
-          "signature": "def subtract( left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
-          "sha256": "287d49591ba72c6bf72838118a256359d98c9aec1fe918071ce9bd914cbeef08"
-        },
-        {
-          "signature": "def subtract( left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "bc40c29814b02241ec3d76c2a1f2a3a7b796b3c63a2a90b808a61721091e5adf"
-        },
-        {
-          "signature": "def subtract( left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "d6f992a2191bdb38e8d0586f3246bed96cdbec66af095cbafc92776f1a2de0d7"
-        },
-        {
-          "signature": "def subtract( left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument(), ) raises -> Complex:",
-          "sha256": "0ed6156df233bbe635aef0e57a08820860378652ab5bb2fc67e49c8c8668c0a4"
+          "signature": "def subtract(left: _FloatArgument, right: _FloatArgument, *__disambiguate: NoneType, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "1f2a5dfa242f868fbdcedc5bce452dd997cb9818e7d4c9c64e8776766fa75174"
         },
         {
           "signature": "def subtract(left: Ball, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "a2e491c83afd03bf59b0872ccfbc312a7442355a141063f436462d6db2b5f66b"
         },
         {
-          "signature": "def subtract(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "5c3004c34e4452f07904179d47be58eed6416299db82ce2294f9f0e8f3906363"
-        },
-        {
           "signature": "def subtract(left: _BallArgument, right: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "67bb55ac8f0e5eed576541f25c9ec42ac9395753a7bfa9800ac673e171e0991c"
         },
         {
+          "signature": "def subtract(left: Ball, right: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "5c3004c34e4452f07904179d47be58eed6416299db82ce2294f9f0e8f3906363"
+        },
+        {
+          "signature": "def subtract(left: Complex, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "4e1541e25214c613218b3129901154a3c264f0048488828fd2636e3be4adf974"
+        },
+        {
+          "signature": "def subtract(left: _ComplexArgument, right: Complex, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "1372aaa9b497147d21c8416a83134a239d9b4d8ab186328679556c1beba2e0e4"
+        },
+        {
+          "signature": "def subtract(left: Complex, right: _ComplexArgument, *, context: _ComplexContextArgument = _ComplexContextArgument()) raises -> Complex:",
+          "sha256": "c69aa0e414326a9d47a93b9c4da2477c06b2b2bc39afc468d884798332689773"
+        },
+        {
           "signature": "def subtract(left: ComplexBall, right: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "1f0ca415efdd2ade027c78c8caf36ade3070495ad253427e410c3d7cd8385c36"
+        },
+        {
+          "signature": "def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "c20b735e640ecfe105e3cd4c8a04a0b0af28ce690387d3d05aed5b326b540df8"
+        },
+        {
+          "signature": "def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "32d8c0e3ed538fae28fea8bf7b2d3427e824cfe3b7ae6e2fe1a32f653959d033"
         }
       ],
       "provider": "common/functions"
@@ -1455,6 +1743,10 @@
         {
           "signature": "def tan(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "3f86454c4794b9f72db635c749c5c2d42865a33d451cefd1047bb35eaf0e376d"
+        },
+        {
+          "signature": "def tan[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "524e15a77ee6ff7c0b62f365abc49face1bdbfc81b764681b814903e7316229f"
         }
       ],
       "provider": "common/functions"
@@ -1477,6 +1769,10 @@
         {
           "signature": "def tanh(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> ComplexBall:",
           "sha256": "1983379e14e1fca667e78d9030d1688b7adf4bbff225408f6b2409d2235d285a"
+        },
+        {
+          "signature": "def tanh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "8b10de2de81edb9b99ce20cd478bd7a55e15dd6d0c7ea6b307dd2377544ce920"
         }
       ],
       "provider": "common/functions"
@@ -1495,6 +1791,10 @@
         {
           "signature": "def trunc(value: Float) raises -> Integer:",
           "sha256": "57857bb0ccb712ec55b33ea9580567f3a314e13f1be790da2b115f62684a436f"
+        },
+        {
+          "signature": "def trunc[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "28b08704e47abc7211b219ed1b17ff13f0b4cec01996e24e88b44fb92186898f"
         }
       ],
       "provider": "common/functions"
@@ -1519,12 +1819,20 @@
           "sha256": "555492a085d9ec78270a93d2bc6670fc2e373bdb1d695dcc8a3772b118d8edbb"
         },
         {
+          "signature": "def zeta(x: _BallArgument, q: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "aadfafa929189eebd7381d229e8bd67ad86d7719767fccced23725b8e2be3c58"
+        },
+        {
           "signature": "def zeta(x: Ball, q: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
           "sha256": "6450ff4e6166234c5486bc60935033bc322618c49866a07fcee4881281dc5f62"
         },
         {
-          "signature": "def zeta(x: _BallArgument, q: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
-          "sha256": "aadfafa929189eebd7381d229e8bd67ad86d7719767fccced23725b8e2be3c58"
+          "signature": "def zeta[V: _UnaryBatch, //](x: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "5d693eadc8550528606ad71448b9c6454037c54a0dd08e00eb937e61ad003a04"
+        },
+        {
+          "signature": "def zeta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, q: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "f167175f1863167f807384a62541e3ccf35f0c5925ff406448d3d808d8f2de1a"
         }
       ],
       "provider": "common/functions"
@@ -3116,13 +3424,43 @@
     "batch.SparseBatch": {
       "kind": "type",
       "declarations": [
-        "struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](ImplicitlyCopyable, Sized):"
+        "struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBatch, Sized):"
       ],
       "methods": {
         "__init__": [
           {
             "signature": "def __init__( out self, *, shape: List[Int], fill: Self.T, indices: List[Int] = List[Int](), values: List[Self.T] = List[Self.T](), ) raises:",
             "sha256": "8b9765c306e3051be4b46c9892ca1432de951cf29651339d0551a9887fc84d5c"
+          }
+        ],
+        "is_zero": [
+          {
+            "signature": "def is_zero(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:",
+            "sha256": "a53edd36e83b090639caf4143b51fd1b7fb0eb9c3d2c263b25c5790bbabf1a4d"
+          }
+        ],
+        "is_finite": [
+          {
+            "signature": "def is_finite(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:",
+            "sha256": "7f803e7b79a5290a01f62713da9a2bbe4b04fe1e20993a8ac77bb7188b0aae39"
+          }
+        ],
+        "is_infinite": [
+          {
+            "signature": "def is_infinite(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:",
+            "sha256": "0c4be41694a0f5965085778117d36127bff7312f94dd3b96b1e67b3c7699294a"
+          }
+        ],
+        "is_nan": [
+          {
+            "signature": "def is_nan(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:",
+            "sha256": "ab50f667f33883c328f176b11f4474f0fcf2beccd6a44b82c0e1d01d8aba1dae"
+          }
+        ],
+        "signbit": [
+          {
+            "signature": "def signbit(self) raises -> SparseMask where Self.T == Float:",
+            "sha256": "0631eaa3e8d8dd338f47608931a2c8e01698cd4babdd7012461f610a58bb0ee2"
           }
         ],
         "from_dense": [
@@ -3182,12 +3520,93 @@
       },
       "provider": "batch/sparse"
     },
+    "batch.SparseMask": {
+      "kind": "type",
+      "declarations": [
+        "struct SparseMask(ImplicitlyCopyable, Sized):"
+      ],
+      "methods": {
+        "__init__": [
+          {
+            "signature": "def __init__(out self, *, shape: List[Int], fill: Bool, indices: List[Int] = List[Int]()) raises:",
+            "sha256": "1308d34f3af1adb0ab8362678f0cecc38f71dbf53160ddb8fe3d16fb16846700"
+          }
+        ],
+        "from_dense": [
+          {
+            "signature": "def from_dense(source: Mask, *, fill: Bool) raises -> Self:",
+            "sha256": "9be84451fd44c12b1c31085466416f63ca9111a5f8f4dbbe1696c131708e650e"
+          }
+        ],
+        "shape": [
+          {
+            "signature": "def shape(self) -> List[Int]:",
+            "sha256": "e81995732e65defac2a885b49e1b7bdb55772914f940383c698ece15238ed144"
+          }
+        ],
+        "ndim": [
+          {
+            "signature": "def ndim(self) -> Int:",
+            "sha256": "27935b0d76a155df104479fc5cd66912851538eda5eefd8f2b86e5ac8af64950"
+          }
+        ],
+        "size": [
+          {
+            "signature": "def size(self) -> Int:",
+            "sha256": "bd0bd729f49d8a5c1a31160f78fa4170415e4f72dcfde9fc3212e7ad0b3bca6f"
+          }
+        ],
+        "stored_count": [
+          {
+            "signature": "def stored_count(self) -> Int:",
+            "sha256": "b0965167418007fbf0e9ec3edc2f43429780e9b97e504b4a7cd9e2dbb10a3c13"
+          }
+        ],
+        "fill_value": [
+          {
+            "signature": "def fill_value(self) -> Optional[Bool]:",
+            "sha256": "18c285c424332dc3ac8bf6fdd5fbce5ea44c74143c7f409bb454bc77776c7be4"
+          }
+        ],
+        "indices": [
+          {
+            "signature": "def indices(self) -> List[Int]:",
+            "sha256": "f555896a743fa3aa977e6926dc2a68340f2eecf771c6751b657fe4c3ab6c4a33"
+          }
+        ],
+        "count": [
+          {
+            "signature": "def count(self) -> Int:",
+            "sha256": "8a89c4ace9df8d7e76633213fecd4af1870bf78368e681ed7527d9ba8ec8eb21"
+          }
+        ],
+        "any": [
+          {
+            "signature": "def any(self) -> Bool:",
+            "sha256": "8f909bf73481e8cbda7c31c0ee0122b01e65f9378805b73f59ac6bdc1377f5d6"
+          }
+        ],
+        "all": [
+          {
+            "signature": "def all(self) -> Bool:",
+            "sha256": "83d79636318b9faafa9d6497d3a461d06d91bf4be359332dc23433bb78b852bc"
+          }
+        ],
+        "to_dense": [
+          {
+            "signature": "def to_dense(self, *, max_elements: Optional[Int] = None) raises -> Mask:",
+            "sha256": "22cd19d9d866101504aad1311a018072e4acee092c1a136f4090676bd7087d9a"
+          }
+        ]
+      },
+      "provider": "batch/sparse_mask"
+    },
     "batch.abs": {
       "kind": "function",
       "overloads": [
         {
-          "signature": "def abs[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _MagnitudeContext[T] = _MagnitudeContext[T](), ) raises -> Batch[_Magnitude[T]]:",
-          "sha256": "f992b1899e5421b6b04e09098bde3edcc816c5a826a481db127454fd62131776"
+          "signature": "def abs[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "4cb2c9a53151841e9fb14d0bebeb514c539c169478ea715dbf445459b708c2a2"
         }
       ],
       "provider": "batch/functions"
@@ -3196,8 +3615,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def acos[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "692a518064c82b2d454f885ac41fdaad8ab0316352cf4399d0f528a8249dd6ca"
+          "signature": "def acos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "718c8aadd24380c685928d2a813a083f52a5cfb67f7018ff7e5da2a660ed7062"
         }
       ],
       "provider": "batch/functions"
@@ -3206,8 +3625,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def acosh[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "96d2567c34862c7913aedf7cfd86959eb322413365321a603ccc2b0e8e60387a"
+          "signature": "def acosh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "ce175556fe0ae36c3428177163ea184be2262c00cb5101f395a6d1a5497acff5"
         }
       ],
       "provider": "batch/functions"
@@ -3216,12 +3635,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def add[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, ) raises -> Batch[_Arithmetic[A, B, Integer]]:",
-          "sha256": "8ce164b353c1d5e43415191f1bf2d0d7c74d185442b37821ebfa97f0343f1890"
+          "signature": "def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:",
+          "sha256": "8c2544a1c462f3b167ee0e920ffc3826daf063cacaa71695c9bb85dae30671b1"
         },
         {
-          "signature": "def add[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //, ](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:",
-          "sha256": "56a07d5b6f9ce635399349be3e4668b44ae4a8acb069da8a9e738b220fcc0626"
+          "signature": "def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:",
+          "sha256": "ebc33791b7222cea230a95ea4c34848429b026707dd295c4d3679b45e07a4f16"
         }
       ],
       "provider": "batch/functions"
@@ -3230,8 +3649,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def angle[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _MagnitudeContext[T] = _MagnitudeContext[T](), ) raises -> Batch[_Magnitude[T]]:",
-          "sha256": "efa477901bd7d18e5e00c30a284c1a37f7218e2de750343f27e7f72aa1413dc5"
+          "signature": "def angle[V: _UnaryBatch, //](value: V, *, context: _MagnitudeContext[V.Element] = _MagnitudeContext[V.Element]()) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "bf271f2762fb8c1e9e09782e81424fe2a054c776fd2ef94eeafb689356b87b2e"
         }
       ],
       "provider": "batch/functions"
@@ -3282,8 +3701,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def asin[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "c2f06d7967e48154e3cf40afeb2b41633e9c7d83397ce1fe644bcf0b8349b3a2"
+          "signature": "def asin[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "84f8387763ce0ef89a51372cf012fea9ca51875f73562e77a18fb5e133b03bbd"
         }
       ],
       "provider": "batch/functions"
@@ -3292,8 +3711,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def asinh[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "32b450fd7ee7982b5a92ff3a6ef660f46d38914926e9efe48fe0be039684161c"
+          "signature": "def asinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "e4719ef4147d28f097841010338fa3cd5d11ec62ad33aba24fc72c4b3b084f73"
         }
       ],
       "provider": "batch/functions"
@@ -3302,8 +3721,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def atan[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "14b359f97469563c10d98bbd787dc13b67635ed3b97ac404a19b93a7ef37a14b"
+          "signature": "def atan[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "cdd2c6b142ecbe1d21548d1428de8900fedee742d90bc5f4543dbe0ed25e6e93"
         }
       ],
       "provider": "batch/functions"
@@ -3312,8 +3731,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def atan2[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( y: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "1841a119fae25cedee874779dd5d69892757d3929559859e1470b8fa7b19ceff"
+          "signature": "def atan2[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](y: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "d4468c5e17243e9faa3262776a9179e8c1ab02c0bdb37e337d3ec21f7a1f335f"
         }
       ],
       "provider": "batch/functions"
@@ -3322,8 +3741,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def atanh[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "f3354f258b6473256b1f019137e5a48b4a49a3d478708c487a33ddea2a2d0b6f"
+          "signature": "def atanh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "5a7aea80fc4543706299dcece3777fd14c44c8bd2532977cd11012d6ad942e85"
         }
       ],
       "provider": "batch/functions"
@@ -3332,8 +3751,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def beta[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "73335e74c585fda83d1c50772f7fa02337c63ca9b8da53e08b56799e8c019679"
+          "signature": "def beta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "f54498659e4791ed92ff1925bf8d4ef802edd7d1767d63b42543c354833ef173"
         }
       ],
       "provider": "batch/functions"
@@ -3342,8 +3761,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def betainc[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable, //, ]( a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]](), ) raises -> Batch[_Triple[A, B, D]]:",
-          "sha256": "2cb061ff7ee186add6883d3c85c53f4eb7e2b9a91a59dd01ee546918f5b39c4d"
+          "signature": "def betainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]]()) raises -> _Result[_Triple[A, B, D], A, B, D]:",
+          "sha256": "4968b82286b143f8a4d3a74387eca66412e53e69e309e95b4edd8c3ca2166cd8"
         }
       ],
       "provider": "batch/functions"
@@ -3352,8 +3771,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def betaln[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "494052e59bbb7b59eff13a6461dc6d6f37881bd6600e8827c3ca115ae0280172"
+          "signature": "def betaln[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "b2e79706cfdeca19c7b8815f4513c56b941f1e586ab725aa28628e7d1e3b8d39"
         }
       ],
       "provider": "batch/functions"
@@ -3372,8 +3791,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def ceil[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:",
-          "sha256": "940a908639d0833fc68e5efea5ae027d3bc3a4e9329865c6be2f555a51714578"
+          "signature": "def ceil[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "492e709aa1c2248dfa8de9357bb28ba7ac4f587e0bc6454d016dbd21b502755b"
         }
       ],
       "provider": "batch/functions"
@@ -3382,12 +3801,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def clip[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable, //, ](values: A, a_min: B, a_max: D) raises -> Batch[_Clipped[A, B, D]]:",
-          "sha256": "ed4c2a5173f648aeb8efefb1ff64a5a0591eee6415d7147e3e0dfe719e7d3259"
+          "signature": "def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](value: A, a_min: B, a_max: D) raises -> _Result[_Clipped[A, B, D], A, B, D]:",
+          "sha256": "7d9f62d489e4e81d9d3a22203b78a7ae8309379d8bcb68321e7701d1925db21c"
         },
         {
-          "signature": "def clip[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //, ](values: A, a_min: B, a_max: D, *, context: C) raises -> Batch[_WithContext[_Clipped[A, B, D], C]]:",
-          "sha256": "47ceed0336192d5f036fb698579e67745477e77373dcd3ae74878895858b167f"
+          "signature": "def clip[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](value: A, a_min: B, a_max: D, *, context: C) raises -> _Result[_WithContext[_Clipped[A, B, D], C], A, B, D]:",
+          "sha256": "24e210a667454eebc149b960cf0ccb6b38789ab1faaea4ab03bf00c9bb1a110d"
         }
       ],
       "provider": "batch/functions"
@@ -3396,8 +3815,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def comb[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( N: A, k: B, *, repetition: Bool = False, ) raises -> Batch[Integer]:",
-          "sha256": "51eff8e06bc5628f2e6f49fed5ebd1f021f62c3197045d9e0cdaa957873c6bbf"
+          "signature": "def comb[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](N: A, k: B, *, repetition: Bool = False) raises -> _Result[Integer, A, B]:",
+          "sha256": "b55ff5286d2b529e3205950320f20680a629a91554e7ae49812a338e0e9428d9"
         }
       ],
       "provider": "batch/functions"
@@ -3416,8 +3835,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def conjugate[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[T]:",
-          "sha256": "3cdbe272fa3a9761ca83cce6d80fc10aa8ad93bf1a3926990ec726b8afd6d2f9"
+          "signature": "def conjugate[V: _UnaryBatch, //](value: V) raises -> _Stored[V, V.Element]:",
+          "sha256": "f330a1de328f5478c080b8d9066b03f449e82c404d220e257b6a7ae7727be927"
         }
       ],
       "provider": "batch/functions"
@@ -3426,8 +3845,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def cos[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "f3b54b67cffe662a1ed44660023c3be82e256d6126f8052ececbb7d0297c295a"
+          "signature": "def cos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "c973ecd44583aae64b8147ef369030137124c1c9476cea21e3d630053218be53"
         }
       ],
       "provider": "batch/functions"
@@ -3436,8 +3855,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def cosh[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "144b2837067a8cedd380d8bd8049f20ced0b8f4abc4232155933d5f84792469d"
+          "signature": "def cosh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "68897b808e6d8e75ca2dd947bca58cdbcb4493e7f97babbb91f936931128a73a"
         }
       ],
       "provider": "batch/functions"
@@ -3466,8 +3885,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def digamma[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "5d8fcc444102655a9f85b118a80e899d709915a59dab6faac06a43a1a0e3e29d"
+          "signature": "def digamma[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "e52158b99398bf1a0d9218027b11a927d8e875c1be2cbb6e38b17adb31d30296"
         }
       ],
       "provider": "batch/functions"
@@ -3476,12 +3895,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def divide[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, ) raises -> Batch[_Arithmetic[A, B, Rational]]:",
-          "sha256": "cc13fab00379de5a021b50d9d18edb479e21fb721ac9a7aa417f6f7888929cbf"
+          "signature": "def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Rational], A, B]:",
+          "sha256": "9c897518253430b60ae3395b109a589b9ff254b555caf08b676cfcf094eb914e"
         },
         {
-          "signature": "def divide[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //, ](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:",
-          "sha256": "ac84729e2a9a80a8353d115a2e1c9aa1571989947eafeb316acfe5f6f1e3fbe3"
+          "signature": "def divide[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:",
+          "sha256": "64871d691cdb304722ca1e532e9b8255641318e345d44a5086c95c843c9221c0"
         }
       ],
       "provider": "batch/functions"
@@ -3504,8 +3923,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def erf[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "365f6a7262088020fb7f4311ab956153d651931bbdf9fe3723ff8b49bf2bd384"
+          "signature": "def erf[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "80e2464a81932a89fa5ab11c57d4b65776da0ac9a0d57ac3bbd464dbf4df7236"
         }
       ],
       "provider": "batch/functions"
@@ -3514,8 +3933,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def erfc[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "a762e8b4d57924c16aa29183db3dc8bc1ff7a1e079b629b216e15494f21e3286"
+          "signature": "def erfc[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "70e51808ba7aba8a71903448bb24d04f0ca0e2ed05962f643f7108f701f616c5"
         }
       ],
       "provider": "batch/functions"
@@ -3524,8 +3943,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def erfi[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "9273239ef3b314ecbadc7f10448119b04f75b6c306cc09b7a7866b8a1110aaab"
+          "signature": "def erfi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "00e17beaf457126a800e0dd10a67a7c7807d61ffe0a27e96f94dbba21ad6dc42"
         }
       ],
       "provider": "batch/functions"
@@ -3534,8 +3953,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def erfinv[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "fcbab7209d14be45ebd493df5b9dc73480cfc17df6877bc54288fe56c7aeda55"
+          "signature": "def erfinv[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "0e0ea8df71b53822380c9af357e167a3f5a73a6a9f4c804747ebac8847706e1e"
         }
       ],
       "provider": "batch/functions"
@@ -3544,8 +3963,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def exp[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "b8bd14481e19967a078d88fec2e8b62e0682809822ac0394bec8a77b265d221e"
+          "signature": "def exp[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "f6e9410aede7e6e572b061ef3156173b4f9ccff43af02b3875322355295e85c8"
         }
       ],
       "provider": "batch/functions"
@@ -3554,8 +3973,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def exp2[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "10919575d09dbe864d1841a8077ce30036bb1f05d17db1db45ce68ce23efafb5"
+          "signature": "def exp2[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "070ced7f295aaaaa4ea3d5ce0d5de1d326b085e212e03d80b027fc310413b572"
         }
       ],
       "provider": "batch/functions"
@@ -3564,8 +3983,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def expi[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "c2d6677a3f27d59fe0e4ae93c1a358d9d0d0a898601f9a88fb874476cdb44064"
+          "signature": "def expi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "9ec0115413e5cb546dc356ca81e377e544861f482986f7db365a8f85586991a7"
         }
       ],
       "provider": "batch/functions"
@@ -3574,8 +3993,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def expm1[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "f2f1902debb77d79b4e8bcf67c26e5e667b36bc5df7d00815e539cfa619fe822"
+          "signature": "def expm1[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "649181a273a7a61d1b5cee6921644d98e39b8dd96ec8275f888918a71a1450ff"
         }
       ],
       "provider": "batch/functions"
@@ -3584,8 +4003,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def floor[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:",
-          "sha256": "febf0df4daa1b40a4b18598f35907dc49f4e6603f62e414c149140d598c88db1"
+          "signature": "def floor[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "dd4b6b78512a3d63ea6ac2a549de0b6c83e0ec7368b317d1d75eface710c8389"
         }
       ],
       "provider": "batch/functions"
@@ -3594,8 +4013,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def fresnel[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:",
-          "sha256": "cb5bd815e198505b2275e4dce0cc472ad19afe67585f831a2c8049d70d601139"
+          "signature": "def fresnel[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "f7928c5b49100873f1a00edb84c01137aaab2978a14002fe3c31a61484e8ed7d"
         }
       ],
       "provider": "batch/functions"
@@ -3618,8 +4037,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def gamma[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "fa23099893c4dca6cfac7d862dcebad64c4c0547cdd421ac37d9ea381ae3ddcb"
+          "signature": "def gamma[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "fa2a811d409709304f0865b5653a198433d8fd753bd6f30db08faa320a54f8ba"
         }
       ],
       "provider": "batch/functions"
@@ -3628,8 +4047,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def gammainc[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "0ffb0a7fc4b6fc670ae87525f787c826d8bb4c52a2505230bdd93520fd9da232"
+          "signature": "def gammainc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "5052651e2f5c4aecaeb6aeb993bc09dd46b1d1b2377bb856613d61e6313ced22"
         }
       ],
       "provider": "batch/functions"
@@ -3638,8 +4057,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def gammaincc[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "9ce5bbaebcd45d4ab5564294a31f78836a64214631416e0a4ee03f3e9bc4abd8"
+          "signature": "def gammaincc[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "e3735f9d2a6f14948862b94bd5a5bec5a72160e0b03389c2bf299c48df63b248"
         }
       ],
       "provider": "batch/functions"
@@ -3648,8 +4067,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def gammaln[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "230321252cc06824cfa49bb95a75f6a819c0e0e8af68f6d5c6db5b6e6385c1a9"
+          "signature": "def gammaln[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "7701ae0e8e4d114aa94436619619582289a63db2e563de3a7a2fc83c53a148d4"
         }
       ],
       "provider": "batch/functions"
@@ -3658,8 +4077,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def hyp1f1[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable, //, ]( a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]](), ) raises -> Batch[_Triple[A, B, D]]:",
-          "sha256": "9244be2746fa79c19cb32719973e9bf79022245154bb7042c2d18c7d822f1ab2"
+          "signature": "def hyp1f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, x: D, *, context: _ContextOf[_Triple[A, B, D]] = _ContextOf[_Triple[A, B, D]]()) raises -> _Result[_Triple[A, B, D], A, B, D]:",
+          "sha256": "1588446fef7bc8d75726fc4942c8ad5ecfdda61d90adadf639ee44e8991ce838"
         }
       ],
       "provider": "batch/functions"
@@ -3668,8 +4087,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def hyp2f1[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, D: _MapArgument & ImplicitlyCopyable & Deinitable, E: _MapArgument & ImplicitlyCopyable & Deinitable, //, ]( a: A, b: B, c: D, x: E, *, context: _ContextOf[_Quadruple[A, B, D, E]] = _ContextOf[_Quadruple[A, B, D, E]](), ) raises -> Batch[_Quadruple[A, B, D, E]]:",
-          "sha256": "6f900ac4749bd18ffed062c5f7d436c6069b0225f963a4791ff26003e74fe63a"
+          "signature": "def hyp2f1[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, D: _MathInput & ImplicitlyCopyable & Deinitable, E: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, c: D, x: E, *, context: _ContextOf[_Quadruple[A, B, D, E]] = _ContextOf[_Quadruple[A, B, D, E]]()) raises -> _Result[_Quadruple[A, B, D, E], A, B, D, E]:",
+          "sha256": "f4f067630cf52b84544db65203adf651003bdea5fa2f2d381bfc5d2691d04951"
         }
       ],
       "provider": "batch/functions"
@@ -3678,8 +4097,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def imag[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[_Magnitude[T]]:",
-          "sha256": "e17accd330deea9e4971e02ddf529cb233a2e1ca285c4065cd3fa0ff67d93192"
+          "signature": "def imag[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "fcbaeca427d3daed587d9474471788079468f9908f61eaf58ea04a747005ee5f"
         }
       ],
       "provider": "batch/functions"
@@ -3688,8 +4107,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def lambertw[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, k: Int = 0, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "73b972caa5b1439cfa4ff012cd01421d155f7963b832aaa6e3e8533ba96e6869"
+          "signature": "def lambertw[V: _UnaryBatch, //](value: V, *, k: Int = 0, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "7b02ce0e17d63692542d3dcc7951e4a599dfc16aee5f47283d5c61761438faaf"
         }
       ],
       "provider": "batch/functions"
@@ -3708,8 +4127,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def log[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "5bbe9a72afb71aa81406aa2a404e5c236ac8f32ed903c37480007dd5a86e56b3"
+          "signature": "def log[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "a9f32223f4bf8cec19848b9ab4395ff537f24ecfbdb9a0a64635cb0d91d5deb6"
         }
       ],
       "provider": "batch/functions"
@@ -3718,8 +4137,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def log10[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "9f37cd45ebb0c4a4a9ce714a5833d7a194584650cd4ee51f9580569c55c5e5c2"
+          "signature": "def log10[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "ef2932775a123c9c02df3452efb6d47450df81525894feac8272e889094562d4"
         }
       ],
       "provider": "batch/functions"
@@ -3728,8 +4147,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def log1p[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "91bf061b610eaf2a1586bdb1e1e4eeb47cec6900c70e61648f619939e72168e7"
+          "signature": "def log1p[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "0bfca777982df66835e7e8200cc215f80d010c681b67ffb2821c5eb7cda0f0f0"
         }
       ],
       "provider": "batch/functions"
@@ -3738,8 +4157,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def log2[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "7f3f366c291de2f5d66a4b4f168a6c1f247f61ae7cdb22c59c31d48619557675"
+          "signature": "def log2[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "699f4ebf7f4541a3d046eaeac02d3e9e8ec2c3bf02d7f7f97f081fb2cf4a8729"
         }
       ],
       "provider": "batch/functions"
@@ -3748,8 +4167,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def log_ndtr[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "419138e451492d44a3050fedffcc1163b85252095490a3cefd2e93ed8e05ac58"
+          "signature": "def log_ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "955af74e6d8303532c545244d72e1ed49e4ef6e67afbdb151af7f5d45fe0d400"
         }
       ],
       "provider": "batch/functions"
@@ -3772,12 +4191,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def maximum[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, ) raises -> Batch[_Arithmetic[A, B, Integer]]:",
-          "sha256": "94012494e32a01917cf08271afa9ffdf04715658809506710ae8132c454455ae"
+          "signature": "def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:",
+          "sha256": "40178c97d4af1eb6368331fc44516549d198ec57a78b6d02c195a9b0f944c8fc"
         },
         {
-          "signature": "def maximum[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //, ](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:",
-          "sha256": "0771866a70eb206f60ff782ead4a9fac5c7d82a40698f4bf26e7714f1d7229ab"
+          "signature": "def maximum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:",
+          "sha256": "082d4a485246dbd18e0d6f5222c91f0163c867f64169b028d0a4b9b7fa934f68"
         }
       ],
       "provider": "batch/functions"
@@ -3800,12 +4219,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def minimum[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, ) raises -> Batch[_Arithmetic[A, B, Integer]]:",
-          "sha256": "c096012fa221478eb9065dd4d1a975aee3cc91e9da9f70445e17b5b0785f9d3b"
+          "signature": "def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:",
+          "sha256": "173531dc5d4a5961e7975a50dcd202214db193e66eaa7a1eae6b142cffb21f09"
         },
         {
-          "signature": "def minimum[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //, ](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:",
-          "sha256": "eff5533fe01f3939105cc7886dac9c82641ce3b037d07c986b89f525b1e0fbbc"
+          "signature": "def minimum[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:",
+          "sha256": "9d1459841e1a7c21a762686caa9386a9708f1f85dbd8a930fa0e976069ed6f03"
         }
       ],
       "provider": "batch/functions"
@@ -3814,12 +4233,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def multiply[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, ) raises -> Batch[_Arithmetic[A, B, Integer]]:",
-          "sha256": "33772c8cdd2e9bca09176e4bf838fec575e43c4c7cc19c4e002c4d868f3da8a9"
+          "signature": "def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:",
+          "sha256": "3caba91fe762f64a125f448107d7e3e58a2bbfa4477b6157b1a30d3b8605f187"
         },
         {
-          "signature": "def multiply[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //, ](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:",
-          "sha256": "3f564e8cc8b9db20c2dd149626bceba7ffafe79c90eb97f90a66fe986913a0d8"
+          "signature": "def multiply[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:",
+          "sha256": "0bbee88fe173104993b46fa200458aa6d1278ba65b8baadd9b56ab2bdd1c4c42"
         }
       ],
       "provider": "batch/functions"
@@ -3828,8 +4247,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def ndtr[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "2ece54af4cfa1aa7e1f188dcd981e8b47d519f88aae576f25611461b83d4b88f"
+          "signature": "def ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "9d2c37f6bedd9d2529b2fd2818561bca8c0fe3167d7efd7936f29677dee0160e"
         }
       ],
       "provider": "batch/functions"
@@ -3838,8 +4257,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def ndtri[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "bd908abb0b1ab57af63a1ac097d3923ce374d95eb033c13d741373d450eab2ff"
+          "signature": "def ndtri[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "b92b1b08aa3f346e3e7021f8fdc712266bb6b143278a406716ee02ddfe68de14"
         }
       ],
       "provider": "batch/functions"
@@ -3858,8 +4277,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def poch[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( z: A, m: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "22b4aef0856fdb733b609bf1aef05ee788c838c7cbe89f1bfaed7d8d6baf6a70"
+          "signature": "def poch[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](z: A, m: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "fe7e8744f47adc4a676bdf147a86a22bbbe906a56442e1fb95a7f96de14040a0"
         }
       ],
       "provider": "batch/functions"
@@ -3868,8 +4287,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def polygamma[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( n: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "2e159b9f97824d87a78abc12bd4c252aa2105b433aef0ebdbafb4adf8bcb79ce"
+          "signature": "def polygamma[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](n: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "5675e3866987438502558234a95455fd971b56bc6954ead72a5d66273e9d8f7f"
         }
       ],
       "provider": "batch/functions"
@@ -3878,8 +4297,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def pow[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( base: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "060b9ea40365045f3df7835c40bcd263cd7a1c0af1974495f026e1719dabfde3"
+          "signature": "def pow[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](base: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "baada8c5be44829be247f84d76897ac185a64b712b78ab92d91600b4b734676b"
         }
       ],
       "provider": "batch/functions"
@@ -3888,8 +4307,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def pow_int[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( values: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "6dfd06a228a1bcc8b2938ac216e0a84f324b760460443ef1caf4829a3efac601"
+          "signature": "def pow_int[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](value: A, exponent: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "7ce6b845559e638ac0c18de5edd6e8acbe8b94cd74a739426d85471e8d6e4885"
         }
       ],
       "provider": "batch/functions"
@@ -3912,8 +4331,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def real[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[_Magnitude[T]]:",
-          "sha256": "5aca1c0f4da6f404fa1555540e02eec2320e677c37af0ca6eb240c7e41505d9e"
+          "signature": "def real[V: _UnaryBatch, //](value: V) raises -> _Stored[V, _Magnitude[V.Element]]:",
+          "sha256": "96298d507751bced313a1291fe89f10d0b6548940b63ad462d977a46d6be07db"
         }
       ],
       "provider": "batch/functions"
@@ -3922,12 +4341,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def reciprocal[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[ Rational if T == Integer else T ]:",
-          "sha256": "d79351a4b29ff297a15c0f286d5c8d9c0a1b603d0f85d7c6101017766533a306"
+          "signature": "def reciprocal[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Rational if V.Element == Integer else V.Element]:",
+          "sha256": "9401c648f4af2095b3f116764e9b8a0ef5c7809e7e1fe40ca402cc0c2f799bac"
         },
         {
-          "signature": "def reciprocal[T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //]( values: Batch[T], *, context: C, ) raises -> Batch[_WithContext[T, C]]:",
-          "sha256": "53caf344c1d5cf978fbbad46c5eb9e86a7f0d33da0b2456a8abca690c41ee003"
+          "signature": "def reciprocal[V: _UnaryBatch, C: ImplicitlyCopyable, //](value: V, *, context: C) raises -> _Stored[V, _WithContext[V.Element, C]]:",
+          "sha256": "2261eb9cd3707db9da3c41fc382d53c1ae1b2cf7c681be40ba06c7f97637f46d"
         }
       ],
       "provider": "batch/functions"
@@ -3936,8 +4355,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def rootn[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], n: Int, *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "0d90970933926d1df35de29f58308e126e41eaae77a9a60d945046f07cac1e22"
+          "signature": "def rootn[V: _UnaryBatch, //](value: V, n: Int, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "1db899cfb56ccbbfcc7d925375ab78488982be67cbd9a39e30debd54ee5965eb"
         }
       ],
       "provider": "batch/functions"
@@ -3946,8 +4365,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def round[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:",
-          "sha256": "19b873d01aebf18d9559638ae058ddf026bdf2ed618252cf6408b796aa0d1965"
+          "signature": "def round[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "07da13cf84842f27cb1f845a415e9293c883c2e14d1656cdbef1b08b03e2d086"
         }
       ],
       "provider": "batch/functions"
@@ -3966,8 +4385,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def shichi[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:",
-          "sha256": "f49dcf5b8ed10b5520c3439e95ad88bc0849a48808920d83790065212cc716e0"
+          "signature": "def shichi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "737e98cbf12aa1744e0ef085ad58e84a1e1ca675ad3099f1bec95f7e477d0edf"
         }
       ],
       "provider": "batch/functions"
@@ -3976,8 +4395,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sici[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:",
-          "sha256": "d5e8fffbf606d3c95cf1f77c434e5ab203da17eaa05a31ba595beb4559d68240"
+          "signature": "def sici[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "7bf250e1a4aec46f4a2fcd53064fc143b8b845ac1dbbc97906db970b26b31701"
         }
       ],
       "provider": "batch/functions"
@@ -3986,8 +4405,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sin[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "a591184f1ba06da94e50734bca0c8034f27e6c8e0debcf19f2fd3410ecdd8605"
+          "signature": "def sin[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "e4fc918ad329b0eea9a114a0ceaf302085120d47de69006cbf8989e9f95aaf72"
         }
       ],
       "provider": "batch/functions"
@@ -3996,8 +4415,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sin_cos[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Tuple[Batch[_Mapped[T]], Batch[_Mapped[T]]]:",
-          "sha256": "999c7eb48fe92cf7413704310e2a3b8cd01a7bb5b7685d49f35d9803bf792b7c"
+          "signature": "def sin_cos[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> Tuple[_Stored[V, _Mapped[V.Element]], _Stored[V, _Mapped[V.Element]]]:",
+          "sha256": "bef75419398bf37257cc8d7bb560bdf790817cb53d5574e816d4cd0224824661"
         }
       ],
       "provider": "batch/functions"
@@ -4006,8 +4425,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sinh[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "0737337bc4e6af5c313f4c8c91d00937bcac858ca5e8f84452f71cd3363dd9ee"
+          "signature": "def sinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "43558f0086f0ca56ccc263e282b2a91a85a7ca87e614344533d7127ce4da95d1"
         }
       ],
       "provider": "batch/functions"
@@ -4022,6 +4441,22 @@
         {
           "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, function: def(T, /, *, context: C) raises thin -> R, ](source: SparseBatch[E], *, context: C = C()) raises -> SparseBatch[R] where _Context[C]:",
           "sha256": "0a4ffa29dfdd8c6cdf17ae37e03aadab143c02229ec221e8f84a5d220f0b866b"
+        },
+        {
+          "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, function: def(T) raises thin -> Tuple[R, R], ](source: SparseBatch[E]) raises -> Tuple[SparseBatch[R], SparseBatch[R]]:",
+          "sha256": "9d6eaa5a8c77dd91be9575efefdc94b74d78ce023d05b22b087be01ddcb31ed6"
+        },
+        {
+          "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, function: def(T, /, *, context: C) raises thin -> Tuple[R, R], ](source: SparseBatch[E], *, context: C = C()) raises -> Tuple[SparseBatch[R], SparseBatch[R]] where _Context[C]:",
+          "sha256": "dd33583286cee0dd0036760c6f5da6217c0078de1af3d4d32067d060f7060bea"
+        },
+        {
+          "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, //, function: def(T) raises thin -> Bool, ](source: SparseBatch[E]) raises -> SparseMask:",
+          "sha256": "87783060e22c8726c00a94a3a20023f21e619d78633d2e9e1172ad3f0a1efbf4"
+        },
+        {
+          "signature": "def sparse_map[ E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable & Deinitable & Defaultable, //, function: def(T, /, *, context: C) raises thin -> Bool, ](source: SparseBatch[E], *, context: C = C()) raises -> SparseMask where _Context[C]:",
+          "sha256": "580ee738b0069590bfc9bb1ec6074930533d0c9165ad86c5d0c70305a84ec641"
         }
       ],
       "provider": "batch/sparse"
@@ -4030,8 +4465,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def sqrt[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "3938543a6c84085cd71a69414acecdd0222d726d4034b6fdcb37723f9c8c1de9"
+          "signature": "def sqrt[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "f8a0cbedcfaaaddec61927941104ff09cf595c8be82e1957d7d038fa5958f522"
         }
       ],
       "provider": "batch/functions"
@@ -4050,12 +4485,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def subtract[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( a: A, b: B, ) raises -> Batch[_Arithmetic[A, B, Integer]]:",
-          "sha256": "fb2b7455a9763fc3259dd076987231c3b031c3d11790eefe17dcf4485496682e"
+          "signature": "def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](left: A, right: B) raises -> _Result[_Arithmetic[A, B, Integer], A, B]:",
+          "sha256": "872f56bdf1a0863ae9e173168fa1a3999edf2ca8fa9c436d49985dd57bf84650"
         },
         {
-          "signature": "def subtract[ A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //, ](a: A, b: B, *, context: C) raises -> Batch[_WithContext[_Arithmetic[A, B, Integer], C]]:",
-          "sha256": "cec91fe20482cb428dfad805bc5cf897f8d1f4f8d9eec4c0b1adb01d64ab6992"
+          "signature": "def subtract[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:",
+          "sha256": "b66894acb59801d490628b14cc122bc54e4b6b6610d87d8558bd40a2fdacee4e"
         }
       ],
       "provider": "batch/functions"
@@ -4082,8 +4517,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def tan[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "654dff92fc8fca2be074435190eaf3fe668b1794c4720e9acc39e76dad0f19e6"
+          "signature": "def tan[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "524e15a77ee6ff7c0b62f365abc49face1bdbfc81b764681b814903e7316229f"
         }
       ],
       "provider": "batch/functions"
@@ -4092,8 +4527,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def tanh[T: ImplicitlyCopyable & Deinitable, //]( values: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "cf68c98b38905279d557f227562da1480b8a2b255332e0b7a087fd3c6cae2b1b"
+          "signature": "def tanh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "8b10de2de81edb9b99ce20cd478bd7a55e15dd6d0c7ea6b307dd2377544ce920"
         }
       ],
       "provider": "batch/functions"
@@ -4102,8 +4537,8 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def trunc[T: ImplicitlyCopyable & Deinitable, //](values: Batch[T]) raises -> Batch[Integer]:",
-          "sha256": "ab4e8618c925dca9ddff893f28971de4fcdb16c3e7a5c3611a7ea63cbea3eba1"
+          "signature": "def trunc[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
+          "sha256": "28b08704e47abc7211b219ed1b17ff13f0b4cec01996e24e88b44fb92186898f"
         }
       ],
       "provider": "batch/functions"
@@ -4212,12 +4647,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def zeta[T: ImplicitlyCopyable & Deinitable, //]( x: Batch[T], *, context: _ContextOf[T] = _ContextOf[T](), ) raises -> Batch[_Mapped[T]]:",
-          "sha256": "7f16b7ccb3e555dca1aa4b4e00022aa5f585fd6b5cc8d0b0549a6c9b300fd7c5"
+          "signature": "def zeta[V: _UnaryBatch, //](x: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "5d693eadc8550528606ad71448b9c6454037c54a0dd08e00eb937e61ad003a04"
         },
         {
-          "signature": "def zeta[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( x: A, q: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]](), ) raises -> Batch[_Pair[A, B]]:",
-          "sha256": "3f3dc3af0a9c9f04597fffb393b35bed83308b8404663eaaf536111c1ce62c8d"
+          "signature": "def zeta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, q: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "a57f58182a70f0a44b316287e57134de0754ddc1a870ba9b50160a782693e513"
         }
       ],
       "provider": "batch/functions"

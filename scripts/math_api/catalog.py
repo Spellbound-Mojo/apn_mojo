@@ -1,4 +1,4 @@
-"""Scalar contracts for the staged mathematical namespace.
+"""Scalar contracts for the public mathematical namespace.
 
 Mapped operands select a family. Rounded operations accept exact inputs
 with an explicit context. Controls never participate in broadcasting.
@@ -89,7 +89,7 @@ def unary_contracts(operations=ROUNDED_UNARY):
 
 @dataclass(frozen=True)
 class Function:
-    """One operation with its scalar arguments, batch names and lifting policy.
+    """One operation with its scalar arguments and lifting policy.
 
     Each operand participates in promotion and mapping. Controls such as k,
     n and repetition are deliberately absent from the operand list.
@@ -98,30 +98,25 @@ class Function:
     name: str
     operands: tuple[str, ...]
     policy: str
-    batch_names: tuple[str, ...] = ()
-
-    @property
-    def names(self):
-        return self.batch_names or self.operands
 
 
 # Policies share the promotion rules in batch/functions. The two forms of
 # zeta differ in arity. Exact arithmetic also has an explicit-context form.
 ADDITIONAL = (
-    *(Function(name, ("left", "right"), "arithmetic", ("a", "b"))
+    *(Function(name, ("left", "right"), "arithmetic")
       for name in ("add", "subtract", "multiply", "divide")),
-    *(Function(name, ("left", "right"), "ordered", ("a", "b"))
+    *(Function(name, ("left", "right"), "ordered")
       for name in ("maximum", "minimum")),
-    Function("clip", ("value", "a_min", "a_max"), "clip", ("values", "a_min", "a_max")),
-    Function("reciprocal", ("value",), "reciprocal", ("values",)),
-    Function("abs", ("value",), "magnitude", ("values",)),
-    *(Function(name, ("value",), "integral", ("values",)) for name in ("floor", "ceil", "trunc", "round")),
-    *(Function(name, ("value",), "component", ("values",)) for name in ("conjugate", "real", "imag")),
-    Function("angle", ("value",), "angle", ("values",)),
-    Function("pow_int", ("value", "exponent"), "integer_power", ("values", "exponent")),
+    Function("clip", ("value", "a_min", "a_max"), "clip"),
+    Function("reciprocal", ("value",), "reciprocal"),
+    Function("abs", ("value",), "magnitude"),
+    *(Function(name, ("value",), "integral") for name in ("floor", "ceil", "trunc", "round")),
+    *(Function(name, ("value",), "component") for name in ("conjugate", "real", "imag")),
+    Function("angle", ("value",), "angle"),
+    Function("pow_int", ("value", "exponent"), "integer_power"),
     Function("pow", ("base", "exponent"), "power"),
-    Function("rootn", ("value",), "root", ("values",)),
-    Function("lambertw", ("value",), "branch", ("values",)),
+    Function("rootn", ("value",), "root"),
+    Function("lambertw", ("value",), "branch"),
     Function("atan2", ("y", "x"), "real"),
     Function("beta", ("a", "b"), "real"),
     Function("betaln", ("a", "b"), "real"),
@@ -156,10 +151,8 @@ def additional_contracts(operations=ADDITIONAL):
         if len(op.operands) not in POLICY_ARITIES.get(op.policy, ()):
             raise ValueError(f"Invalid policy or arity for {key}")
         seen.add(key)
-        for names in (op.operands, op.names):
-            if (not 1 <= len(names) <= 4 or len(names) != len(op.operands)
-                    or len(set(names)) != len(names) or not all(n.isidentifier() for n in names)):
-                raise ValueError(f"Invalid operands for {key}")
+        if len(set(op.operands)) != len(op.operands) or not all(n.isidentifier() for n in op.operands):
+            raise ValueError(f"Invalid operands for {key}")
         yield op
 
 
