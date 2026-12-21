@@ -4,7 +4,7 @@ from std.ffi import external_call
 from std.sys import argv
 from std.testing import assert_equal
 from std.time import perf_counter_ns
-from apn_mojo import Float, Integer, SparseBatch, add, float, multiply, set_num_threads, sparse_map
+from apn_mojo import Float, Integer, SparseBatch, add, clip, float, multiply, set_num_threads, sparse_map
 from apn_mojo.batch.functions import _align
 
 
@@ -152,6 +152,52 @@ def _nested_broadcast(samples: Int) raises:
     assert_equal(x.stored_count(), 512)
 
 
+def _arities(n: Int, samples: Int) raises:
+    # The operands share positions to isolate the cost of the slot rows.
+    var indices = List[Int](capacity=n)
+    for i in range(n):
+        indices.append(2 * i)
+    var x = SparseBatch[Integer](
+        shape=[2 * n], fill=-1, indices=indices, values=List[Integer](length=n, fill=2),
+    )
+    var lower = SparseBatch[Integer](
+        shape=[2 * n], fill=0, indices=indices, values=List[Integer](length=n, fill=1),
+    )
+    var upper = SparseBatch[Integer](
+        shape=[2 * n], fill=4, indices=indices, values=List[Integer](length=n, fill=3),
+    )
+    var zero = Integer(0)
+    for i in range(samples):
+        var t = _start()
+        var triple = _align((x, lower, upper))
+        _stop(t, "ternary-alignment", n, i)
+        assert_equal(triple.slots[n - 1].columns[2], n - 1)
+        t = _start()
+        var mixed = _align((x, zero, upper))
+        _stop(t, "mixed-ternary-alignment", n, i)
+        assert_equal(mixed.slots[n - 1].columns[0], n - 1)
+        t = _start()
+        var four = _align((x, lower, upper, x))
+        _stop(t, "quaternary-alignment", n, i)
+        assert_equal(four.slots[n - 1].columns[3], n - 1)
+        t = _start()
+        var two = _align((zero, x, zero, upper))
+        _stop(t, "mixed-quaternary-alignment", n, i)
+        assert_equal(two.indices[n - 1], 2 * n - 2)
+        t = _start()
+        var clipped = clip(x, lower, upper)
+        _stop(t, "clip", n, i)
+        assert_equal(clipped.stored_count(), n)
+        assert_equal(clipped[2 * n - 2], Integer(2))
+        assert_equal(clipped[2 * n - 1], zero)
+        t = _start()
+        var bound = clip(x, zero, upper)
+        _stop(t, "mixed-clip", n, i)
+        assert_equal(bound.stored_count(), n)
+        assert_equal(bound[2 * n - 2], Integer(2))
+        assert_equal(bound[2 * n - 1], zero)
+
+
 def main() raises:
     set_num_threads(Int(argv()[1]))
     var samples = Int(argv()[2])
@@ -166,3 +212,5 @@ def main() raises:
     _mostly_pruned(131072, samples)
     _broadcast(256, 1024, samples)
     _nested_broadcast(samples)
+    for n in [64, 131072]:
+        _arities(n, samples)

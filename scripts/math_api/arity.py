@@ -13,11 +13,11 @@ def adapter(n):
     types = joined(f"{v}: {COPY}" for v in values)
     params = joined(f"{a}: {a.upper()}" for a in args)
     kernel = f"function: def({joined(values)}, /, *, context: C) raises thin -> R"
-    reads = joined(f"_operand[{v}, {i}](element, context[{i}])" for i, v in enumerate(values))
+    reads = joined(f"_operand[{v}, {i}](element, context)" for i, v in enumerate(values))
     bound = f"{joined(axes)}, {joined(values)}, C, R, function"
     binding = f"({joined(args)}, context)"
     result = f"_Result[R, {joined(axes)}]"
-    count = " + ".join(f"Int(_Sparse[{a}])" for a in axes)
+    count = f"_sparse_count[{n}, {joined(axes)}]()"
     flags = [f"_Batched[{a}]" for a in axes]
     plan = {
         2: "_plan_pair(a, b)",
@@ -32,7 +32,8 @@ def adapter(n):
         return rebind_var[Output](_map_numeric[T, T, Tuple[{joined(axes)}, C], R, False, _bound{n}[T, {bound}]](
             source, {binding},
         ))""" for a in axes)
-    return f"""def _bound{n}[
+    return f"""@always_inline
+def _bound{n}[
     T: {COPY}, {inputs},
     {types}, C: {COPY}, R: _BatchElement & {COPY},
     {kernel},
@@ -49,7 +50,7 @@ def _map{n}[
     comptime Output = {result}
     comptime if {count} > 1:
         var plan = _align(({joined(args)}))
-        return rebind_var[Output](_map_aligned[_bound{n}[_AlignedSlots, {bound}]](
+        return rebind_var[Output](_map_aligned[_bound{n}[type_of(plan).Row, {bound}]](
             plan^, {binding},
         )){single}
     else:

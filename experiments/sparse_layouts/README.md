@@ -185,9 +185,10 @@ need rechecking when upgrading Mojo.
 The timing binary has no allocation tracking. It runs old, new, new, old
 at `-O3` with one and four APN workers. Each median uses 16 calls after
 two warmups per run. The driver checks result sizes and selected values.
-The report checks retained bytes against the baseline and saves raw
-samples in `after/timings`. Each build writes its allocation samples to
-`bytes`.
+The report checks that retained result sizes match the baseline. Alignment
+plans can shrink down to one index plus one slot per sparse operand for
+each distinct position. Each build writes allocation samples to `bytes`,
+and the report saves raw timings in `after/timings`.
 
 ### Results on Colab with 131,072 exceptions
 
@@ -306,3 +307,54 @@ uses 5 MiB. When multiplication prunes everything, the peak now comes from
 the plan and one 1 MiB result block. Addition retains all exceptions and
 peaks later, when the result lists grow. Explicit expansion reserves its
 known result size and writes directly into the output lists.
+
+## Alignment storage by sparse operand count
+
+Use `b24212a` as the baseline in the collection commands above. The same
+driver measures both versions on Colab Linux x86-64 with locked Mojo
+1.3.0. The additional cases align 64 or 131,072 exceptions at identical
+even positions. Each row contains an index and one slot for each sparse
+input. The old row always contained four slots. Scalars travel in the
+call's argument tuple and need no per-position storage.
+
+| Plan with 131,072 distinct positions | Previous MiB | MiB by argument count | MiB by sparse count |
+|---|---:|---:|---:|
+| Binary broadcast, including nested axes | 5 | 3 | 3 |
+| Three sparse inputs | 5 | 4 | 4 |
+| Two sparse inputs and one scalar | 5 | 4 | 3 |
+| Four sparse inputs | 5 | 5 | 5 |
+| Two sparse inputs and two scalars | 5 | 5 | 3 |
+
+Counting all arguments reserves a slot for each scalar. In the experiment
+that produced the middle set of measurements, the row width was the
+number of arguments and the column was the argument's position. Dispatch
+still used the actual number of sparse inputs.
+
+In the selected version, the planner and the generated adapters count
+only sparse operands at compile time. The adapters inline the slot reads
+and the callback into the existing mapper. The extra specializations cost
+code space in this driver. GNU `size -A` reported 395,960 and 412,952 bytes
+for `.text`. After GNU `strip` the executable grew from 456,760 to 473,144
+bytes (3.6%). The cost depends on which call signatures a program uses.
+
+| End-to-end call, 131,072 positions | Peak MiB before → after | 1 worker ms before → after | 4 workers ms before → after |
+|---|---:|---:|---:|
+| Broadcast add, all retained | 10 → 8 | 7.53 → 4.46 | 4.08 → 2.95 |
+| Broadcast multiply, all pruned | 6 → 4 | 8.52 → 5.33 | 5.74 → 4.59 |
+| `clip(x, lower, upper)` | 10 → 9 | 8.07 → 4.54 | 4.15 → 3.01 |
+| `clip(x, zero, upper)` with scalar zero | 10 → 8 | 7.65 → 4.11 | 3.88 → 2.45 |
+
+Inlining explains much of the timing improvement. In a separate
+one-worker comparison, applying only the inline annotations to the old
+layout took broadcast addition from 7.45 to 4.95 ms. Compact rows alone
+took 10.06 ms. Combining both changes took 4.52 ms. The twelve retained
+prefix cases had unchanged peak and final sizes.
+
+Four sparse inputs keep the same row width. In the combined driver,
+planning them slowed from 1.72 to 1.89 ms with one worker. Across ten
+alternating runs with five measured calls per run, the medians were
+1.79 and 2.02 ms. Planning two sparse inputs and two scalars in the same
+runs improved from 0.96 to 0.71 ms. A separate executable timing only
+`_align((x, lower, upper, x))` on the same data gave 1.64 and 1.63 ms
+over 500 measured calls per version. The slowdown in the combined
+workload remains unexplained. These measurements cover planning only.

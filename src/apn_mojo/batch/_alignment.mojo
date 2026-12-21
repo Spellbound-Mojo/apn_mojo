@@ -9,13 +9,13 @@ from .mapping import _flat_failure
 from .shape_errors import shape_size
 
 
-# A catalog function has at most four mapped arguments. Slots are relative
-# to the original operand, even when a singleton axis is repeated.
-struct _AlignedSlots(ImplicitlyCopyable):
-    var columns: Array[Int, 4]
+# One column per sparse operand, in argument order. A slot indexes the
+# original operand even when a singleton axis repeats.
+struct _AlignedSlots[width: Int](ImplicitlyCopyable):
+    var columns: Array[Int, Self.width]
 
     def __init__(out self):
-        self.columns = Array[Int, 4](fill=-1)
+        self.columns = Array[Int, Self.width](fill=-1)
 
     def __init__(out self, *, copy: Self):
         self.columns = copy.columns.copy()
@@ -123,13 +123,15 @@ struct _Expansion(Movable):
         return _Position(indices[slot] + self.shift, slot)
 
 
-struct _Alignment(Copyable, _ElementErrors):
+struct _Alignment[width: Int](Copyable, _ElementErrors):
     """One row per distinct exception. A missing operand slot reads its fill."""
+
+    comptime Row = _AlignedSlots[Self.width]
 
     var shape: List[Int]
     var size: Int
     var indices: List[Int]
-    var slots: List[_AlignedSlots]
+    var slots: List[Self.Row]
     var gap: Int
     var expansion: Int
 
@@ -137,7 +139,7 @@ struct _Alignment(Copyable, _ElementErrors):
         self.size = shape_size(shape)
         self.shape = shape^
         self.indices = List[Int]()
-        self.slots = List[_AlignedSlots]()
+        self.slots = List[Self.Row]()
         self.gap = 0
         self.expansion = 0
 
@@ -151,7 +153,7 @@ struct _Alignment(Copyable, _ElementErrors):
                     "Sparse broadcast exceeds 1000000 additional stored positions."
                     " Expand explicitly with broadcast_to(..., max_stored=...)."
                 )
-        _ = _checked_count(count, size_of[_AlignedSlots]())
+        _ = _checked_count(count, size_of[Self.Row]())
 
     def merge(
         mut self, column: Int, shape: List[Int], size: Int, indices: List[Int],
@@ -164,16 +166,16 @@ struct _Alignment(Copyable, _ElementErrors):
         if self.size == size and (not len(self.indices) or self.indices == indices):
             if not len(self.indices):
                 self.indices = indices.copy()
-                self.slots = List[_AlignedSlots](length=len(indices), fill=_AlignedSlots())
+                self.slots = List[Self.Row](length=len(indices), fill=Self.Row())
                 self.gap = _first_gap(indices, size)
             for i in range(len(indices)):
                 self.slots[i].columns[column] = i
             return
         var count = _expanded_count(size, self.size, len(indices))
         var capacity = min(self.size, _checked_sum(len(self.indices), count))
-        _ = _checked_count(capacity, size_of[_AlignedSlots]())
+        _ = _checked_count(capacity, size_of[Self.Row]())
         var merged = List[Int](capacity=capacity)
-        var rows = List[_AlignedSlots](capacity=capacity)
+        var rows = List[Self.Row](capacity=capacity)
         var expansion = _Expansion(shape, self.shape)
         var i = 0
         for _ in range(count):
@@ -182,7 +184,7 @@ struct _Alignment(Copyable, _ElementErrors):
                 merged.append(self.indices[i])
                 rows.append(self.slots[i])
                 i += 1
-            var row = _AlignedSlots()
+            var row = Self.Row()
             if i < len(self.indices) and self.indices[i] == at.index:
                 row = self.slots[i].copy()
                 i += 1

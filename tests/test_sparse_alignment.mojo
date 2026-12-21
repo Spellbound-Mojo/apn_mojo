@@ -1,7 +1,9 @@
 """Sparse coordinate merging, checked expansion and logical failure order."""
 
+from std.sys import size_of
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 import apn_mojo as math
+from apn_mojo.batch.functions import _align
 from apn_mojo import (
     ArithmeticContext, Ball, BallContext, Complex, ComplexBall, Float, FloatFormat,
     Integer, Rational, SparseBatch, batch, get_num_threads, set_num_threads,
@@ -172,23 +174,50 @@ def test_implicit_storage_scales_with_exceptions() raises:
     assert_equal(constant.broadcast_to(x.shape(), max_stored=0)[-1], Integer(2))
 
 
+def test_alignment_rows_only_store_sparse_operands() raises:
+    var a = SparseBatch[Integer](shape=[4], fill=3, indices=[0, 2], values=[1, 7])
+    var b = SparseBatch[Integer](shape=[4], fill=5, indices=[1, 2], values=[6, 9])
+    var mixed = _align((Integer(1), a, Integer(2), b))
+    var triple = _align((a, Integer(1), b, a))
+    var four = _align((a, b, a, b))
+    comptime assert size_of[type_of(mixed).Row]() == 2 * size_of[Int]()
+    comptime assert size_of[type_of(triple).Row]() == 3 * size_of[Int]()
+    comptime assert size_of[type_of(four).Row]() == 4 * size_of[Int]()
+    assert_equal(mixed.indices, [0, 1, 2])
+    assert_equal(mixed.slots[0].columns[0], 0)
+    assert_equal(mixed.slots[0].columns[1], -1)
+    assert_equal(mixed.slots[1].columns[0], -1)
+    assert_equal(mixed.slots[1].columns[1], 0)
+    assert_equal(mixed.slots[2].columns[0], 1)
+    assert_equal(mixed.slots[2].columns[1], 1)
+    assert_equal(triple.slots[0].columns[2], 0)
+    assert_equal(four.slots[1].columns[3], 0)
+
+
 def test_operand_order_across_arities() raises:
     var x = SparseBatch[Integer](shape=[2, 1], fill=4, indices=[1], values=[10])
     var lower = SparseBatch[Integer](shape=[2], fill=1, indices=[0], values=[5])
     var upper = SparseBatch[Integer](shape=[1, 2], fill=6, indices=[0], values=[8])
     var clipped = math.clip(x, lower, upper)
     var scalar = batch.clip(Integer(4), lower, upper)
+    var middle = math.clip(x, Integer(2), upper)
+    var last = math.clip(x, lower, Integer(7))
     for i in range(2):
         for j in range(2):
             assert_equal(clipped[i, j], math.clip(x[i], lower[j], upper[j]))
             assert_equal(scalar[0, j], math.clip(Integer(4), lower[j], upper[j]))
+            assert_equal(middle[i, j], math.clip(x[i], Integer(2), upper[j]))
+            assert_equal(last[i, j], math.clip(x[i], lower[j], Integer(7)))
     var a = SparseBatch[Float](shape=[2], fill=Float("0.25"), indices=[1], values=[Float("0.5")])
     var b = SparseBatch[Float](shape=[2], fill=Float(1), indices=[0], values=[Float(2)])
     var t = SparseBatch[Float](shape=[1], fill=Float(3))
     var result = math.hyp2f1(a, b, t, a)
     var mixed = batch.hyp2f1(Float(1), a, Float(3), a)
+    var ctx = ArithmeticContext(format=FloatFormat(91))
+    var three = math.hyp2f1(a, b, Float(3), a, context=ctx)
     for i in range(2):
         assert_equal(result[i], math.hyp2f1(a[i], b[i], t[0], a[i]))
+        assert_true(three[i].same_representation(math.hyp2f1(a[i], b[i], Float(3), a[i], context=ctx)))
         assert_equal(mixed[i], math.hyp2f1(Float(1), a[i], Float(3), a[i]))
 
 

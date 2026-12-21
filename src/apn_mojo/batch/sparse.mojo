@@ -708,23 +708,24 @@ def _map_numeric[
     )
 
 
+@always_inline
 def _apply_aligned[
-    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
-    function: def(_AlignedSlots, /, *, context: C) raises thin -> R,
-](job: Tuple[_Alignment, C], index: Int) raises -> R:
+    width: Int, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable,
+    function: def(_AlignedSlots[width], /, *, context: C) raises thin -> R,
+](job: Tuple[_Alignment[width], C], index: Int) raises -> R:
     ref plan = job[0]
     if case .some(slot) = _work_slot(index, plan.gap):
         return function(plan.slots[slot], context=job[1])
-    return function(_AlignedSlots(), context=job[1])
+    return function(_AlignedSlots[width](), context=job[1])
 
 
 def _map_aligned[
-    C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
-    function: def(_AlignedSlots, /, *, context: C) raises thin -> R,
-](var alignment: _Alignment, context: C) raises -> SparseBatch[R]:
+    width: Int, C: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //,
+    function: def(_AlignedSlots[width], /, *, context: C) raises thin -> R,
+](var alignment: _Alignment[width], context: C) raises -> SparseBatch[R]:
     var job = (alignment^, context)
     ref plan = job[0]
-    return _map_blocks[_IndexedKernel[_apply_aligned[C, R, function]], R, False](
+    return _map_blocks[_IndexedKernel[_apply_aligned[width, C, R, function]], R, False](
         job, plan, plan.shape, plan.size, plan.indices, plan.gap,
     )
 

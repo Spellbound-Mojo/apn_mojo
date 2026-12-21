@@ -19,7 +19,7 @@ def allocations(directory):
 
 def compare(old, new):
     before, after = allocations(old), allocations(new)
-    assert len(before) == 24 and before.keys() == after.keys()
+    assert len(before) == 36 and before.keys() == after.keys()
     # Detect missing allocation hooks, including an ABI change that would
     # stop the profiler from seeing the main result buffers.
     for run in [before, after]:
@@ -34,18 +34,23 @@ def compare(old, new):
                     print(version, workers, line, file=raw)
                     if int(sample) >= 2:
                         times[case, count, workers, version].append(int(ns))
-    print("case count old_peak new_peak retained old_us_1 new_us_1 old_us_4 new_us_4")
+    print("case count old_peak new_peak old_retained new_retained old_us_1 new_us_1 old_us_4 new_us_4")
     for case, count in before:
         peak, live = before[case, count]
         new_peak, new_live = after[case, count]
-        assert live == new_live, (case, count, live, new_live)
+        if case.endswith("alignment"):
+            # Each plan owns an index and one slot per sparse input per row.
+            width = {"ternary-alignment": 3, "quaternary-alignment": 4}.get(case, 2)
+            assert 8 * (width + 1) * int(count) <= new_live <= live, (case, count, live, new_live)
+        else:
+            assert live == new_live, (case, count, live, new_live)
         row = []
         for workers in (1, 4):
             for version in ("old", "new"):
                 samples = times[case, count, workers, version]
                 assert len(samples) == 16
                 row.append(round(median(samples) / 1000, 2))
-        print(case, count, peak, new_peak, live, *row)
+        print(case, count, peak, new_peak, live, new_live, *row)
 
 
 if __name__ == "__main__":
