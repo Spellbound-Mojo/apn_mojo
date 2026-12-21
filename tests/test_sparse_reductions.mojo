@@ -290,5 +290,55 @@ def test_parallel_lane_errors_and_recovery() raises:
         set_num_threads(old)
 
 
+def test_ordered_cursor_reuses_only_complete_uniform_subtrees() raises:
+    # At the root, the left half finishes on a run covering the right
+    # half. The first element still makes the two halves different.
+    var x = SparseBatch[Float](shape=[8], fill=Float(2), indices=[0], values=[Float(7)])
+    assert_equal(math.sum_tree(x), Float(21))
+    var c = ArithmeticContext(format=FloatFormat(5))
+    for n in [63, 64, 65, 127, 128, 129]:
+        var a = SparseBatch[Float](
+            shape=[n], fill=Float("0.125"), indices=[0, 2, 31, 32, n - 2],
+            values=[Float(8), Float(-8), Float(1), Float("0.0625"), Float(-1)],
+        )
+        for view in [a, a[::-1], a[1::2]]:
+            var d = view.to_dense()
+            assert_true(math.sum_tree(view, context=c).same_representation(math.sum_tree(d, context=c)))
+            assert_true(math.sum_sequential(view, context=c).same_representation(
+                math.sum_sequential(d, context=c)
+            ))
+        var z = SparseBatch[Complex](
+            shape=[n], fill=Complex(2, -1), indices=[1, 31, n - 1],
+            values=[Complex(3, 5), Complex(-1, 7), Complex(0, -2)],
+        )
+        assert_equal(math.sum_tree(z), Complex(2 * n - 4, 13 - n))
+
+
+def test_streamed_chunk_boundaries_and_permuted_lanes() raises:
+    var n = 16387
+    var indices = List[Int]()
+    var values = List[Integer]()
+    for i in range(n):
+        if i % 7 == 0 or (i >= 510 and i < 518):
+            indices.append(i)
+            values.append(Integer(-1))
+    var x = SparseBatch[Integer](shape=[n], fill=1, indices=indices, values=values)
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            for y in [x, x[::-1]]:
+                assert_equal(math.sum(y), Integer(n - 2 * len(indices)))
+                assert_equal(math.prod(y), Integer(-1 if len(indices) % 2 else 1))
+                assert_equal(math.argmin(y), Integer(y.indices()[0]))
+                assert_equal(math.argmax(y), Integer(1 if y[0] == -1 else 0))
+            var a = x[:16384].reshape([2, 8192]).transpose()
+            var d = a.to_dense()
+            assert_equal(math.sum(a, axis=0).to_dense().to_list(), math.sum(d, axis=0).to_list())
+            assert_equal(math.argmax(a, axis=0).to_dense().to_list(), math.argmax(d, axis=0).to_list())
+    finally:
+        set_num_threads(old)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

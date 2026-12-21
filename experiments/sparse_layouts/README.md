@@ -101,3 +101,55 @@ of the existing flat indices. This bounds extra memory on very large
 shapes. The measurements support this index for repeated point reads.
 A workload dominated by row or column traversal would need its own
 measurements before adding another persistent format.
+
+## Reduction setup and traversal
+
+To measure streaming against the last implementation that allocated
+a segment for each exception and intervening fill, run the following
+on a Linux host with an idle CPU. Adjust `CPU` to match its affinity mask.
+
+```bash
+mkdir -p build/sparse_runs/previous
+git archive a4ba94a src | tar -xf - -C build/sparse_runs/previous
+BASELINE_SRC=build/sparse_runs/previous/src CPU=2 pixi run --locked bash experiments/sparse_layouts/runs.sh
+```
+
+The [driver](runs.mojo) checks each result against a known total or a
+dense reduction. It varies the length, number and placement of exceptions
+in a Float vector. It also measures Integer sums over a 256×256 matrix,
+including column reductions that require a permutation. Setup isolates the
+construction of `_SparseRuns` from an existing lane plan. Each end-to-end
+time includes setup. Bytes count the reserved capacities of the temporary
+lane index, offset, and segment or permutation lists. They exclude input
+storage, fixed-size objects and allocator overhead.
+
+The [script](runs.sh) builds both versions at `-O3` and runs them in
+opposite orders with one worker. Each median uses 14 timed calls after
+discarding a warmup per run. The raw samples are in `build/sparse_runs/`.
+Omit `BASELINE_SRC` to measure only the current package.
+
+### Results on Colab
+
+On Linux x86-64 with Mojo 1.3.0, the alternating vector contained
+65,536 Float positions with fill 1 and 32,768 stored values of 2. Its
+reserved temporary lists shrank from 2,097,176 bytes to 24 bytes.
+The Integer matrix had the same exception pattern in row-major order,
+with fill 2 and stored values of 9.
+
+| Operation | Before | Streaming |
+|---|---:|---:|
+| Float lane setup | 400.27 µs | 1.01 µs |
+| Float tree sum | 29.44 ms | 24.26 ms |
+| Float sequential sum | 27.31 ms | 22.56 ms |
+| Float round-once sum | 4.38 ms | 3.68 ms |
+| Integer flat sum | 606 µs | 174 µs |
+| Integer row sums | 607 µs | 278 µs |
+| Integer column sums | 1,257 µs | 892 µs |
+
+The tree now visits sorted runs in order and checks subtree boundaries
+against the current run. Setup no longer builds the intervening gaps.
+The benefit depends on the number and placement of exceptions. With no
+exceptions the same length tree took 5.95 µs before and 5.93 µs after.
+With one exception the sequential sum went from 2.62 to 2.68 µs. Treat
+small changes at this scale as inconclusive. Column sums still pay for a
+permutation when the input order differs from the requested traversal.

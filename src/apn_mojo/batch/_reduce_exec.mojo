@@ -3,6 +3,7 @@
 
 from std.memory import ArcPointer
 from ._lanes import _ReductionInputs
+from ._sparse_lanes import _RunCursor, _Segment
 from ._layout import _FlatLayout
 
 
@@ -33,7 +34,7 @@ trait _ReductionOperation(Movable):
     def identity(self) raises -> Self.Value:
         ...
 
-    def element(mut self, inputs: Self.Inputs, base: Int, index: Int) raises -> Self.Value:
+    def element(mut self, inputs: Self.Inputs, base: Int, piece: _Segment) raises -> Self.Value:
         ...
 
     def combine(
@@ -64,6 +65,7 @@ def _reduction_tree[
     base: Int,
     start: Int128,
     width: Int128,
+    mut cursor: _RunCursor[_, O.Inputs.compressed],
 ) raises -> O.Value:
     # Only nonempty subtrees of width >= 2 reach here. Read leaf pairs
     # directly and replace an entirely padded right subtree by the identity.
@@ -72,21 +74,22 @@ def _reduction_tree[
     var left: O.Value
     var right: O.Value
     if half == 1:
-        left = operation.element(inputs, base, Int(start))
+        left = operation.element(inputs, base, cursor.at(Int(start)))
     else:
-        left = _reduction_tree(operation, inputs, base, start, half)
+        left = _reduction_tree(operation, inputs, base, start, half, cursor)
     comptime if O.Inputs.compressed:
         # Only a complete, uniform subtree has identical halves. The first
         # half already raised any trap and recorded all sticky flags. Keep
         # the parent addition, with its original range and rounding.
-        if start + width <= Int128(inputs.run_end(base, Int(start))):
+        # After the left half, the cursor points at its final run.
+        if Int128(cursor.current.start) <= start and start + width <= Int128(cursor.current.end):
             return operation.combine(left, left, Int(start), Int(start + width))
     if middle >= Int128(inputs.length()):
         right = operation.identity()
     elif half == 1:
-        right = operation.element(inputs, base, Int(middle))
+        right = operation.element(inputs, base, cursor.at(Int(middle)))
     else:
-        right = _reduction_tree(operation, inputs, base, middle, half)
+        right = _reduction_tree(operation, inputs, base, middle, half, cursor)
     return operation.combine(
         left,
         right,
@@ -108,22 +111,24 @@ def _execute_reduction[
     operation.prepare(inputs, base)
     if not length:
         return operation.finish(operation.identity())
+    var cursor = inputs.pieces(base, 0, length)
     comptime if tree:
         if length == 1:
-            var value = operation.element(inputs, base, 0)
+            var value = operation.element(inputs, base, cursor.at(0))
             return operation.finish(operation.singleton(value))
         # Native sequence lengths fit Int; their padded width fits Int128.
         var width = Int128(1)
         while width < Int128(length):
             width *= 2
-        var result = _reduction_tree(operation, inputs, base, 0, width)
+        var result = _reduction_tree(operation, inputs, base, 0, width, cursor)
         return operation.finish(result^)
     else:
         var result = operation.identity()
         var index = 0
         while index < length:
-            var end = inputs.run_end(base, index)
-            var value = operation.element(inputs, base, index)
+            var piece = cursor.at(index)
+            var value = operation.element(inputs, base, piece)
+            var end = piece.end
             comptime if O.Inputs.compressed:
                 if end - index > 1:
                     var exact = operation.scale_exact_run(result, value, end - index)

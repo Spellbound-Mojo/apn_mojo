@@ -1,6 +1,7 @@
 """Exact lane kernels and adapters for explicitly ordered reductions."""
 
 from ._reduce_exec import _DotInputs, _ReductionOperation
+from ._sparse_lanes import _Segment
 from ..integer.value import Integer
 from ..rational.value import Rational
 from ..rational._batch_storage import _RationalInput
@@ -63,7 +64,8 @@ struct _ExactReduction[rational: Bool, dot: Bool](_ReductionOperation):
         else:
             return rebind[Self.Value](Integer(0))
 
-    def element(mut self, inputs: Self.Inputs, base: Int, index: Int) raises -> Self.Value:
+    def element(mut self, inputs: Self.Inputs, base: Int, piece: _Segment) raises -> Self.Value:
+        var index = piece.start
         comptime if not Self.dot:
             return inputs.at(base, index)
         else:
@@ -137,10 +139,10 @@ struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
         var missing = 0
         for k in lanes.pieces(base, start, end):
             comptime if Self.compressed:
-                if not lanes.values[].segments[k].slot:
-                    var n = lanes.weight(k, start, end)
+                if not k.slot:
+                    var n = k.end - k.start
                     missing += n
-                    _reduction_checkpoint[Integer, Self.checked](lanes.first(k, start), self.fail, n)
+                    _reduction_checkpoint[Integer, Self.checked](k.start, self.fail, n)
                     continue
             ref value = lanes.piece(base, k)
             if value._storage.isa[Int64]():
@@ -159,7 +161,7 @@ struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
                     large = large + value
             else:
                 large = large + value
-            _reduction_checkpoint[Integer, Self.checked](lanes.first(k, start), self.fail)
+            _reduction_checkpoint[Integer, Self.checked](k.start, self.fail)
         # Exact addition allows every gap in the lane to share one product.
         comptime if Self.compressed:
             if missing and lanes.values[].fill.__bool__():
@@ -186,11 +188,11 @@ struct _RationalSumFold[checked: Bool, sparse: Bool = False](_Fold):
         var result = Rational()
         for k in lanes.pieces(base, start, end):
             ref value = lanes.piece(base, k)
-            var n = lanes.weight(k, start, end)
+            var n = k.end - k.start
             if value.__bool__():
                 var term = value * Rational(n) if n > 1 else value
                 result = result + term if result.__bool__() else term
-            _reduction_checkpoint[Rational, Self.checked](lanes.first(k, start), self.fail, n)
+            _reduction_checkpoint[Rational, Self.checked](k.start, self.fail, n)
         return result^
 
     def combine(self, left: Rational, right: Rational, lanes: _Lanes[Rational, Self.compressed], j: Int, k: Int) raises -> Rational:
@@ -228,7 +230,7 @@ struct _ProductFold[T: ImplicitlyCopyable & Deinitable, checked: Bool, sparse: B
         else:
             result = rebind[Self.T](Rational(1))
         for k in lanes.pieces(base, start, end):
-            var n = lanes.weight(k, start, end)
+            var n = k.end - k.start
             comptime if Self.T == Integer:
                 ref value = rebind[Integer](lanes.piece(base, k))
                 var factor = value ** Integer(n) if n > 1 else value
@@ -237,7 +239,7 @@ struct _ProductFold[T: ImplicitlyCopyable & Deinitable, checked: Bool, sparse: B
                 ref value = rebind[Rational](lanes.piece(base, k))
                 var factor = value ** Integer(n) if n > 1 else value
                 result = rebind[Self.T](rebind[Rational](result) * factor)
-            _reduction_checkpoint[Self.T, Self.checked](lanes.first(k, start), self.fail, n)
+            _reduction_checkpoint[Self.T, Self.checked](k.start, self.fail, n)
         return result^
 
     def combine(self, left: Self.T, right: Self.T, lanes: _Lanes[Self.T, Self.compressed], j: Int, k: Int) raises -> Self.T:
@@ -292,7 +294,7 @@ struct _ExtremeFold[T: ImplicitlyCopyable & Deinitable, maximum: Bool, checked: 
             if _before[Self.T, Self.maximum](candidate, best):
                 best = candidate
             _reduction_checkpoint[Self.T, Self.checked](
-                lanes.first(k, start + 1), self.fail, lanes.weight(k, start + 1, end)
+                k.start, self.fail, k.end - k.start
             )
         return best^
 
@@ -322,7 +324,7 @@ struct _BallExtremeFold[maximum: Bool, sparse: Bool = False](_Fold):
             ref value = lanes.piece(base, k)
             # A Ball pair may round outwards. Skip repetitions only after
             # the exact same input pair has produced an unchanged result.
-            for _ in range(lanes.weight(k, start + 1, end)):
+            for _ in range(k.end - k.start):
                 var updated = self.pair(best, value)
                 comptime if Self.compressed:
                     if updated.same_representation(best):
@@ -368,7 +370,7 @@ struct _ArgExtremeFold[T: ImplicitlyCopyable & Deinitable, maximum: Bool, sparse
         for k in lanes.pieces(base, start + 1, end):
             ref candidate = lanes.piece(base, k)
             if _before[Self.T, Self.maximum](candidate, best.value):
-                best = _Indexed[Self.T](candidate, lanes.first(k, start + 1))
+                best = _Indexed[Self.T](candidate, k.start)
         return best^
 
     def combine(self, left: _Indexed[Self.T], right: _Indexed[Self.T], lanes: _Lanes[Self.T, Self.compressed], j: Int, k: Int) raises -> _Indexed[Self.T]:

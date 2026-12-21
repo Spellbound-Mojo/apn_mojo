@@ -1,6 +1,7 @@
 """Paired arithmetic adapter for the family-independent ordered executor."""
 
 from ..batch._lanes import _Lanes
+from ..batch._sparse_lanes import _Segment
 from ..batch._reduce_exec import _DotInputs, _ReductionOperation
 from ..float._arithmetic import _FloatArgument
 from ..float._batch_ops import _FloatOperand
@@ -78,10 +79,11 @@ struct _ComplexOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOpera
     def identity(self) raises -> Self.Value:
         return _ComplexArgument(real=self.real.identity(), imag=self.imag.identity())
 
-    def element(mut self, inputs: Self.Inputs, base: Int, index: Int) raises -> Self.Value:
+    def element(mut self, inputs: Self.Inputs, base: Int, piece: _Segment) raises -> Self.Value:
         comptime if not Self.dot:
-            return _ComplexArgument(inputs.at(base, index))
+            return _ComplexArgument(inputs.piece(base, piece))
         else:
+            var index = piece.start
             var target = ComplexContext(
                 real=self.real.target, imag=self.imag.target
             )

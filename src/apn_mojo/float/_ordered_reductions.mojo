@@ -1,6 +1,7 @@
 """Float arithmetic/status adapter; traversal belongs to batch._reduce_exec."""
 
 from ..batch._lanes import _Lanes
+from ..batch._sparse_lanes import _Segment
 from ..batch._reduce_exec import _DotInputs, _ReductionOperation
 from ..integer.value import Integer
 from ..integer._word_math import _trailing_zero_bits
@@ -95,7 +96,7 @@ struct _FloatOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOperati
             return
         var format: Optional[FloatFormat] = None
         for piece in lanes.pieces(base, 0, lanes.length()):
-            var index = lanes.first(piece)
+            var index = piece.start
             var current = get_format(lanes.piece(base, piece))
             try:
                 format = _merge_float_formats(format, current)
@@ -160,10 +161,11 @@ struct _FloatOrderedReduction[dot: Bool, sparse: Bool = False](_ReductionOperati
         self.direction = result.status._direction
         return _float_argument(Float(_rounded=result))
 
-    def element(mut self, inputs: Self.Inputs, base: Int, index: Int) raises -> Self.Value:
+    def element(mut self, inputs: Self.Inputs, base: Int, piece: _Segment) raises -> Self.Value:
         comptime if not Self.dot:
-            return _float_argument(inputs.at(base, index))
+            return _float_argument(inputs.piece(base, piece))
         else:
+            var index = piece.start
             var i = inputs.a[].position(index)
             var j = inputs.b[].position(index)
             var a = _metadata_argument(inputs.left, i)

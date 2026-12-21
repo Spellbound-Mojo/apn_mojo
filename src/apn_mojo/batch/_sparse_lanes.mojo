@@ -1,12 +1,11 @@
 """Group stored positions into ordered lanes without visiting implicit axes."""
 
-from std.sys import size_of
-from ..common._sizes import _checked_count, _checked_sum
 from ..common._traits import _BatchElement
 from ._lanes import _LanePlan
 from ._layout import _FlatLayout
-from ._sparse_layout import _ordered_positions
+from ._sparse_layout import _first_gap, _ordered_positions, _work_slot
 from .sparse import SparseBatch
+from ._values import _borrow_values
 
 
 @fieldwise_init
@@ -17,8 +16,70 @@ struct _Segment(ImplicitlyCopyable):
     var end: Int
     var slot: Optional[Int]
 
-    def compare(self, k: Int) -> Int:
-        return -1 if self.end <= k else 1 if k < self.start else 0
+
+struct _RunCursor[origin: ImmOrigin, sparse: Bool](ImplicitlyCopyable, Iterable, IterableOwned, Iterator):
+    """One traversal over [start, end). All storage is borrowed from the lane."""
+
+    comptime Element = _Segment
+    comptime IteratorType[
+        iterable_mut: Bool, //, iterable_origin: Origin[mut=iterable_mut]
+    ]: Iterator = Self
+    comptime IteratorOwnedType: Iterator = Self
+
+    var current: _Segment
+    var positions: ImmSpan[Int, Self.origin]
+    var keys: ImmSpan[Tuple[Int, Int], Self.origin]
+    var next: Int
+    var stop: Int
+    var base: Int
+    var end: Int
+
+    def __init__(out self, start: Int, end: Int):
+        self.current = _Segment(start, start, None)
+        self.positions = ImmSpan[Int, Self.origin]()
+        self.keys = ImmSpan[Tuple[Int, Int], Self.origin]()
+        self.next = 0
+        self.stop = 0
+        self.base = 0
+        self.end = end
+
+    @always_inline
+    def position(self, i: Int) -> Int:
+        return self.keys[i][0] if len(self.keys) else self.positions[i]
+
+    @always_inline
+    def at(mut self, index: Int) -> _Segment:
+        """Ordered leaves may skip positions only within the current fill."""
+        comptime if Self.sparse:
+            if index < self.current.end:
+                return self.current
+            var i = self.next
+            var at = min(self.end, self.position(i) - self.base) if i < self.stop else self.end
+            if index < at:
+                self.current = _Segment(index, at, None)
+            else:
+                var slot = self.keys[i][1] if len(self.keys) else i
+                self.current = _Segment(index, index + 1, slot)
+                self.next += 1
+        else:
+            self.current = _Segment(index, index + 1, None)
+        return self.current
+
+    def __iter__(ref self) -> Self:
+        return self
+
+    def __iter__(var self) -> Self:
+        return self^
+
+    @always_inline
+    def __next__(mut self) raises StopIteration -> _Segment:
+        var start = self.current.end
+        if start >= self.end:
+            raise StopIteration()
+        return self.at(start)
+
+    def bounds(self) -> Tuple[Int, Optional[Int]]:
+        return 0, Optional(self.end - self.current.end)
 
 
 def _lane_order(plan: _LanePlan, indices: List[Int]) raises -> List[Tuple[Int, Int]]:
@@ -48,64 +109,55 @@ struct _SparseRuns[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
     var indices: List[Int]
     var gap: Int
     var offsets: List[Int]
-    var segments: List[_Segment]
+    var keys: List[Tuple[Int, Int]]
+    var width: Int
 
     def __init__(out self, source: SparseBatch[Self.T], plan: _LanePlan) raises:
         self.source = source
-        # Keep one addressable fill for borrowed reads. Fully explicit and
-        # empty inputs have no fill segments, so the placeholder is never read.
         self.fill = source.fill_value().or_else(Self.T._placeholder())
+        self.width = plan.length()
         self.indices = List[Int]()
-        self.gap = 0
-        self.offsets = [0]
+        self.offsets = List[Int]()
         ref positions = source._data[].indices()
+        self.keys = _lane_order(plan, positions)
         var count = len(positions)
-        # Every stored position requires at least one segment.
-        self.segments = List[_Segment](capacity=_checked_count(count, size_of[_Segment]()))
-        var keys = _lane_order(plan, positions)
-        var direct = not len(keys)
-        var width = plan.length()
-        var i = 0
-        # Insert one representative at the first missing output, in order.
-        # No lane is invented when the output is empty or fully represented.
-        var scheduled_fill = False
-        while i < count or (not scheduled_fill and self.gap < plan.count()):
-            var j = plan.count()
-            if i < count:
-                j = (positions[i] if direct else keys[i][0]) // width
-            if not scheduled_fill and j > self.gap:
-                j = self.gap
-                scheduled_fill = True
-            else:
-                self.indices.append(j)
-                if j == self.gap:
-                    self.gap += 1
-            var k = 0
-            var base = j * width
-            while i < count:
-                var at = (positions[i] if direct else keys[i][0]) - base
-                if at >= width:
-                    break
-                if k < at:
-                    self.append(k, at, None)
-                self.append(at, at + 1, i if direct else keys[i][1])
-                k = at + 1
-                i += 1
-            if k < width:
-                self.append(k, width, None)
-            self.offsets.append(len(self.segments))
+        # One lane is already sorted, even through a composed sparse view.
+        if plan.count() == 1 and count:
+            self.indices.append(0)
+            self.offsets.append(0)
+        else:
+            var boundary = 0
+            for i in range(count):
+                var at = positions[i] if not len(self.keys) else self.keys[i][0]
+                if at >= boundary:
+                    var lane = at // self.width
+                    self.indices.append(lane)
+                    self.offsets.append(i)
+                    boundary = (lane + 1) * self.width
+        self.offsets.append(count)
+        self.gap = _first_gap(self.indices, plan.count())
 
-    def append(mut self, start: Int, end: Int, slot: Optional[Int]) raises:
-        _ = _checked_count(_checked_sum(len(self.segments), 1), size_of[_Segment]())
-        self.segments.append(_Segment(start, end, slot))
+    def work(self, lanes: Int) -> Int:
+        """Each scheduled lane has at most one more gap than stored positions."""
+        var count = self.source.stored_count()
+        return count + min(count + lanes, len(self.source) - count)
 
-    def locate(self, j: Int, k: Int) -> Int:
-        """Locate a valid position for ordered traversal or a chunk boundary."""
-        var start = self.offsets[j]
-        var runs = ImmSpan(self.segments)[start:self.offsets[j + 1]]
-        return start + runs.binary_search_by(lambda (s: _Segment) {k} -> Int: s.compare(k)).value()
-
-    def read(self, piece: Int) -> ref[self] Self.T:
-        if case .some(i) = self.segments[piece].slot:
-            return self.source._read(i)
-        return self.fill
+    def cursor[o: ImmOrigin](ref[o] self, j: Int, start: Int, end: Int) -> _RunCursor[o, True]:
+        """Only a partial chunk starting inside a lane needs a search."""
+        var result = _RunCursor[o, True](start, end)
+        if case .some(slot) = _work_slot(j, self.gap):
+            # The plan retains both immutable lists for the entire borrow.
+            result.positions = _borrow_values[o](self.source._data[].indices())
+            result.keys = _borrow_values[o](self.keys)
+            result.base = self.indices[slot] * self.width
+            result.next = self.offsets[slot]
+            result.stop = self.offsets[slot + 1]
+            if start:
+                var hi = result.stop
+                while result.next < hi:
+                    var mid = result.next + (hi - result.next) // 2
+                    if result.position(mid) < result.base + start:
+                        result.next = mid + 1
+                    else:
+                        hi = mid
+        return result^

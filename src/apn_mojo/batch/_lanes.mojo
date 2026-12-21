@@ -18,7 +18,8 @@ from ._values import _Values, _borrow_values
 from .mask import Mask
 from .value import Batch, _UnaryBatch
 from .sparse import _Stored, _Sparse, SparseBatch, _collect_values
-from ._sparse_lanes import _SparseRuns
+from ._sparse_layout import _work_count
+from ._sparse_lanes import _SparseRuns, _Segment, _RunCursor
 from ..common._traits import _BatchElement
 
 # An associative reduction with fewer outputs than this splits each one into
@@ -183,9 +184,8 @@ trait _ReductionInputs(Movable):
 
     def length(self) -> Int: ...
 
-    def run_end(self, base: Int, index: Int) -> Int:
-        """First position beyond this run of identical inputs."""
-        return index + 1
+    def pieces[o: ImmOrigin, //](ref[o] self, base: Int, start: Int, end: Int) -> _RunCursor[o, Self.compressed]:
+        return _RunCursor[o, Self.compressed](start, end)
 
 
 @fieldwise_init
@@ -209,7 +209,8 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable, sparse: Bool = False](Copyable
 
     def count(self) -> Int:
         comptime if Self.compressed:
-            return len(self.values[].offsets) - 1
+            ref runs = self.values[]
+            return _work_count(len(runs.indices), runs.gap, self.plan.count())
         else:
             return self.plan.count()
 
@@ -229,50 +230,26 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable, sparse: Bool = False](Copyable
     @always_inline
     def at(self, base: Int, k: Int) -> ref[self] Self.T:
         comptime if Self.compressed:
-            return self.piece(base, self.values[].locate(base, k))
+            var cursor = self.pieces(base, k, k + 1)
+            return self.piece(base, cursor.at(k))
         else:
-            return self.piece(base, k)
-
-    def run_end(self, base: Int, index: Int) -> Int:
-        comptime if Self.compressed:
-            ref runs = self.values[]
-            return runs.segments[runs.locate(base, index)].end
-        else:
-            return index + 1
+            return self.piece(base, _Segment(k, k + 1, None))
 
     @always_inline
-    def pieces(self, base: Int, start: Int, end: Int) -> type_of(range(0, 0)):
-        """Dense inputs have one piece per element. Sparse runs clip to the chunk."""
+    def pieces[o: ImmOrigin, //](ref[o] self, base: Int, start: Int, end: Int) -> _RunCursor[o, Self.compressed]:
         comptime if Self.compressed:
-            if start == end:
-                return range(0, 0)
-            ref runs = self.values[]
-            var first = runs.offsets[base] if not start else runs.locate(base, start)
-            var stop = runs.offsets[base + 1] if end == self.length() else runs.locate(base, end - 1) + 1
-            return range(first, stop)
+            return rebind_var[_RunCursor[o, Self.compressed]](self.values[].cursor[o](base, start, end))
         else:
-            return range(start, end)
+            return _RunCursor[o, Self.compressed](start, end)
 
     @always_inline
-    def first(self, piece: Int, start: Int = 0) -> Int:
+    def piece(self, base: Int, p: _Segment) -> ref[self] Self.T:
         comptime if Self.compressed:
-            return max(start, self.values[].segments[piece].start)
+            if case .some(i) = p.slot:
+                return self.values[].source._read(i)
+            return self.values[].fill
         else:
-            return piece
-
-    @always_inline
-    def weight(self, piece: Int, start: Int, end: Int) -> Int:
-        comptime if Self.compressed:
-            return min(end, self.values[].segments[piece].end) - self.first(piece, start)
-        else:
-            return 1
-
-    @always_inline
-    def piece(self, base: Int, p: Int) -> ref[self] Self.T:
-        comptime if Self.compressed:
-            return self.values[].read(p)
-        else:
-            var position = self.plan.position(base, p)
+            var position = self.plan.position(base, p.start)
             ref owner = rebind[ArcPointer[_Values[Self.T]]](self.values)
             return _borrow_values[origin_of(self)](owner[].list).unsafe_get(position)
 
@@ -403,7 +380,7 @@ def _run_lanes[K: _LaneKernel](kernel: K, var lanes: _Lanes[K.Element, K.compres
             # Only exact, round-once sums can use represented work instead.
             var chunks = min(1 + (lanes.length() - 1) // _CHUNK, 1 + (_TASKS - 1) // lanes.plan.count())
             comptime if K.compressed and K.partition_by_runs:
-                var runs = len(lanes.values[].segments)
+                var runs = lanes.values[].work(count)
                 var budget = max(_PARALLEL_MIN, min(_TASKS, 16 * _parallel_workers()))
                 chunks = min(chunks, 1 + (budget - 1) // count)
                 chunks = min(chunks, 1 + (runs - 1) // (_CHUNK * count))

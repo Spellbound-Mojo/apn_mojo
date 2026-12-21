@@ -68,25 +68,37 @@ retain their own step-based hooks because their grouping is part of the API.
 ## Sparse lanes
 
 `_LanePlan` determines the same kept and reduced axes for both storage
-types. The sparse reader in `batch/_sparse_lanes.mojo` maps each stored
-index to a lane and an offset within that lane. If the positions are
-already in lane order, the reader uses them directly. Otherwise it uses
-the same ordering routine as sparse transpose. For a matrix with at least
-as many stored positions as columns, the routine counts entries per
-column, then places them in column order, preserving row order within
-each column. Wider matrices and higher ranks use a sort, keeping scratch
-space proportional to the stored count. Between entries the reader
-records a fill run with its original start and end. Storage depends on
-the rank and the number of entries, even when the output has many lanes.
+types. The sparse reader in `batch/_sparse_lanes.mojo` borrows the sorted
+positions of the input. A single lane needs only its bounds. For several
+lanes already in order, a pass over the positions records the represented
+lane numbers and their starting offsets. Scratch space is proportional
+to the number of represented lanes.
+
+When an axis permutation changes the order, the reader retains sorted
+pairs of lane-major positions and original slots. It shares the ordering
+routine with sparse transpose. For a matrix with at least as many stored
+positions as columns, the routine counts entries per column, then places
+them in column order, preserving row order within each column. Wider
+matrices and higher ranks use a sort. These cases require space proportional
+to the stored count.
+
+Each traversal has its own cursor. A worker starting partway through a
+lane finds the first relevant exception by binary search. From there it
+visits exceptions in order, emitting any intervening fill up to the next
+exception or the chunk boundary. No list of fill intervals is built.
+The cursor borrows its arrays from the retained lane plan, so each worker
+can advance independently without copying storage.
 
 The driver schedules each represented lane and the first lane made entirely
 of fills, in output order. If every lane is represented, there is no extra
 evaluation. The sparse map collector uses the representative as the output
 fill and prunes equal representations. Kernels that depend on grouping
 keep dense chunk boundaries. For round-once Float and Complex sums,
-the scheduler caps partials by the number of segments and available
-workers. A lane with little represented work can run without splitting,
-even when its logical length is enormous.
+the scheduler caps partials by available workers and an upper bound on
+the number of runs. Each exception contributes one run. The number of
+fill runs cannot exceed either the missing positions or the number of
+exceptions plus the scheduled lane count. A lane with little represented
+work can run without splitting, even when its logical length is enormous.
 
 - Integer sums count all omitted positions in the lane, then add a single
   weighted fill. Rational sums multiply each value by its run length.
@@ -109,9 +121,12 @@ even when its logical length is enormous.
   Once a step returns
   the same accumulator, identical inputs repeat the same result, flags
   and direction. A zero fill still gets an addition to establish its sign.
-- A complete subtree inside one fill run has identical halves. The
-  left half runs first, so any trap is reported in its original range.
-  The right half would repeat its result and sticky flags. The parent
+- Tree sums visit leaves from left to right, sharing the cursor across
+  recursive calls. The executor reuses the left half only when its final
+  run covers **both** ends of the subtree. Checking the end alone would
+  miss earlier exceptions in the left half. A trap in the left half
+  retains its original range. In a uniform subtree the right half would
+  repeat the same result and sticky flags. The parent
   still rounds its own addition. Partially padded subtrees use the ordinary
   traversal, preserving the effect of positive-zero padding.
 

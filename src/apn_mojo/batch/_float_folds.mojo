@@ -84,8 +84,8 @@ struct _FloatSumFold[sparse: Bool = False](_Fold):
         var base = lanes.base(j)
         for k in lanes.pieces(base, start, end):
             _sum_into(
-                lanes.piece(base, k), lanes.first(k, start), self.context, flags, total,
-                lanes.weight(k, start, end),
+                lanes.piece(base, k), k.start, self.context, flags, total,
+                k.end - k.start,
             )
         return _SumState(flags, ArcPointer(total^))
 
@@ -129,8 +129,8 @@ struct _ComplexSumFold[sparse: Bool = False](_Fold):
         try:
             for k in lanes.pieces(base, start, end):
                 _sum_into(
-                    lanes.piece(base, k)._real, lanes.first(k, start), self._real(), real_flags, real_total,
-                    lanes.weight(k, start, end),
+                    lanes.piece(base, k)._real, k.start, self._real(), real_flags, real_total,
+                    k.end - k.start,
                 )
         except error:
             raise Error(String("Complex sum real component: ", error))
@@ -139,8 +139,8 @@ struct _ComplexSumFold[sparse: Bool = False](_Fold):
         try:
             for k in lanes.pieces(base, start, end):
                 _sum_into(
-                    lanes.piece(base, k)._imag, lanes.first(k, start), self._imag(), imag_flags, imag_total,
-                    lanes.weight(k, start, end),
+                    lanes.piece(base, k)._imag, k.start, self._imag(), imag_flags, imag_total,
+                    k.end - k.start,
                 )
         except error:
             raise Error(String("Complex sum imaginary component: ", error))
