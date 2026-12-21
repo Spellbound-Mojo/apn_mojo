@@ -52,17 +52,28 @@ MOJO
             exit 1
         fi
     }
-    addition="add does not support SparseBatch. For small inputs, convert explicitly with to_dense(max_elements=...)."
+    addition="add takes one SparseBatch with scalar operands."
     sparse_reject '_ = sin_cos(x, context=BallContext())' "error: no matching function in call to 'sin_cos'"
     sparse_reject '_ = batch.sin_cos(x)[0]' "This function takes Integer, Rational, Float or Ball elements." Complex
     sparse_reject '_ = add(x, x)' "$addition"
-    sparse_reject '_ = add(1, x, context=ArithmeticContext())[0]' "$addition"
+    sparse_reject '_ = add(x, x, context=ArithmeticContext())[0]' "$addition"
     sparse_reject '_ = batch.add(x, Batch[Float](Float(2)))' "$addition"
-    sparse_reject '_ = hyp2f1(1, 2, 3, x)' "hyp2f1 does not support SparseBatch."
-    sparse_reject '_ = batch.hyp2f1(x, 2, 3, 4, context=ArithmeticContext())' "hyp2f1 does not support SparseBatch."
+    sparse_reject '_ = hyp2f1(1, x, 3, x)' "hyp2f1 takes one SparseBatch with scalar operands."
+    sparse_reject '_ = batch.hyp2f1(x, 2, x, 4, context=ArithmeticContext())' "hyp2f1 takes one SparseBatch with scalar operands."
     sparse_reject '_ = sin(x, context=BallContext())' "error: no matching function in call to 'sin'"
     sparse_reject '_ = erf(x)' "This function takes Integer, Rational, Float or Ball elements." Complex
-    "${compile[@]}" -O3 "$tools/test_sparse_unified.mojo" -o "$out/sparse"
+    cat > "$out/sparse.mojo" <<'MOJO'
+import test_sparse_unified
+import test_sparse_masks
+import test_sparse_operands
+
+
+def main() raises:
+    test_sparse_unified.main()
+    test_sparse_masks.main()
+    test_sparse_operands.main()
+MOJO
+    "${compile[@]}" -O3 -I "$tools" "$out/sparse.mojo" -o "$out/sparse"
     "$out/sparse"
 fi
 cat > "$out/check.mojo" <<'MOJO'

@@ -1,12 +1,16 @@
 # Unified math namespace experiment
 
-The staged [scalar catalog](#scalar-catalog-and-pair-results) generates
-35 operations for scalar, dense and sparse inputs. The four pair operations
-return two independently compressed batches. The namespace and sparse pair
-overloads remain staged in `build/unified`. On this branch the library in
-`src/` now [shares sine and cosine evaluation](CALL_PROFILE.md#library-implementation)
-inside the Float scalar function. Measurements below predate that change.
-The catalog used `nightly` at `f092658` as its baseline.
+The staged [scalar catalog](#scalar-catalog-and-pair-results) covers all
+**68 mathematical names** shared by the root and batch namespaces.
+It emits 244 scalar adapters and 77 lifted overloads. The staged package
+supports dense broadcasting and [one sparse operand with scalar companions](#one-sparse-operand).
+[Boolean predicates](#sparse-boolean-results) preserve sparse storage.
+
+Use `bash experiments/unified_math/stage.sh --sparse` on a High-RAM Linux
+Colab runtime, then import from `-I build/unified`. The unified namespace
+and sparse extensions live in that staging tree. The [shared Float
+sine and cosine kernel](CALL_PROFILE.md#library-implementation) lives in
+`src/` on this branch. Historical benchmarks below use earlier builds.
 
 The original two trials compared the public API at `b700110` with a temporary
 package in `build/unified`. The first trial only appends overloads to
@@ -24,7 +28,7 @@ from apn_mojo import sin, cos, exp
 var result = sin(xs) * cos(ys) + exp(zs)
 ```
 
-## Sparse unary experiment
+## Sparse inputs
 
 The third trial starts at `nightly` commit `f092658`. It builds on the
 layout without an import cycle. The regular package continues to expose
@@ -70,8 +74,16 @@ numerical algorithms.
 batch overloads forward to the `batch` entry points. During this experiment,
 the generator replaces the old wrappers in the staging tree, keeps their
 docstrings and checks that the signatures and scalar targets agree. An
-unexpected overload or a changed kernel stops staging. The other 33 names
-still use the earlier signature reader.
+unexpected overload or a changed kernel stops staging.
+
+For the other 33 names, [the scalar renderer](scalars.py) emits 144
+adapters from the same catalog. [The batch renderer](declarations.py)
+uses mapped operand names, arity, controls and promotion policies to
+generate all forwarding signatures. It compares each declaration with
+the reviewed public inventory. The original wrappers supply documentation
+and a compatibility check. Specialized Mojo bodies still handle cases such
+as clipping and magnitude. The catalog includes both arities of `zeta`
+and preserves separate context-taking forms for exact arithmetic.
 
 ```mojo
 from apn_mojo import Float, SparseBatch, sin_cos
@@ -105,7 +117,59 @@ stored in `c`. The same API works for `sici`, `shichi` and `fresnel`.
 The explicit forms `batch.sin_cos(x)` and `sparse_map[float.sin_cos](x)`
 also work. A custom pure unary function returning `Tuple[R, R]` can use
 `sparse_map` with or without a context. Mixed result families, nested
-tuples, sparse masks and sparse broadcasting remain outside this trial.
+tuples and sparse broadcasting remain outside this trial.
+
+### One sparse operand
+
+A call may have one sparse input at any mapped position. The other
+operands are scalar. Use the named functions in the root or `batch`
+namespace. This change leaves the operator surface alone.
+
+```mojo
+from apn_mojo import Integer, SparseBatch, add, divide, subtract
+
+var xs = SparseBatch[Integer](
+    shape=[1000000, 1000000], fill=Integer(2), indices=[7], values=[Integer(3)],
+)
+var shifted = add(xs, 1)          # fill 3, exception 4
+var reflected = subtract(5, xs)  # fill 3, exception 2
+var ratios = divide(5, xs)       # Rational fill 5/2, exception 5/3
+```
+
+[Operand binding](operands.py) supplies the current element and the
+unchanged scalar arguments to the selected family kernel. The existing
+sparse mapper evaluates the fill at the first gap and reports failures
+in logical order. It does no work for empty inputs and skips an unused
+fill on fully explicit inputs. Dense calls retain the broadcast planner
+and the fast arithmetic operators. Controls such as the order of
+`rootn`, the branch of `lambertw` and the repetition flag of `comb` are
+never mapped. [Tests](test_sparse_operands.mojo) exercise all 33 names,
+including all four operand positions of `hyp2f1`.
+
+### Sparse Boolean results
+
+A [SparseMask](sparse_mask.mojo) stores the Boolean fill and the sorted
+positions where that value flips. An explicit constructor takes `shape`,
+`fill` and `indices`. `SparseMask.from_dense(mask, fill=True)` compresses
+a dense mask. Inversion shares the index storage. The methods `count()`,
+`any()` and `all()` use the shape and exception count.
+
+```mojo
+from apn_mojo import Float, SparseBatch
+
+var xs = SparseBatch[Float](shape=[2, 3], fill=Float(0), indices=[4], values=[Float(1)])
+var zeros = xs.is_zero()      # True fill, one exception at 4
+var nonzero = ~zeros          # False fill, same position
+var dense = nonzero.to_dense(max_elements=6)
+```
+
+Float and Complex batches expose `is_zero`, `is_finite`, `is_infinite`
+and `is_nan`. Float also exposes `signbit`. Pure Boolean callbacks use
+`sparse_map` with or without a scalar context. [Collection](predicates.mojo)
+uses False as the encoding default when the input has no implicit
+position, without evaluating any extra element. As with numeric results,
+`fill_value()` returns None if there are no omitted positions.
+See the [mask tests](test_sparse_masks.mojo) for edge cases.
 
 Run on High-RAM Linux Colab using the locked environment.
 
@@ -121,21 +185,28 @@ For an independent consumer, import the staged package with
 `-I build/unified`. The original two modes are still available. Their
 historical measurements below predate the five added sparse workloads.
 
+### Current verification
+
+On High-RAM Linux x86-64 Colab with Mojo 1.3.0 (421b1046), 37 dense
+and root dispatch tests and 28 sparse tests passed. The sparse suites
+passed against the precompiled package and again under AddressSanitizer.
+All seven catalog tests and 12 expected compile failures passed. These
+are focused checks of the experiment. A full release run and macOS ARM64
+verification remain open.
+
 ### Limits and next decisions
 
-- The catalog currently covers rounded unary operations. Its migration
-  checks require matching existing declarations, family imports and docs.
-  Extending to new operations will need a policy for creating these from
-  scratch and updating the export inventory.
-- Boolean masks, reductions and binary broadcasting need their own output
-  and alignment contracts. Unsupported sparse calls in the matched
-  math surface now fail with [operation-specific diagnostics](#unsupported-sparse-calls).
-  Reductions and `batch.where` are outside the generated surface.
-- Keep the existing `value=` scalar and `values=` batch keyword spellings
-  for the trial. Resolve that convention and regenerate the public API
-  inventory and documentation before rolling out a namespace change.
+- Settle the `value=` and `values=` convention and regenerate the reviewed
+  export inventory and documentation before public rollout.
+- The [sparse call diagnostics](#unsupported-sparse-calls) reject multiple
+  sparse inputs and mixed dense and sparse operands. These need an alignment
+  policy and a memory budget for broadcasting.
+- Reductions, Boolean indexing and `batch.where` remain outside the catalog.
+  Sparse views and further storage formats are later work.
 
 ### Results for the scalar catalog and pairs
+
+These results are from the original 35-name unary catalog at `33f4f3b`.
 
 Stable Mojo 1.3.0 (421b1046) on High-RAM Linux x86-64 Colab passed
 all 312 repository tests. The 101 core tests used source and the other
@@ -250,19 +321,13 @@ Those results motivated the follow-up below. macOS ARM64 remains untested.
 
 ### Unsupported sparse calls
 
-With `--sparse`, the generator covers the 42 unsupported signatures
-across 33 operation names in the root and `batch` namespaces. Only a
-mapped operand can trigger a sparse diagnostic. Contexts and branch
-numbers cannot. Sparse inputs remain outside the dense map argument
-trait, keeping the rejection overloads disjoint from valid generic calls.
-
-Copying the default numeric context formulas into the rejection overloads
-exceeded the 12 GB compiler limit during package precompilation. Changing
-the result types alone left that failure in place. The generator now
-handles 13 multi-argument signatures with two forms each, one omitting
-the context and one accepting it explicitly. This gives 55 rejection
-overloads per namespace. A rejected call never evaluates the scalar
-function, so neither form needs to compute a promoted context.
+The same generated declaration handles valid calls and checks the number
+of mapped inputs at compile time. For example, `batch.add(x, dense)`
+with a sparse `x` reports `add takes one SparseBatch with scalar operands.`
+The diagnostic suggests bounded explicit conversion. Scalar controls do
+not select an overload. Unsupported families and contexts keep their own
+diagnostics. The 55 dedicated rejection overloads per namespace from the
+earlier trial have been removed.
 
 To reproduce the precompile check on Colab after staging with `--sparse`,
 run the following in the locked environment.
@@ -272,17 +337,6 @@ mkdir -p build/pkg
 pixi run --locked prlimit --as=12000000000:12000000000 --core=0:0 -- \
     mojo precompile build/unified/apn_mojo -o build/pkg/apn_mojo.mojoc
 ```
-
-Mojo reports the explanation in a compile-time constraint note. An
-indexable return type preserves the intended error even for `add(1, x)[0]`.
-For example, `batch.add(x, dense)` with a sparse `x` reports
-`add does not support SparseBatch. For small inputs, convert explicitly with to_dense(max_elements=...).`
-No rejection overload can materialize its input.
-
-The automatic checks also cover a scalar first operand with context, a
-sparse first or fourth operand of `hyp2f1`, and supported operations called
-with an incompatible context or element family. The latter keep their
-own errors.
 
 ### Small-input follow-up
 
@@ -366,9 +420,10 @@ macOS ARM64 remains unverified.
 3. Constrain the actual operand to `V: _BatchShape` and require
    `where V == Batch[V.Element]`. Under that equality a typed `rebind` gives
    the compiler the concrete parameter it needs for the existing batch call.
-   Multiple mapped operands instead use a disjunction of the existing
-   `_Batched` predicates. A context, branch number or repetition flag cannot
-   activate the batch overload.
+   This is the original dense-only layout. With `--sparse`, the corresponding
+   trait accepts both storage types. Multiple mapped operands use the
+   disjunction of their `_Lifted` predicates. A context, branch number or
+   repetition flag cannot activate the batch overload.
 
 The staging script checks coverage against the reviewed export inventory and
 checks every staged Mojo file against the baseline. It adds 77 forwarding
@@ -412,17 +467,16 @@ functional tests check numerical results independently.
 
 ## Limits of the experiment
 
-The fallback signature reader is specific to this checkout. The staged
-catalog covers a subset of the existing lifted operations. Automatic
-vectorization of arbitrary user functions remains outside this experiment. The staging script
-leaves existing keyword names intact, including `value` for scalar sine and
-`values` for batch sine.
+The catalog covers the existing scalar and lifted operations with
+matching names. Existing docstrings and the reviewed export inventory
+remain inputs to the migration checks. Adding a new public name also
+requires documentation, export review and tests. Direct mapping of
+user functions remains available via `vmap` and `sparse_map`.
 
-A production version should extend the catalog to the remaining operations
-and generate both entry points above the shared mapping machinery.
-Keep the dependency direction of the second trial. Review keyword conventions,
-the public export inventory and the generated API documentation as part of that
-switch. Benchmark results apply to the pinned CPU and sampled inputs only.
+Preserve the dependency direction of the second trial when moving the
+generated declarations into the distributed package. Review keyword
+conventions and recheck the public API documentation and examples.
+Benchmark results apply to the pinned CPU and sampled inputs only.
 
 ## Original results on Colab
 

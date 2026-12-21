@@ -1,12 +1,15 @@
 --- batch/value.mojo
 +++ batch/value.mojo
-@@ -757,9 +757,14 @@
+@@ -757,9 +757,17 @@
      return _shape_like(result^, shape)
 
 
 -trait _BatchShape(ImplicitlyCopyable, Sized):
 -    """A batch of any family; its rank and shape are runtime values."""
-+trait _UnaryBatch(ImplicitlyCopyable):
++from ..common._traits import _MathInput
++
++
++trait _UnaryBatch(ImplicitlyCopyable, Deinitable, _MathInput):
 +    """An input to elementwise unary math, independent of its storage."""
 +
      comptime Element: ImplicitlyCopyable & Deinitable
@@ -19,16 +22,19 @@
 
 --- batch/sparse.mojo
 +++ batch/sparse.mojo
-@@ -10,7 +10,7 @@
+@@ -10,7 +10,10 @@
  from .mapping import _Context, _flat_failure, _scalar_argument, _without_context
  from ._values import _Values
  from .shape_errors import shape_size
 -from .value import Batch, _coordinates
 +from .value import Batch, _UnaryBatch, _coordinates
++from .sparse_mask import SparseMask, _Exceptions, _check_position
++from ..float.value import Float
++from ..complex.value import Complex
 
 
  struct _Entries[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
-@@ -44,7 +44,7 @@
+@@ -44,7 +47,7 @@
              self.gap += 1
 
 
@@ -37,7 +43,7 @@
      """A tensor storing one fill value and the positions that differ from it.
 
      Positions are zero-based flat indices in row-major order. A single
-@@ -55,6 +55,8 @@
+@@ -55,6 +58,8 @@
      Parameters:
          T: A numeric Batch element type.
      """
@@ -46,7 +52,50 @@
 
      var _data: ArcPointer[_Entries[Self.T]]
 
-@@ -245,7 +247,7 @@
+@@ -85,14 +90,38 @@
+         var previous = -1
+         for i in range(len(indices)):
+             var at = indices[i]
+-            if at < 0 or at >= data.size:
+-                raise Error("Sparse index outside the logical shape.")
+-            if at <= previous:
+-                raise Error("Sparse indices must be strictly increasing.")
++            _check_position(at, previous, data.size)
+             previous = at
+             data.append(at, values[i])
+         self = Self(_entries=data^)
+
++    def is_zero(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
++        comptime if Self.T == Complex:
++            return sparse_map[Complex.is_zero](self)
++        else:
++            return sparse_map[Float.is_zero](self)
++
++    def is_finite(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
++        comptime if Self.T == Complex:
++            return sparse_map[Complex.is_finite](self)
++        else:
++            return sparse_map[Float.is_finite](self)
++
++    def is_infinite(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
++        comptime if Self.T == Complex:
++            return sparse_map[Complex.is_infinite](self)
++        else:
++            return sparse_map[Float.is_infinite](self)
++
++    def is_nan(self) raises -> SparseMask where Self.T == Float or Self.T == Complex:
++        comptime if Self.T == Complex:
++            return sparse_map[Complex.is_nan](self)
++        else:
++            return sparse_map[Float.is_nan](self)
++
++    def signbit(self) raises -> SparseMask where Self.T == Float:
++        return sparse_map[Float.signbit](self)
++
+     @staticmethod
+     def from_dense(source: Batch[Self.T], *, fill: Self.T) raises -> Self:
+         """Compress a batch in logical order, including a strided view.
+@@ -245,7 +274,7 @@
 
  def _apply[
      E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
@@ -55,7 +104,7 @@
      function: def(T, /, *, context: C) raises thin -> R,
  ](job: _SparseCall[E, C], index: Int) raises -> R:
      ref data = job.source._data[]
-@@ -260,20 +262,45 @@
+@@ -260,20 +289,45 @@
 
  def _map[
      E: _BatchElement & ImplicitlyCopyable & Deinitable, T: ImplicitlyCopyable & Deinitable,
@@ -106,7 +155,7 @@
 
 
  def sparse_map[
-@@ -302,7 +329,8 @@
+@@ -302,7 +356,8 @@
      Raises:
          On a checked size error or the earliest failing logical element.
      """
@@ -116,7 +165,7 @@
 
 
  def sparse_map[
-@@ -312,4 +340,27 @@
+@@ -312,4 +367,27 @@
      function: def(T, /, *, context: C) raises thin -> R,
  ](source: SparseBatch[E], *, context: C = C()) raises -> SparseBatch[R] where _Context[C]:
      """Apply a pure unary function such as `float.sin` with its scalar context."""
@@ -159,15 +208,12 @@
  from .mask import Mask
  from .mapping import vmap, _AxisLevels, _Axes, _Context, _Outputs, _WholeLiteral
  from .lift import _no_context
-@@ -213,27 +216,49 @@
+@@ -213,27 +216,46 @@
      return result^ if len(plan.shape) else result.reshape(plan.shape)
 
 
-+# Exclude mapped operands explicitly so generic dense calls can never
-+# also select a sparse diagnostic during overload resolution.
-+comptime _Sparse[V: AnyType] = conforms_to(V, _UnaryBatch) and not conforms_to(V, _MapArgument)
-+comptime _Stored[V: _UnaryBatch, R: _BatchElement & ImplicitlyCopyable & Deinitable] = (
-+    Batch[R] if _Batched[V] else SparseBatch[R]
++comptime _Stored[V: _UnaryBatch, R: ImplicitlyCopyable & Deinitable] = (
++    Batch[R] if _Batched[V] else SparseBatch[downcast[R, _BatchElement & ImplicitlyCopyable & Deinitable]]
 +)
 +comptime _UnaryResult[V: _UnaryBatch] = _Stored[V, _Mapped[V.Element]]
 +
@@ -225,7 +271,7 @@
 
 
  def _map2[
-@@ -313,44 +338,47 @@
+@@ -313,44 +335,47 @@
 
 
  def _unary[

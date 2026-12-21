@@ -1,6 +1,7 @@
 """Render rounded scalar adapters and their storage-independent batch overloads."""
 
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -81,6 +82,14 @@ def stage(package, catalog):
     """Adapt storage once, then generate all the typed scalar and batch bodies."""
     patch = Path(__file__).with_suffix(".patch")
     subprocess.run(["patch", "--batch", "--fuzz=0", "-p0", "-d", package, "-i", patch.resolve()], check=True)
+    tools = patch.parent
+    shutil.copyfile(tools / "sparse_mask.mojo", package / "batch/sparse_mask.mojo")
+    with (package / "batch/sparse.mojo").open("a") as f:
+        f.write("\n\n" + (tools / "predicates.mojo").read_text())
+    for prefix in ("", "batch/"):
+        with (package / prefix / "__init__.mojo").open("a") as f:
+            module = ".sparse_mask" if prefix else ".batch.sparse_mask"
+            f.write(f"\nfrom {module} import SparseMask\n")
     for module in ("common", "batch"):
         path = package / module / "functions.mojo"
         path.write_text(rewrite(path.read_text(), catalog, batch=module == "batch"))
