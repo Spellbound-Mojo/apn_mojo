@@ -186,12 +186,19 @@ empty groups by computing the next group from the next stored index.
 
 The cursor needs one record per expanded axis. Explicit expansion reserves
 the checked output length and writes the positions and values directly.
-For alignment, the planner merges the incoming positions in row-major
-order. Each distinct position needs one index and one slot per sparse
-operand. With 64-bit indices, a binary call uses 24 bytes per position.
-So does `clip(x, 0, upper)` when only `x` and `upper` are sparse. Scalars
-stay in the argument tuple. Both the planner and the scalar adapter count
-preceding sparse arguments at compile time to find an operand's column.
+
+When every sparse operand already has the output size and the same sorted
+positions, the plan shares the first input's coordinates and first gap.
+It needs no merged index or slot rows. The exception at ordinal `i` uses
+slot `i` in each input view. Each view resolves its own slot to a value,
+so a transpose can share the positions even if its value order differs.
+
+Otherwise the planner merges incoming positions in row-major order. Each
+distinct position needs one index and one slot per sparse operand. With
+64-bit indices, a binary call uses 24 bytes per position. So does
+`clip(x, 0, upper)` when only `x` and `upper` are sparse. Scalars stay in
+the argument tuple. Both the planner and the scalar adapter count preceding
+sparse arguments at compile time to find an operand's column.
 
 A slot of `-1` selects the operand's fill. Other slots index the operand's
 view, which resolves each slot to the original value. When the operand

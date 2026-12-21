@@ -714,9 +714,10 @@ def _apply_aligned[
     function: def(_AlignedSlots[width], /, *, context: C) raises thin -> R,
 ](job: Tuple[_Alignment[width], C], index: Int) raises -> R:
     ref plan = job[0]
+    var row = _AlignedSlots[width]()
     if case .some(slot) = _work_slot(index, plan.gap):
-        return function(plan.slots[slot], context=job[1])
-    return function(_AlignedSlots[width](), context=job[1])
+        row = _AlignedSlots[width](slot) if plan.shared else plan.slots[slot]
+    return function(row, context=job[1])
 
 
 def _map_aligned[
@@ -726,7 +727,7 @@ def _map_aligned[
     var job = (alignment^, context)
     ref plan = job[0]
     return _map_blocks[_IndexedKernel[_apply_aligned[width, C, R, function]], R, False](
-        job, plan, plan.shape, plan.size, plan.indices, plan.gap,
+        job, plan, plan.shape, plan.size, plan.indices(), plan.gap,
     )
 
 

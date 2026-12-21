@@ -185,10 +185,11 @@ need rechecking when upgrading Mojo.
 The timing binary has no allocation tracking. It runs old, new, new, old
 at `-O3` with one and four APN workers. Each median uses 16 calls after
 two warmups per run. The driver checks result sizes and selected values.
-The report checks that retained result sizes match the baseline. Alignment
-plans can shrink down to one index plus one slot per sparse operand for
-each distinct position. Each build writes allocation samples to `bytes`,
-and the report saves raw timings in `after/timings`.
+The report checks that retained result sizes match the baseline. Broadcast
+plans need one index and one slot per sparse operand for each distinct
+position. Matching inputs can share the existing positions. Each build
+writes allocation samples to `bytes`. The report saves raw timings in
+`after/timings`.
 
 ### Results on Colab with 131,072 exceptions
 
@@ -358,3 +359,78 @@ runs improved from 0.96 to 0.71 ms. A separate executable timing only
 `_align((x, lower, upper, x))` on the same data gave 1.64 and 1.63 ms
 over 500 measured calls per version. The slowdown in the combined
 workload remains unexplained. These measurements cover planning only.
+
+## Sharing equal coordinates
+
+Use `7934264` as the baseline in the collection commands above. The
+driver now also evaluates `hyp2f1(a, b, c, x)` with 1,024 exceptions
+on four independently built inputs. It checks the stored result
+`F(-1, 2; 4; 1/2) = 3/4` and the fill `F(-2, 1; 3; 0) = 1`. Measurements
+here used High-RAM Colab Linux x86-64 and locked Mojo 1.3.0.
+
+### Effect of preceding allocations
+
+A separate one-worker experiment varied which plans immediately preceded
+`_align((x, lower, upper, x))` on the 131,072-position inputs from
+`_arities`. The first preceding plan was `_align((x, lower, upper))`,
+the second was `_align((x, zero, upper))`. Only the four-input plan was
+timed. Each median includes 100 calls across four runs in alternating
+version order, with two warmups per run.
+
+| Preceding plans | Fixed rows at `b24212a` (ms) | Compact rows at `7934264` (ms) | Shared positions (ms) |
+|---|---:|---:|---:|
+| Neither | 1.77 | 1.77 | 0.20 |
+| Three sparse inputs | 1.78 | 1.83 | 0.19 |
+| Two sparse inputs and one scalar | 1.71 | 1.85 | 0.20 |
+| Both in sequence | 1.75 | 1.99 | 0.19 |
+
+The order of preceding calls reproduced the previous slowdown. This
+experiment cannot distinguish allocator effects from cache effects.
+Sharing the positions removed the dependence on order in these runs.
+The planner retains the first input's immutable coordinate storage and
+uses the same ordinal in each view. This saves the index copy and the
+whole table of slots. For these vectors the plan retained just 8 newly
+allocated bytes for the shape and peaked at 16 bytes. Both counts
+exclude the existing input storage.
+
+### End-to-end measurements
+
+| Call | Peak before → after | 1 worker ms before → after | 4 workers ms before → after |
+|---|---:|---:|---:|
+| Three sparse `clip` inputs | 9 → 5 MiB | 5.18 → 3.56 | 3.56 → 2.13 |
+| Two sparse `clip` inputs and a scalar | 8 → 5 MiB | 4.65 → 3.51 | 2.87 → 1.99 |
+| Four sparse `hyp2f1` inputs | 228.1 → 188.1 KiB | 2.74 → 2.59 | 1.42 → 1.43 |
+| Broadcast add | 8 → 8 MiB | 4.75 → 4.89 | 3.22 → 3.12 |
+| Broadcast multiply | 4 → 4 MiB | 5.30 → 5.14 | 4.77 → 4.54 |
+
+With 64 positions and one worker, three-sparse `clip` took 4.93 µs before
+and 4.30 µs after. Treat small timing changes with caution. In a separate
+20-sample comparison, `hyp2f1` took 2.57 and 2.60 ms with one worker.
+Its 40 KiB memory saving was repeatable. Broadcasts continue to use the
+merge. All 12 retained-prefix cases matched in peak and retained bytes.
+The stripped timing executable, now including `hyp2f1`, shrank by 4 KiB.
+
+On a second Colab runtime, one-worker Integer addition used 65,536
+exceptions per operand at every third position. Each median covers 200
+calls across ten alternating runs. Adding the input to itself improved
+from 1.25 to 1.07 ms. When just the last position differed, addition
+took 1.79 and 1.83 ms. Adding disjoint inputs immediately after the
+matching case slowed from 2.65 to 2.87 ms.
+
+### Disjoint inputs
+
+Timing only the disjoint addition reproduced the slowdown on both
+runtimes. Medians rose from 2.55 to 2.76 ms and from 4.50 to 4.94 ms.
+In a separate control on the latter host, using the previous slot reader
+with the new planner took 4.52 ms against 4.47 ms for the baseline.
+That control only works for inputs requiring a merge.
+
+A prototype chose between two compile-time versions of the mapper
+before entering the block loop. In a 60-call comparison on the same
+host, disjoint addition took 4.56 ms on the baseline, 4.99 ms with the
+shared mapper and 4.38 ms in the prototype. The prototype also produced
+two specialized copies of the block path. Its stripped addition driver
+grew from 104,504 to 116,792 bytes. This implementation keeps one mapper
+and accepts the measured cost for disjoint inputs. A narrower experiment
+could dispatch at the point where a block is evaluated while keeping
+collection and pruning common.

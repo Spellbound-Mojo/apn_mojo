@@ -4,7 +4,7 @@ from std.ffi import external_call
 from std.sys import argv
 from std.testing import assert_equal
 from std.time import perf_counter_ns
-from apn_mojo import Float, Integer, SparseBatch, add, clip, float, multiply, set_num_threads, sparse_map
+from apn_mojo import Float, Integer, SparseBatch, add, clip, float, hyp2f1, multiply, set_num_threads, sparse_map
 from apn_mojo.batch.functions import _align
 
 
@@ -109,8 +109,8 @@ def _broadcast(rows: Int, width: Int, samples: Int) raises:
         var t = _start()
         var alignment = _align((x, y))
         _stop(t, "alignment", n, i)
-        assert_equal(len(alignment.indices), n)
-        assert_equal(alignment.indices[n - 1], 2 * n - 2)
+        assert_equal(len(alignment.slots), n)
+        assert_equal(alignment.gap, 1)
         assert_equal(alignment.slots[n - 1].columns[0], width // 2 - 1)
         t = _start()
         var a = multiply(x, y)
@@ -140,8 +140,8 @@ def _nested_broadcast(samples: Int) raises:
         var t = _start()
         var plan = _align((x, y))
         _stop(t, "nested-alignment", n, i)
-        assert_equal(len(plan.indices), n)
-        assert_equal(plan.indices[n - 1], 2 * n - 2)
+        assert_equal(len(plan.slots), n)
+        assert_equal(plan.gap, 1)
         assert_equal(plan.slots[n - 1].columns[0], 511)
         t = _start()
         var expanded = x.broadcast_to(target, max_stored=n)
@@ -171,19 +171,19 @@ def _arities(n: Int, samples: Int) raises:
         var t = _start()
         var triple = _align((x, lower, upper))
         _stop(t, "ternary-alignment", n, i)
-        assert_equal(triple.slots[n - 1].columns[2], n - 1)
+        assert_equal(triple.gap, 1)
         t = _start()
         var mixed = _align((x, zero, upper))
         _stop(t, "mixed-ternary-alignment", n, i)
-        assert_equal(mixed.slots[n - 1].columns[0], n - 1)
+        assert_equal(mixed.gap, 1)
         t = _start()
         var four = _align((x, lower, upper, x))
         _stop(t, "quaternary-alignment", n, i)
-        assert_equal(four.slots[n - 1].columns[3], n - 1)
+        assert_equal(four.gap, 1)
         t = _start()
         var two = _align((zero, x, zero, upper))
         _stop(t, "mixed-quaternary-alignment", n, i)
-        assert_equal(two.indices[n - 1], 2 * n - 2)
+        assert_equal(two.gap, 1)
         t = _start()
         var clipped = clip(x, lower, upper)
         _stop(t, "clip", n, i)
@@ -196,6 +196,33 @@ def _arities(n: Int, samples: Int) raises:
         assert_equal(bound.stored_count(), n)
         assert_equal(bound[2 * n - 2], Integer(2))
         assert_equal(bound[2 * n - 1], zero)
+
+
+def _four_inputs(samples: Int) raises:
+    # F(-1, 2; 4; 1/2) = 3/4. The common fill has argument zero.
+    var n = 1024
+    var indices = List[Int](capacity=n)
+    for i in range(n):
+        indices.append(2 * i)
+    var a = SparseBatch[Float](
+        shape=[2 * n], fill=Float(-2), indices=indices, values=List[Float](length=n, fill=Float(-1)),
+    )
+    var b = SparseBatch[Float](
+        shape=[2 * n], fill=Float(1), indices=indices, values=List[Float](length=n, fill=Float(2)),
+    )
+    var c = SparseBatch[Float](
+        shape=[2 * n], fill=Float(3), indices=indices, values=List[Float](length=n, fill=Float(4)),
+    )
+    var x = SparseBatch[Float](
+        shape=[2 * n], fill=Float(0), indices=indices, values=List[Float](length=n, fill=Float("0.5")),
+    )
+    for i in range(samples):
+        var t = _start()
+        var result = hyp2f1(a, b, c, x)
+        _stop(t, "hyp2f1", n, i)
+        assert_equal(result.stored_count(), n)
+        assert_equal(result[2 * n - 2], Float("0.75"))
+        assert_equal(result[2 * n - 1], Float(1))
 
 
 def main() raises:
@@ -214,3 +241,4 @@ def main() raises:
     _nested_broadcast(samples)
     for n in [64, 131072]:
         _arities(n, samples)
+    _four_inputs(samples)

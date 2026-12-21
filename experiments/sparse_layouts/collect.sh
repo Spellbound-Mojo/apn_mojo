@@ -17,6 +17,6 @@ for mode in memory time; do
         "$here/collect.mojo" -o "$out/$mode" -Xlinker "$out/$mode.o" -Xlinker -lstdc++ "${ldflags[@]}"
 done
 "$out/memory" 1 2 > "$out/bytes"
-awk '$4 <= 0 || $5 <= 0 || $5 > $4 {exit 1} END {if (NR != 72) exit 1}' "$out/bytes"
+awk '$4 <= 0 || $5 <= 0 || $5 > $4 {exit 1} END {if (NR != 74) exit 1}' "$out/bytes"
 "$out/memory" 1 2 prefix > "$out/prefix"
 awk '$4 <= 0 || $5 <= 0 || $5 > $4 {exit 1} END {if (NR != 24) exit 1}' "$out/prefix"

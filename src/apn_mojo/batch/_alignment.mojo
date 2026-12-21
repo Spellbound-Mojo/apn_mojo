@@ -1,10 +1,11 @@
 """Merge sparse coordinates in logical order without walking implicit runs."""
 
 from std.collections import Array
+from std.memory import ArcPointer
 from std.sys import size_of
 from ..common._sizes import _checked_count, _checked_sum
 from ._parallel import _ElementErrors
-from ._sparse_layout import _first_gap, _work_slot
+from ._sparse_layout import _Exceptions, _Points, _first_gap, _work_slot
 from .mapping import _flat_failure
 from .shape_errors import shape_size
 
@@ -14,8 +15,8 @@ from .shape_errors import shape_size
 struct _AlignedSlots[width: Int](ImplicitlyCopyable):
     var columns: Array[Int, Self.width]
 
-    def __init__(out self):
-        self.columns = Array[Int, Self.width](fill=-1)
+    def __init__(out self, slot: Int = -1):
+        self.columns = Array[Int, Self.width](fill=slot)
 
     def __init__(out self, *, copy: Self):
         self.columns = copy.columns.copy()
@@ -124,28 +125,39 @@ struct _Expansion(Movable):
 
 
 struct _Alignment[width: Int](Copyable, _ElementErrors):
-    """One row per distinct exception. A missing operand slot reads its fill."""
+    """Shared positions for matching inputs, otherwise one row per distinct exception."""
 
     comptime Row = _AlignedSlots[Self.width]
 
     var shape: List[Int]
     var size: Int
-    var indices: List[Int]
+    var first: ArcPointer[_Points]
+    var shared: Bool
+    var merged: List[Int]
     var slots: List[Self.Row]
     var gap: Int
     var expansion: Int
 
-    def __init__(out self, var shape: List[Int]) raises:
+    def __init__(out self, var shape: List[Int], first: _Exceptions) raises:
         self.size = shape_size(shape)
         self.shape = shape^
-        self.indices = List[Int]()
+        self.first = first.points
+        self.shared = self.size == first.size
+        self.merged = List[Int]()
         self.slots = List[Self.Row]()
-        self.gap = 0
+        self.gap = first.gap if self.shared else 0
         self.expansion = 0
 
-    def check(mut self, size: Int, stored: Int) raises:
+    @always_inline
+    def indices(self) -> ref[self] List[Int]:
+        if self.shared:
+            return self.first[].indices
+        return self.merged
+
+    def check(mut self, column: Int, data: _Exceptions) raises:
         """Preflight every operand before allocating any expanded coordinates."""
-        var count = _expanded_count(size, self.size, stored)
+        var stored = len(data.indices())
+        var count = _expanded_count(data.size, self.size, stored)
         if count > stored:
             self.expansion = _checked_sum(self.expansion, count - stored)
             if self.expansion > 1_000_000:
@@ -155,6 +167,10 @@ struct _Alignment[width: Int](Copyable, _ElementErrors):
                 )
         _ = _checked_count(count, size_of[Self.Row]())
 
+        # Equal flat positions imply equal view slots only without expansion.
+        if column and self.shared and (data.size != self.size or self.first[].indices != data.indices()):
+            self.shared = False
+
     def merge(
         mut self, column: Int, shape: List[Int], size: Int, indices: List[Int],
     ) raises:
@@ -163,16 +179,16 @@ struct _Alignment[width: Int](Copyable, _ElementErrors):
             return
         # Seed the union from the first unexpanded operand. Later operands
         # with these positions can populate their columns in place.
-        if self.size == size and (not len(self.indices) or self.indices == indices):
-            if not len(self.indices):
-                self.indices = indices.copy()
+        if self.size == size and (not len(self.merged) or self.merged == indices):
+            if not len(self.merged):
+                self.merged = indices.copy()
                 self.slots = List[Self.Row](length=len(indices), fill=Self.Row())
                 self.gap = _first_gap(indices, size)
             for i in range(len(indices)):
                 self.slots[i].columns[column] = i
             return
         var count = _expanded_count(size, self.size, len(indices))
-        var capacity = min(self.size, _checked_sum(len(self.indices), count))
+        var capacity = min(self.size, _checked_sum(len(self.merged), count))
         _ = _checked_count(capacity, size_of[Self.Row]())
         var merged = List[Int](capacity=capacity)
         var rows = List[Self.Row](capacity=capacity)
@@ -180,26 +196,26 @@ struct _Alignment[width: Int](Copyable, _ElementErrors):
         var i = 0
         for _ in range(count):
             var at = expansion.next(indices)
-            while i < len(self.indices) and self.indices[i] < at.index:
-                merged.append(self.indices[i])
+            while i < len(self.merged) and self.merged[i] < at.index:
+                merged.append(self.merged[i])
                 rows.append(self.slots[i])
                 i += 1
             var row = Self.Row()
-            if i < len(self.indices) and self.indices[i] == at.index:
+            if i < len(self.merged) and self.merged[i] == at.index:
                 row = self.slots[i].copy()
                 i += 1
             row.columns[column] = at.slot
             merged.append(at.index)
             rows.append(row^)
-        for j in range(i, len(self.indices)):
-            merged.append(self.indices[j])
+        for j in range(i, len(self.merged)):
+            merged.append(self.merged[j])
             rows.append(self.slots[j])
         self.gap = _first_gap(merged, self.size)
-        self.indices = merged^
+        self.merged = merged^
         self.slots = rows^
 
     def failure(self, index: Int, var error: Error) -> Error:
-        return _sparse_failure(index, self.gap, self.indices, self.shape, error)
+        return _sparse_failure(index, self.gap, self.indices(), self.shape, error)
 
     def repeated(self, index: Int) -> Error:
         return self.failure(index, Error("Inconsistent worker failure. Mapped functions must be pure."))

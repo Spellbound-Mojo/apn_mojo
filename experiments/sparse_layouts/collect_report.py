@@ -19,7 +19,7 @@ def allocations(directory):
 
 def compare(old, new):
     before, after = allocations(old), allocations(new)
-    assert len(before) == 36 and before.keys() == after.keys()
+    assert len(before) == 37 and before.keys() == after.keys()
     # Detect missing allocation hooks, including an ABI change that would
     # stop the profiler from seeing the main result buffers.
     for run in [before, after]:
@@ -39,9 +39,10 @@ def compare(old, new):
         peak, live = before[case, count]
         new_peak, new_live = after[case, count]
         if case.endswith("alignment"):
-            # Each plan owns an index and one slot per sparse input per row.
-            width = {"ternary-alignment": 3, "quaternary-alignment": 4}.get(case, 2)
-            assert 8 * (width + 1) * int(count) <= new_live <= live, (case, count, live, new_live)
+            # Broadcasts own the expanded index and two slot columns.
+            # Identical coordinates can reuse the input positions.
+            minimum = 24 * int(count) if case in ("alignment", "nested-alignment") else 8
+            assert minimum <= new_live <= live, (case, count, live, new_live)
         else:
             assert live == new_live, (case, count, live, new_live)
         row = []

@@ -139,6 +139,14 @@ def _sparse_count[stop: Int, *Vs: ImplicitlyCopyable & Deinitable]() -> Int:
     return count
 
 
+def _first_sparse[*Vs: ImplicitlyCopyable & Deinitable]() -> Int:
+    var first = len(Vs)
+    comptime for i in range(len(Vs)):
+        comptime if _Sparse[Vs[i]]:
+            first = min(first, i)
+    return first
+
+
 def _align[*Vs: ImplicitlyCopyable & Deinitable](
     values: Tuple[*Vs],
 ) raises -> _Alignment[_sparse_count[len(Vs), *Vs]()]:
@@ -148,11 +156,15 @@ def _align[*Vs: ImplicitlyCopyable & Deinitable](
         comptime if _Sparse[Vs[i]]:
             ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]
             shape = _BroadcastPlan.merge(shape, data.shape)
-    var plan = _Alignment[_sparse_count[len(Vs), *Vs]()](shape^)
+    comptime first = _first_sparse[*Vs]()
+    ref initial = rebind[_SparseOf[Vs[first]]](values[first])._data[]
+    var plan = _Alignment[_sparse_count[len(Vs), *Vs]()](shape^, initial)
     comptime for i in range(len(Vs)):
         comptime if _Sparse[Vs[i]]:
             ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]
-            plan.check(data.size, len(data.indices()))
+            plan.check(_sparse_count[i, *Vs](), data)
+    if plan.shared:
+        return plan^
     comptime for i in range(len(Vs)):
         comptime if _Sparse[Vs[i]]:
             ref data = rebind[_SparseOf[Vs[i]]](values[i])._data[]

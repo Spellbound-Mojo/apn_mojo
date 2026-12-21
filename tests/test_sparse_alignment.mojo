@@ -183,7 +183,7 @@ def test_alignment_rows_only_store_sparse_operands() raises:
     comptime assert size_of[type_of(mixed).Row]() == 2 * size_of[Int]()
     comptime assert size_of[type_of(triple).Row]() == 3 * size_of[Int]()
     comptime assert size_of[type_of(four).Row]() == 4 * size_of[Int]()
-    assert_equal(mixed.indices, [0, 1, 2])
+    assert_equal(mixed.indices(), [0, 1, 2])
     assert_equal(mixed.slots[0].columns[0], 0)
     assert_equal(mixed.slots[0].columns[1], -1)
     assert_equal(mixed.slots[1].columns[0], -1)
@@ -192,6 +192,56 @@ def test_alignment_rows_only_store_sparse_operands() raises:
     assert_equal(mixed.slots[2].columns[1], 1)
     assert_equal(triple.slots[0].columns[2], 0)
     assert_equal(four.slots[1].columns[3], 0)
+
+
+def test_equal_positions_share_coordinates_and_preserve_view_slots() raises:
+    var x = SparseBatch[Integer](shape=[2, 2], fill=3, indices=[1, 2], values=[7, 2])
+    var y = x.transpose()
+    var plan = _align((Integer(0), x, Integer(9), y))
+    assert_true(plan.shared)
+    assert_equal(len(plan.slots), 0)
+    assert_equal(len(plan.merged), 0)
+    assert_equal(plan.indices(), [1, 2])
+    # The two views use opposite payload slots at the same flat positions.
+    var result = math.subtract(x, y)
+    assert_equal(result.indices(), [1, 2])
+    assert_equal(result.values(), [Integer(5), Integer(-5)])
+    assert_equal(result.fill_value().value(), Integer(0))
+    assert_equal(math.subtract(x, x).stored_count(), 0)
+    var lower = SparseBatch[Integer](shape=[1, 2, 2], fill=1, indices=[1, 2], values=[4, 0])
+    var clipped = math.clip(y, lower, x)
+    assert_equal(clipped.shape(), [1, 2, 2])
+    for i in range(4):
+        assert_equal(clipped[i], math.clip(y[i], lower[i], x[i]))
+
+
+def test_alignment_requires_all_positions_to_match_without_expansion() raises:
+    var x = SparseBatch[Integer](shape=[2, 2], fill=2, indices=[0, 1], values=[3, 4])
+    var row = SparseBatch[Integer](shape=[1, 2], fill=1, indices=[0, 1], values=[5, 6])
+    var other = SparseBatch[Integer](shape=[2, 2], fill=8, indices=[0, 2], values=[6, 7])
+    var constant = SparseBatch[Integer](shape=[2, 2], fill=8)
+    assert_true(not _align((x, row)).shared)
+    assert_true(not _align((row, x)).shared)
+    assert_true(not _align((x, x, constant)).shared)
+    var plan = _align((x, x, x, other))
+    assert_true(not plan.shared)
+    assert_equal(plan.indices(), [0, 1, 2])
+    assert_equal(plan.gap, 3)
+    assert_equal(plan.slots[2].columns[3], 1)
+    assert_equal(plan.slots[2].columns[0], -1)
+    var result = math.add(x, row)
+    for i in range(4):
+        assert_equal(result[i], x[i] + row[i % 2])
+
+
+def test_shared_positions_report_failures_at_the_logical_index() raises:
+    var a = SparseBatch[Integer](shape=[2, 3], fill=1, indices=[0, 4], values=[2, 3])
+    var b = SparseBatch[Integer](shape=a.shape(), fill=1, indices=[0, 4], values=[2, 0])
+    with assert_raises(contains="mapped index 1: vmap failed at mapped index 1"):
+        _ = math.divide(a, b)
+    var c = SparseBatch[Integer](shape=a.shape(), fill=0, indices=[0, 4], values=[2, 3])
+    with assert_raises(contains="mapped index 0: vmap failed at mapped index 1"):
+        _ = math.divide(a, c)
 
 
 def test_operand_order_across_arities() raises:
