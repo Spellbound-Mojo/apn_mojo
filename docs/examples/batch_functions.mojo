@@ -16,3 +16,5 @@ def main() raises:
     print("exp:", batch.exp(xs))
     print("atan2(1, xs):", batch.atan2(1, xs))
     print("exp(5), rounded once:", batch.exp(grid, context=c)[1, 2])
+    var logits = Batch[Integer]([-1000, 0, 100])
+    print("log probabilities", batch.log_expit(logits, context=c))

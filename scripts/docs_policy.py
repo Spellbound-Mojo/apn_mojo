@@ -8,6 +8,7 @@ Mirrors the rules in Spellbound-Mojo/skills/documentation:
 from __future__ import annotations
 
 import re
+from html import unescape
 from pathlib import Path
 
 FENCE = re.compile(r'(^```[^\n]*\n.*?^```[ \t]*$)', re.M | re.S)
@@ -132,6 +133,30 @@ def audit_prose_and_nav(root: Path, content_dir: Path) -> list[str]:
     return errors
 
 
+def _check_batch_calls(package: str, page: str) -> list[str]:
+    """Check the actual code readers see after overloads and tables are rendered."""
+    if package not in ('apn_mojo', 'batch'):
+        return []
+    errors = []
+    code = [unescape(re.sub(r'<[^>]*>', '', block)).strip()
+            for block in re.findall(r'<code>(.*?)</code>', page, re.S)]
+    if not any(call.startswith('lambertw(value, *, k=0') for call in code):
+        errors.append(f'{package}.lambertw must show k as keyword-only with default 0')
+    sums = ('sum',) if package == 'batch' else ('sum_tree', 'sum_sequential')
+    for name in sums:
+        forms = {('axis:' in line, 'context:' in line)
+                 for block in code for line in block.splitlines() if line.startswith(f'def {name}(')}
+        if forms != {(False, False), (False, True), (True, False)}:
+            errors.append(f'{package}.{name} must separate flat, explicit-context and axis calls')
+    if package == 'batch':
+        if not any(s.startswith('def sparse_map[') and 'Tuple[SparseBatch[R], SparseBatch[R]]' in s
+                   and 'SparseMask' in s for s in code):
+            errors.append('batch.sparse_map must include pair and mask results')
+        if 'vmap[float.hyp2f1]()(a, b, c, x)' not in code:
+            errors.append('Show the four-input vmap example in the batch reference')
+    return errors
+
+
 def audit_rendered_api(site_dir: Path, max_toc_items: int = 45) -> list[str]:
     """Validate rendered API HTML for leaked private types (S6) and compact TOCs (S7)."""
     errors: list[str] = []
@@ -142,6 +167,7 @@ def audit_rendered_api(site_dir: Path, max_toc_items: int = 45) -> list[str]:
         html = html_file.read_text(encoding='utf-8')
         m = re.search(r'<main\b[^>]*>(.*?)</main>', html, re.S)
         visible = re.sub(r'\s(?:href|src)="[^"]*"', '', m.group(1) if m else html)
+        errors.extend(_check_batch_calls(rel.parent.name, visible))
         for pat, label in PRIVATE_PATTERNS:
             for token in sorted(set(pat.findall(visible))):
                 errors.append(f'[S6] site/{rel}: leaked {label} `{token}`')

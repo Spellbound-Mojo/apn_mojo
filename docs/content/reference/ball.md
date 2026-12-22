@@ -22,6 +22,7 @@ from apn_mojo import ball  # single-family functions for vmap / lift
 | **Combine, split & certify to `Float`/`Integer`** | [`hull`](#hull), [`intersection`](#intersection), [`split`](#split), [`to_float_if_certain`](#to_float_if_certain), [`floor_if_certain`](#floor_if_certain), [`ceil_if_certain`](#ceil_if_certain), [`simplest_rational_in`](#simplest_rational_in) |
 | **Canonical constant balls** | [`pi_ball`](#pi_ball), [`euler_e_ball`](#euler_e_ball), [`ln2_ball`](#ln2_ball), [`log2_10_ball`](#log2_10_ball), [`euler_gamma_ball`](#euler_gamma_ball), [`catalan_ball`](#catalan_ball), [`canonical`](#canonical) |
 | **Significance helpers** | [`radius_for_relative_digits`](#radius_for_relative_digits), [`bits_to_digits`](#bits_to_digits), [`digits_to_bits`](#digits_to_bits), [`propagation_bound`](#propagation_bound) |
+| **Probability and information** | [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
 | **Elementary & special functions** | [Elementary functions](#api-elementary-functions), [Special functions](#api-special-functions) |
 
 ## Kinds, precision and exactness
@@ -85,6 +86,22 @@ Unlike `Float` functions, `Ball` functions do not raise when hitting
 returns `None` if `b` is too wide), making constant caching straightforward.
 `to_float_if_certain(b, context=c)` returns `Some(Float)` only when every point
 in `b` rounds to the exact same `Float`.
+
+## Probability bounds
+
+The [probability functions](#api-probability-and-information) enclose the
+result over the full input intervals. `logit` needs an interval strictly
+inside $(0, 1)$. The sigmoid `expit` maps an unbounded input to $[0, 1]$.
+For an input spanning zero to one, `entr` includes the interior maximum
+$1/e$ even though both endpoints give zero.
+
+An exact zero multiplier makes `xlogy` and `xlog1py` zero. Otherwise the
+logarithm argument must stay positive throughout. `entr` requires
+nonnegative weights. For `rel_entr` and `kl_div`, the first weight must be
+nonnegative and the reference strictly positive. When the first weight
+is exactly zero, a nonnegative reference suffices. The results then
+enclose zero and the reference, respectively. Inputs outside these
+domains give an indeterminate ball.
 
 ## Special functions
 

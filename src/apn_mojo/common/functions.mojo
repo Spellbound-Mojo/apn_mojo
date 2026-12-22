@@ -45,6 +45,30 @@ from ..float.math import floor as _float_floor, ceil as _float_ceil, trunc as _f
 from ..complex.math import abs as _complex_abs, conjugate as _complex_conjugate, real as _complex_real, imag as _complex_imag, reciprocal as _complex_reciprocal
 from ..float.elementary import exp as _float_exp, expm1 as _float_expm1, exp2 as _float_exp2, log as _float_log, log1p as _float_log1p, log2 as _float_log2, log10 as _float_log10, sin as _float_sin, cos as _float_cos, tan as _float_tan, atan as _float_atan, asin as _float_asin, acos as _float_acos, sinh as _float_sinh, cosh as _float_cosh, tanh as _float_tanh, asinh as _float_asinh, acosh as _float_acosh, atanh as _float_atanh, sin_cos as _float_sin_cos, atan2 as _float_atan2, pow as _float_pow, rootn as _float_rootn
 from ..ball.elementary import exp as _ball_exp, expm1 as _ball_expm1, exp2 as _ball_exp2, log as _ball_log, log1p as _ball_log1p, log2 as _ball_log2, log10 as _ball_log10, sin as _ball_sin, cos as _ball_cos, tan as _ball_tan, atan as _ball_atan, asin as _ball_asin, acos as _ball_acos, sinh as _ball_sinh, cosh as _ball_cosh, tanh as _ball_tanh, asinh as _ball_asinh, acosh as _ball_acosh, atanh as _ball_atanh, sin_cos as _ball_sin_cos, atan2 as _ball_atan2, pow as _ball_pow, rootn as _ball_rootn
+from ..float.information import (
+    softplus as _float_softplus,
+    expit as _float_expit,
+    log_expit as _float_log_expit,
+    logit as _float_logit,
+    entr as _float_entr,
+    logaddexp as _float_logaddexp,
+    xlogy as _float_xlogy,
+    xlog1py as _float_xlog1py,
+    rel_entr as _float_rel_entr,
+    kl_div as _float_kl_div,
+)
+from ..ball.information import (
+    softplus as _ball_softplus,
+    expit as _ball_expit,
+    log_expit as _ball_log_expit,
+    logit as _ball_logit,
+    entr as _ball_entr,
+    logaddexp as _ball_logaddexp,
+    xlogy as _ball_xlogy,
+    xlog1py as _ball_xlog1py,
+    rel_entr as _ball_rel_entr,
+    kl_div as _ball_kl_div,
+)
 from ..float.special import gamma as _float_gamma, gammaln as _float_gammaln, digamma as _float_digamma, erf as _float_erf, erfc as _float_erfc, erfi as _float_erfi, expi as _float_expi, sici as _float_sici, shichi as _float_shichi, fresnel as _float_fresnel, lambertw as _float_lambertw, ndtr as _float_ndtr, log_ndtr as _float_log_ndtr, beta as _float_beta, betaln as _float_betaln, poch as _float_poch, erfinv as _float_erfinv, ndtri as _float_ndtri, zeta as _float_zeta, polygamma as _float_polygamma, hyp1f1 as _float_hyp1f1, gammainc as _float_gammainc, gammaincc as _float_gammaincc, hyp2f1 as _float_hyp2f1, betainc as _float_betainc
 from ..ball.special import gamma as _ball_gamma, gammaln as _ball_gammaln, digamma as _ball_digamma, erf as _ball_erf, erfc as _ball_erfc, erfi as _ball_erfi, expi as _ball_expi, sici as _ball_sici, shichi as _ball_shichi, fresnel as _ball_fresnel, lambertw as _ball_lambertw, ndtr as _ball_ndtr, log_ndtr as _ball_log_ndtr, beta as _ball_beta, betaln as _ball_betaln, poch as _ball_poch, erfinv as _ball_erfinv, ndtri as _ball_ndtri, zeta as _ball_zeta, polygamma as _ball_polygamma, hyp1f1 as _ball_hyp1f1, gammainc as _ball_gammainc, gammaincc as _ball_gammaincc, hyp2f1 as _ball_hyp2f1, betainc as _ball_betainc
 
@@ -126,6 +150,7 @@ from ..batch.functions import (
     cosh as _batch_cosh,
     digamma as _batch_digamma,
     divide as _batch_divide,
+    entr as _batch_entr,
     erf as _batch_erf,
     erfc as _batch_erfc,
     erfi as _batch_erfi,
@@ -133,6 +158,7 @@ from ..batch.functions import (
     exp as _batch_exp,
     exp2 as _batch_exp2,
     expi as _batch_expi,
+    expit as _batch_expit,
     expm1 as _batch_expm1,
     floor as _batch_floor,
     fresnel as _batch_fresnel,
@@ -143,12 +169,16 @@ from ..batch.functions import (
     hyp1f1 as _batch_hyp1f1,
     hyp2f1 as _batch_hyp2f1,
     imag as _batch_imag,
+    kl_div as _batch_kl_div,
     lambertw as _batch_lambertw,
     log as _batch_log,
     log10 as _batch_log10,
     log1p as _batch_log1p,
     log2 as _batch_log2,
+    log_expit as _batch_log_expit,
     log_ndtr as _batch_log_ndtr,
+    logaddexp as _batch_logaddexp,
+    logit as _batch_logit,
     maximum as _batch_maximum,
     minimum as _batch_minimum,
     multiply as _batch_multiply,
@@ -160,6 +190,7 @@ from ..batch.functions import (
     pow_int as _batch_pow_int,
     real as _batch_real,
     reciprocal as _batch_reciprocal,
+    rel_entr as _batch_rel_entr,
     rootn as _batch_rootn,
     round as _batch_round,
     shichi as _batch_shichi,
@@ -167,11 +198,14 @@ from ..batch.functions import (
     sin as _batch_sin,
     sin_cos as _batch_sin_cos,
     sinh as _batch_sinh,
+    softplus as _batch_softplus,
     sqrt as _batch_sqrt,
     subtract as _batch_subtract,
     tan as _batch_tan,
     tanh as _batch_tanh,
     trunc as _batch_trunc,
+    xlog1py as _batch_xlog1py,
+    xlogy as _batch_xlogy,
     zeta as _batch_zeta,
 )
 
@@ -1179,6 +1213,123 @@ def fresnel(value: Ball, *, context: Optional[BallContext] = None) raises -> Tup
     return _ball_fresnel(value, context=context)
 
 
+def softplus(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute `log(1 + exp(x))` without forming a large exponential.
+
+    The limits at negative and positive infinity are zero and positive infinity.
+
+    Args:
+        value: The real input.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_softplus(value, context=context)
+
+
+def softplus(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `softplus` over every point of the input intervals."""
+    return _ball_softplus(value, context=context)
+
+
+def expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute the logistic sigmoid `1 / (1 + exp(-x))`.
+
+    Both zeros give one half. The limits at the infinities are zero and one.
+
+    Args:
+        value: The log odds.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_expit(value, context=context)
+
+
+def expit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `expit` over every point of the input intervals."""
+    return _ball_expit(value, context=context)
+
+
+def log_expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute the natural logarithm of the logistic sigmoid.
+
+    The result approaches negative zero at positive infinity. The negative tail stays
+    close to x.
+
+    Args:
+        value: The log odds.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_log_expit(value, context=context)
+
+
+def log_expit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `log_expit` over every point of the input intervals."""
+    return _ball_log_expit(value, context=context)
+
+
+def logit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute the log odds `log(x / (1 - x))`.
+
+    Zero and one signal divide-by-zero and give signed infinities. Outside the unit
+    interval the result is invalid.
+
+    Args:
+        value: The probability.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_logit(value, context=context)
+
+
+def logit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `logit` over every point of the input intervals."""
+    return _ball_logit(value, context=context)
+
+
+def entr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute the entropy contribution `-x * log(x)`.
+
+    Zero contributes zero. Negative inputs and positive infinity give negative infinity.
+
+    Args:
+        value: The nonnegative weight.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_entr(value, context=context)
+
+
+def entr(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `entr` over every point of the input intervals."""
+    return _ball_entr(value, context=context)
+
+
 def ndtr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
     """The standard normal distribution function, choosing the family from the argument.
 
@@ -2112,6 +2263,181 @@ def atan2(y: Ball, x: _BallArgument, *, context: Optional[BallContext] = None) r
     return _ball_atan2(y, x, context=context)
 
 
+def logaddexp(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute `log(exp(x) + exp(y))` in log space.
+
+    Negative infinity contributes zero to the sum. Positive infinity gives positive
+    infinity.
+
+    Args:
+        x: The first log weight.
+        y: The second log weight.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_logaddexp(x, y, context=context)
+
+
+def logaddexp(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `logaddexp` over every point of the input intervals."""
+    return _ball_logaddexp(x, y, context=context)
+
+
+def logaddexp(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `logaddexp` over every point of the input intervals."""
+    return _ball_logaddexp(x, y, context=context)
+
+
+def logaddexp(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `logaddexp` over every point of the input intervals."""
+    return _ball_logaddexp(x, y, context=context)
+
+
+def xlogy(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute `x * log(y)` with a zero-weight convention.
+
+    A zero weight gives zero unless y is NaN. Otherwise zero y signals divide-by-zero
+    and negative y is invalid.
+
+    Args:
+        x: The multiplier.
+        y: The logarithm argument.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_xlogy(x, y, context=context)
+
+
+def xlogy(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `xlogy` over every point of the input intervals."""
+    return _ball_xlogy(x, y, context=context)
+
+
+def xlogy(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `xlogy` over every point of the input intervals."""
+    return _ball_xlogy(x, y, context=context)
+
+
+def xlogy(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `xlogy` over every point of the input intervals."""
+    return _ball_xlogy(x, y, context=context)
+
+
+def xlog1py(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute `x * log(1 + y)` while retaining small increments.
+
+    A zero weight gives zero unless y is NaN. Otherwise y equal to -1 signals divide-by-
+    zero and y below -1 is invalid.
+
+    Args:
+        x: The multiplier.
+        y: The increment to one.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_xlog1py(x, y, context=context)
+
+
+def xlog1py(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `xlog1py` over every point of the input intervals."""
+    return _ball_xlog1py(x, y, context=context)
+
+
+def xlog1py(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `xlog1py` over every point of the input intervals."""
+    return _ball_xlog1py(x, y, context=context)
+
+
+def xlog1py(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `xlog1py` over every point of the input intervals."""
+    return _ball_xlog1py(x, y, context=context)
+
+
+def rel_entr(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute the relative entropy term `x * log(x / y)`.
+
+    Zero x with nonnegative y gives zero. Other finite inputs outside the positive
+    quadrant give positive infinity.
+
+    Args:
+        x: The observed weight.
+        y: The reference weight.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_rel_entr(x, y, context=context)
+
+
+def rel_entr(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `rel_entr` over every point of the input intervals."""
+    return _ball_rel_entr(x, y, context=context)
+
+
+def rel_entr(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `rel_entr` over every point of the input intervals."""
+    return _ball_rel_entr(x, y, context=context)
+
+
+def rel_entr(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `rel_entr` over every point of the input intervals."""
+    return _ball_rel_entr(x, y, context=context)
+
+
+def kl_div(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
+    """Compute the divergence term `x * log(x / y) - x + y`.
+
+    Zero x with nonnegative y gives y. Other finite inputs outside the positive quadrant
+    give positive infinity.
+
+    Args:
+        x: The observed weight.
+        y: The reference weight.
+        context: The output format, rounding mode, traps and precision budget.
+
+    Returns:
+        The correctly rounded result.
+
+    Raises:
+        On a trap, insufficient precision budget or exact inputs without a context.
+    """
+    return _float_kl_div(x, y, context=context)
+
+
+def kl_div(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `kl_div` over every point of the input intervals."""
+    return _ball_kl_div(x, y, context=context)
+
+
+def kl_div(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `kl_div` over every point of the input intervals."""
+    return _ball_kl_div(x, y, context=context)
+
+
+def kl_div(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:
+    """Enclose `kl_div` over every point of the input intervals."""
+    return _ball_kl_div(x, y, context=context)
+
+
 def beta(a: _FloatArgument, b: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
     """Euler's beta function, choosing the family from the arguments.
 
@@ -2669,6 +2995,31 @@ def fresnel[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _C
     return _batch_fresnel(value, context=context)
 
 
+def softplus[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Apply `softplus` elementwise. See `batch.softplus` for batch arguments and results."""
+    return _batch_softplus(value, context=context)
+
+
+def expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Apply `expit` elementwise. See `batch.expit` for batch arguments and results."""
+    return _batch_expit(value, context=context)
+
+
+def log_expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Apply `log_expit` elementwise. See `batch.log_expit` for batch arguments and results."""
+    return _batch_log_expit(value, context=context)
+
+
+def logit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Apply `logit` elementwise. See `batch.logit` for batch arguments and results."""
+    return _batch_logit(value, context=context)
+
+
+def entr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Apply `entr` elementwise. See `batch.entr` for batch arguments and results."""
+    return _batch_entr(value, context=context)
+
+
 def ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
     """Apply `ndtr` elementwise. See `batch.ndtr` for batch arguments and results."""
     return _batch_ndtr(value, context=context)
@@ -2832,6 +3183,31 @@ def lambertw[V: _UnaryBatch, //](value: V, *, k: Int = 0, context: _ContextOf[V.
 def atan2[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](y: A, x: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):
     """Apply `atan2` elementwise. See `batch.atan2` for batch arguments and results."""
     return _batch_atan2(y, x, context=context)
+
+
+def logaddexp[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):
+    """Apply `logaddexp` elementwise. See `batch.logaddexp` for batch arguments and results."""
+    return _batch_logaddexp(x, y, context=context)
+
+
+def xlogy[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):
+    """Apply `xlogy` elementwise. See `batch.xlogy` for batch arguments and results."""
+    return _batch_xlogy(x, y, context=context)
+
+
+def xlog1py[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):
+    """Apply `xlog1py` elementwise. See `batch.xlog1py` for batch arguments and results."""
+    return _batch_xlog1py(x, y, context=context)
+
+
+def rel_entr[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):
+    """Apply `rel_entr` elementwise. See `batch.rel_entr` for batch arguments and results."""
+    return _batch_rel_entr(x, y, context=context)
+
+
+def kl_div[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):
+    """Apply `kl_div` elementwise. See `batch.kl_div` for batch arguments and results."""
+    return _batch_kl_div(x, y, context=context)
 
 
 def beta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):

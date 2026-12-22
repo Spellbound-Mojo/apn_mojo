@@ -138,6 +138,9 @@ sum: 10.0
   POSIX thread pool with identical numerical results (`set_num_threads` or
   `APN_MOJO_NUM_THREADS`). Export flat row-major lists with
   `values.to_native[DType.float64]()` (keeping `values.shape()` separately).
+- **Numax interoperability.** The [optional Numax adapter](interop/numax/README.md)
+  copies a dense batch into a Numax tensor with the same shape. It has its
+  own Pixi environment, so installing APN alone doesn't pull in MAX.
 - **Lossless JSON & safety limits:** Save scalars and `Integer`/`Rational`/`Float`/`Complex`
   batches to versioned JSON without losing digits, and pass `ConversionLimits`
   to cap input size, digits, value counts, and allocations.

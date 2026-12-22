@@ -603,6 +603,24 @@
       ],
       "provider": "batch/reductions"
     },
+    "apn_mojo.entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def entr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "50eb83a37bd64261f024fff54c058b9cc3cbf263206888d78bc3edf4ea25f7d0"
+        },
+        {
+          "signature": "def entr(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "1069dd58c5df4ab4b06be5660d7834941c41ef81a6e4b483350c4d97e571c55b"
+        },
+        {
+          "signature": "def entr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "205d4f4ad44ced560d5a7bea4076e4bc15be3f746cebc570a36d16be9a86af09"
+        }
+      ],
+      "provider": "common/functions"
+    },
     "apn_mojo.erf": {
       "kind": "function",
       "overloads": [
@@ -733,6 +751,24 @@
         {
           "signature": "def expi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
           "sha256": "9ec0115413e5cb546dc356ca81e377e544861f482986f7db365a8f85586991a7"
+        }
+      ],
+      "provider": "common/functions"
+    },
+    "apn_mojo.expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "e8c299a486034a2943b700fc39f1f0b5098f79f818b3ffab5bfb5c5713e33046"
+        },
+        {
+          "signature": "def expit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "d1ce9db8a63ee29db3e628fc9ca6550ab978dc1971b4656246e1630c082dcc2e"
+        },
+        {
+          "signature": "def expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "4de6394e25b05576558d9ff9ef451c938b5a73578b443e37f2eceb3cf831beb0"
         }
       ],
       "provider": "common/functions"
@@ -951,6 +987,32 @@
       ],
       "provider": "common/functions"
     },
+    "apn_mojo.kl_div": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def kl_div(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "892c0cd60300972e552f95b7aef28cc7e9c634fe19175541a410e08d42d9b048"
+        },
+        {
+          "signature": "def kl_div(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "679aebc87f87c27d00e0fb4b5d62a615b9e78c6bdb9e8b8649c5920a03e6db71"
+        },
+        {
+          "signature": "def kl_div(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "aac10293a03a9b6e4acbe6de534f7c40c5ffcb56845620776c7ed50717b38a7d"
+        },
+        {
+          "signature": "def kl_div(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "491231c91f51138ee4c23c6ccd56c43d044039e64f79ab0eb832918a99d12364"
+        },
+        {
+          "signature": "def kl_div[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "1b8b0a46e269507f01b117b9b91db576bc17d5ddd04924b9f13020d3cfc9b0a1"
+        }
+      ],
+      "provider": "common/functions"
+    },
     "apn_mojo.lambertw": {
       "kind": "function",
       "overloads": [
@@ -1067,6 +1129,24 @@
       ],
       "provider": "common/functions"
     },
+    "apn_mojo.log_expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def log_expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "91898123d32c361fe0508cbf55211d5e15391b20d03b406b4e31b3a017e10fe9"
+        },
+        {
+          "signature": "def log_expit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "090300afb2800166c2dd68efd576402b82970e98665e12dd5f09d5a8380436b5"
+        },
+        {
+          "signature": "def log_expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "59557569ab76ab9290c0eed8cfe91fa5986eff8335a6172392168d91d9332f02"
+        }
+      ],
+      "provider": "common/functions"
+    },
     "apn_mojo.log_ndtr": {
       "kind": "function",
       "overloads": [
@@ -1081,6 +1161,50 @@
         {
           "signature": "def log_ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
           "sha256": "955af74e6d8303532c545244d72e1ed49e4ef6e67afbdb151af7f5d45fe0d400"
+        }
+      ],
+      "provider": "common/functions"
+    },
+    "apn_mojo.logaddexp": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logaddexp(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "392a1207f45236b5552bbe4b849dabbbd9ba35a240c4c2d5656faaeea567067c"
+        },
+        {
+          "signature": "def logaddexp(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "d63e24740d31d9cc8556ff4a1d8ffdf1223c7fab163c928480c2ca6129e638a0"
+        },
+        {
+          "signature": "def logaddexp(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "30f4c2ab7abf4e7ecd4077969fb4376ef6eba18b1c60d869c2418419380ac9d3"
+        },
+        {
+          "signature": "def logaddexp(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "3039406ec6166ea573e0627f1cafd066e4cc67372f04c9c5398c30d55e972826"
+        },
+        {
+          "signature": "def logaddexp[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "a97c4822e48f7dea38bd82908dd3f4b19ea0479db6d0de20c53d00560bf7fa25"
+        }
+      ],
+      "provider": "common/functions"
+    },
+    "apn_mojo.logit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "d0cb254cd608afe90eb71924acbf4eb71affe6e9ca0fcdb14e6508844c1e1a3d"
+        },
+        {
+          "signature": "def logit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "f1dfa396e543fef6481221a85ab2defdcdc3d8bdfba6a50fe62440746fee0571"
+        },
+        {
+          "signature": "def logit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "bbe5e6448da6346221feed6905c04d77f0420aa763eb7aed1317c9df229bd13a"
         }
       ],
       "provider": "common/functions"
@@ -1419,6 +1543,32 @@
       ],
       "provider": "common/functions"
     },
+    "apn_mojo.rel_entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def rel_entr(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "0b4831e7deb56e87933b398cc524c0c3b522a658892847a4ec898b641ff5cbf0"
+        },
+        {
+          "signature": "def rel_entr(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "878bba059dfb73b8a1cd93cf98f49e324291b3f3686a2b1b00e7876a0b5204ec"
+        },
+        {
+          "signature": "def rel_entr(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "28a4d0d7c824b4a3245498987ab8d056e9b164fc571191fd2fe0215ec699c51e"
+        },
+        {
+          "signature": "def rel_entr(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "b2342d2ebad7d4cb8603dbbc04dd9214800a67fc345d4f0cbdbe7023f27fe85c"
+        },
+        {
+          "signature": "def rel_entr[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "c4bf4fb712c809044a47066405def414f41a96dc59bbae530ab35c8108158be9"
+        }
+      ],
+      "provider": "common/functions"
+    },
     "apn_mojo.rootn": {
       "kind": "function",
       "overloads": [
@@ -1571,6 +1721,24 @@
         {
           "signature": "def sinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
           "sha256": "43558f0086f0ca56ccc263e282b2a91a85a7ca87e614344533d7127ce4da95d1"
+        }
+      ],
+      "provider": "common/functions"
+    },
+    "apn_mojo.softplus": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def softplus(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "539f8a53b6f567b8766c036e63c59ab8f81793abd58cebadf21771a92c24a35d"
+        },
+        {
+          "signature": "def softplus(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "e25447f86c90e45d078a25045fcfaedd1ef832d035c2c6f953f3eee22c36ee3c"
+        },
+        {
+          "signature": "def softplus[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "9be5c13c690f429c3c579e527e77db6be4fd7db28f1a035529ffdef57b574f49"
         }
       ],
       "provider": "common/functions"
@@ -1795,6 +1963,58 @@
         {
           "signature": "def trunc[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]:",
           "sha256": "28b08704e47abc7211b219ed1b17ff13f0b4cec01996e24e88b44fb92186898f"
+        }
+      ],
+      "provider": "common/functions"
+    },
+    "apn_mojo.xlog1py": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlog1py(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "7f234f9db2f79ab69e82489e597ae49a51d692a43002d6447ab16bacaca7d9bf"
+        },
+        {
+          "signature": "def xlog1py(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "ffea944f0f45febf375bf9216ba23af2ba23edede5da648b8a7b29c3a44f5175"
+        },
+        {
+          "signature": "def xlog1py(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "64db240fa93c8639788130fcb4a524a56809183414ce0b7ee2384e95365ecd89"
+        },
+        {
+          "signature": "def xlog1py(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "8084c0a8b0a3c6fcb060745318e397aa0df2d395db18a87349b286178414aa20"
+        },
+        {
+          "signature": "def xlog1py[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "d649ef7a6304741e053dba89e605d9d613a9785c54dbe70cf810d72ba6a6bd0d"
+        }
+      ],
+      "provider": "common/functions"
+    },
+    "apn_mojo.xlogy": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlogy(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "4b21f01b0ea5d13028b180c751b77b7b6967d34168de3090a22ed7f821f12a93"
+        },
+        {
+          "signature": "def xlogy(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "b65ccb293b185ca78c45e89cedb8834ef6a79296e54238aa7de14f752d51553b"
+        },
+        {
+          "signature": "def xlogy(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "e5b595534f66702a7c9d47ca090e5b60f70aa829e53e338383a36936ef8bb00e"
+        },
+        {
+          "signature": "def xlogy(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "40715a574a1687677ecec760c9da4ef6300dd60c73db931f412fa786035633dd"
+        },
+        {
+          "signature": "def xlogy[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B]):",
+          "sha256": "000d2a9df4ceabef6b6c16362c8bdffba3e13e3ecd03b1f666b78878bb2db0e4"
         }
       ],
       "provider": "common/functions"
@@ -2417,6 +2637,16 @@
       ],
       "provider": "ball/math"
     },
+    "ball.entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def entr(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "de1c60dc26652d8f540bb4b7b31af7bb2b5272fccbb5176eda40efb1964fe104"
+        }
+      ],
+      "provider": "ball/information"
+    },
     "ball.erf": {
       "kind": "function",
       "overloads": [
@@ -2506,6 +2736,16 @@
         }
       ],
       "provider": "ball/special"
+    },
+    "ball.expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def expit(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "2bf949b1599fcc5ca8d722c8ca523d99ae4bbbfeccd6eebe05808a80dc6b750f"
+        }
+      ],
+      "provider": "ball/information"
     },
     "ball.expm1": {
       "kind": "function",
@@ -2627,6 +2867,16 @@
       ],
       "provider": "ball/sets"
     },
+    "ball.kl_div": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def kl_div(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "8d0f5b87d0ef0192047fbf45ac822210c588a9f785198fe734737e5fde916fec"
+        }
+      ],
+      "provider": "ball/information"
+    },
     "ball.lambertw": {
       "kind": "function",
       "overloads": [
@@ -2707,6 +2957,16 @@
       ],
       "provider": "ball/constants"
     },
+    "ball.log_expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def log_expit(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "69f3da5a4bfa14011c3297dfc8b6e5522e2fe476ad8422b4801723c8fb352e0c"
+        }
+      ],
+      "provider": "ball/information"
+    },
     "ball.log_ndtr": {
       "kind": "function",
       "overloads": [
@@ -2716,6 +2976,26 @@
         }
       ],
       "provider": "ball/special"
+    },
+    "ball.logaddexp": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logaddexp(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "ddef965a12fd4e1f665ef69495a07fa0b2af3a0054f224d06ba0032483261aae"
+        }
+      ],
+      "provider": "ball/information"
+    },
+    "ball.logit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logit(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "17ab347d5e75dce192e214edbbff0a8c379a90ab91b6744231fd2376bfba604b"
+        }
+      ],
+      "provider": "ball/information"
     },
     "ball.maximum": {
       "kind": "function",
@@ -2857,6 +3137,16 @@
       ],
       "provider": "ball/math"
     },
+    "ball.rel_entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def rel_entr(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "3e77e0d457466832b434c65ce8f77f49e30b9043a9098f8d5a75401c3dc22ad1"
+        }
+      ],
+      "provider": "ball/information"
+    },
     "ball.rootn": {
       "kind": "function",
       "overloads": [
@@ -2947,6 +3237,16 @@
       ],
       "provider": "ball/elementary"
     },
+    "ball.softplus": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def softplus(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "8922672ad33d8a4db3961f3065e0c7ef5c9a9ab7224584f4b50e1f23edca3840"
+        }
+      ],
+      "provider": "ball/information"
+    },
     "ball.split": {
       "kind": "function",
       "overloads": [
@@ -3036,6 +3336,26 @@
         }
       ],
       "provider": "ball/math"
+    },
+    "ball.xlog1py": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlog1py(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "cef242c28a2e9cdfe06f3477a502a316e88eae310fef42098282cfc5013cf2a2"
+        }
+      ],
+      "provider": "ball/information"
+    },
+    "ball.xlogy": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlogy(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball:",
+          "sha256": "a2d87d93ff0e5bf65066db94b80f037acf5f7364dc1d2d2520061d0982959de4"
+        }
+      ],
+      "provider": "ball/information"
     },
     "ball.zeta": {
       "kind": "function",
@@ -3993,6 +4313,16 @@
       ],
       "provider": "batch/reductions"
     },
+    "batch.entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def entr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "205d4f4ad44ced560d5a7bea4076e4bc15be3f746cebc570a36d16be9a86af09"
+        }
+      ],
+      "provider": "batch/functions"
+    },
     "batch.erf": {
       "kind": "function",
       "overloads": [
@@ -4059,6 +4389,16 @@
         {
           "signature": "def expi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
           "sha256": "9ec0115413e5cb546dc356ca81e377e544861f482986f7db365a8f85586991a7"
+        }
+      ],
+      "provider": "batch/functions"
+    },
+    "batch.expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "4de6394e25b05576558d9ff9ef451c938b5a73578b443e37f2eceb3cf831beb0"
         }
       ],
       "provider": "batch/functions"
@@ -4177,6 +4517,16 @@
       ],
       "provider": "batch/functions"
     },
+    "batch.kl_div": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def kl_div[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "bdee08ddbf90ec2d6ba133ec37789aa4ff0784e83da083e89ecab98039deca3d"
+        }
+      ],
+      "provider": "batch/functions"
+    },
     "batch.lambertw": {
       "kind": "function",
       "overloads": [
@@ -4237,12 +4587,42 @@
       ],
       "provider": "batch/functions"
     },
+    "batch.log_expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def log_expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "59557569ab76ab9290c0eed8cfe91fa5986eff8335a6172392168d91d9332f02"
+        }
+      ],
+      "provider": "batch/functions"
+    },
     "batch.log_ndtr": {
       "kind": "function",
       "overloads": [
         {
           "signature": "def log_ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
           "sha256": "955af74e6d8303532c545244d72e1ed49e4ef6e67afbdb151af7f5d45fe0d400"
+        }
+      ],
+      "provider": "batch/functions"
+    },
+    "batch.logaddexp": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logaddexp[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "820837558e978a4a52dda9526744648c1a7c7de33975589ba6abe6dfe818166b"
+        }
+      ],
+      "provider": "batch/functions"
+    },
+    "batch.logit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "bbe5e6448da6346221feed6905c04d77f0420aa763eb7aed1317c9df229bd13a"
         }
       ],
       "provider": "batch/functions"
@@ -4425,6 +4805,16 @@
       ],
       "provider": "batch/functions"
     },
+    "batch.rel_entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def rel_entr[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "c58506ef5883693703c2033bfff2a6b7c09778cd3cf2326b6329d320261dec32"
+        }
+      ],
+      "provider": "batch/functions"
+    },
     "batch.rootn": {
       "kind": "function",
       "overloads": [
@@ -4501,6 +4891,16 @@
         {
           "signature": "def sinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
           "sha256": "43558f0086f0ca56ccc263e282b2a91a85a7ca87e614344533d7127ce4da95d1"
+        }
+      ],
+      "provider": "batch/functions"
+    },
+    "batch.softplus": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def softplus[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:",
+          "sha256": "9be5c13c690f429c3c579e527e77db6be4fd7db28f1a035529ffdef57b574f49"
         }
       ],
       "provider": "batch/functions"
@@ -4703,6 +5103,26 @@
         {
           "signature": "def where[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //]( condition: Mask, a: A, b: B, ) raises -> Batch[_Chosen[A, B]]:",
           "sha256": "c85aaba320809b6c310156b1a7d26381f9efe69170ee0a0ef4752cd7b3985cbd"
+        }
+      ],
+      "provider": "batch/functions"
+    },
+    "batch.xlog1py": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlog1py[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "b985a84d7f02a14f0c7b1f25a17077aba5267394b624979821b0bef819bcb210"
+        }
+      ],
+      "provider": "batch/functions"
+    },
+    "batch.xlogy": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlogy[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:",
+          "sha256": "5e8e43b614752a9d871b58ce169c56ee1eb37087a906e542610e556d715d8b55"
         }
       ],
       "provider": "batch/functions"
@@ -6545,6 +6965,16 @@
       ],
       "provider": "float/math"
     },
+    "float.entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def entr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "50eb83a37bd64261f024fff54c058b9cc3cbf263206888d78bc3edf4ea25f7d0"
+        }
+      ],
+      "provider": "float/information"
+    },
     "float.equal_at_precision": {
       "kind": "function",
       "overloads": [
@@ -6644,6 +7074,16 @@
         }
       ],
       "provider": "float/special"
+    },
+    "float.expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "e8c299a486034a2943b700fc39f1f0b5098f79f818b3ffab5bfb5c5713e33046"
+        }
+      ],
+      "provider": "float/information"
     },
     "float.expm1": {
       "kind": "function",
@@ -6745,6 +7185,16 @@
       ],
       "provider": "float/special"
     },
+    "float.kl_div": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def kl_div(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "892c0cd60300972e552f95b7aef28cc7e9c634fe19175541a410e08d42d9b048"
+        }
+      ],
+      "provider": "float/information"
+    },
     "float.lambertw": {
       "kind": "function",
       "overloads": [
@@ -6825,6 +7275,16 @@
       ],
       "provider": "float/constants"
     },
+    "float.log_expit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def log_expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "91898123d32c361fe0508cbf55211d5e15391b20d03b406b4e31b3a017e10fe9"
+        }
+      ],
+      "provider": "float/information"
+    },
     "float.log_ndtr": {
       "kind": "function",
       "overloads": [
@@ -6834,6 +7294,26 @@
         }
       ],
       "provider": "float/special"
+    },
+    "float.logaddexp": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logaddexp(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "392a1207f45236b5552bbe4b849dabbbd9ba35a240c4c2d5656faaeea567067c"
+        }
+      ],
+      "provider": "float/information"
+    },
+    "float.logit": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "d0cb254cd608afe90eb71924acbf4eb71affe6e9ca0fcdb14e6508844c1e1a3d"
+        }
+      ],
+      "provider": "float/information"
     },
     "float.maximum": {
       "kind": "function",
@@ -6955,6 +7435,16 @@
       ],
       "provider": "float/math"
     },
+    "float.rel_entr": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def rel_entr(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "0b4831e7deb56e87933b398cc524c0c3b522a658892847a4ec898b641ff5cbf0"
+        }
+      ],
+      "provider": "float/information"
+    },
     "float.rootn": {
       "kind": "function",
       "overloads": [
@@ -7034,6 +7524,16 @@
         }
       ],
       "provider": "float/elementary"
+    },
+    "float.softplus": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def softplus(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "539f8a53b6f567b8766c036e63c59ab8f81793abd58cebadf21771a92c24a35d"
+        }
+      ],
+      "provider": "float/information"
     },
     "float.spacing": {
       "kind": "function",
@@ -7124,6 +7624,26 @@
         }
       ],
       "provider": "float/neighbors"
+    },
+    "float.xlog1py": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlog1py(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "7f234f9db2f79ab69e82489e597ae49a51d692a43002d6447ab16bacaca7d9bf"
+        }
+      ],
+      "provider": "float/information"
+    },
+    "float.xlogy": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def xlogy(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:",
+          "sha256": "4b21f01b0ea5d13028b180c751b77b7b6967d34168de3090a22ed7f821f12a93"
+        }
+      ],
+      "provider": "float/information"
     },
     "float.zeta": {
       "kind": "function",

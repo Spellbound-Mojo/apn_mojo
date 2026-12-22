@@ -56,6 +56,9 @@ Other signature conventions:
 
 - **`[...]`** holds compile-time parameters (for example, `to_native[DType.float64]()` or `zeros[Integer]([2, 3])`).
 - **`*`** marks the start of keyword-only arguments (such as `context=` and `limits=`).
+- **`context=...`** means you can pass a context for a supported numeric
+  family. Omit the keyword to use the default behavior. For example,
+  `lambertw(x, k=-1)` selects the lower real branch without changing precision.
 - **`*(+N overloads)*`** in a method table means the method accepts multiple input forms; expand the collapsed **All overloaded signatures** drawer beneath the type to see every variant.
 
 ## Guarantees across the library

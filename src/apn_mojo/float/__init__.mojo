@@ -35,6 +35,9 @@ from .math import (
 from .neighbors import nextafter, spacing, ulp_distance, equal_at_precision
 from .shortest import shortest_decimal, ShortestDecimal
 from .constants import pi, euler_e, ln2, log2_10, euler_gamma, catalan
+from .information import (
+    softplus, expit, log_expit, logit, entr, logaddexp, xlogy, xlog1py, rel_entr, kl_div,
+)
 from .special import (
     gamma,
     gammaln,

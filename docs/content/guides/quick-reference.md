@@ -37,6 +37,7 @@ pixi run --locked -e docs docs-serve                          # preview docs loc
 | Rounded arithmetic & FMA | `add(a, b, context=ctx)`, `divide(a, b, context=ctx)`, `fma(a, b, c, context=ctx)` |
 | Constants | `pi(context=ctx)`, `euler_e(context=ctx)`, `ln2(context=ctx)`, `euler_gamma(context=ctx)` |
 | Elementary & special functions | `exp(x, context=ctx)`, `sin_cos(x, context=ctx)`, `gamma(x, context=ctx)`, `ndtri(p, context=ctx)`, `hyp2f1(a, b, c, x, context=ctx)` |
+| [Log probabilities and entropy](../reference/float.md#log-probabilities-and-entropy) | `logaddexp(x, y)`, `log_expit(x)`, `logit(p)`, `xlogy(x, y)`, `entr(p)`, `kl_div(p, q)` |
 | Complex with per-part precision | `var cctx = ComplexContext(real=ctx_r, imag=ctx_i)`; `var z = Complex("3-4j", context=cctx)` |
 | Exact formatting & native export | `x.to_string(digits=50)`, `x.to_string(16)`, `x.to_native[DType.float64]()`, `x.to_rational_exact()` |
 

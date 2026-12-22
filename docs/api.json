@@ -4126,6 +4126,109 @@
    "provider": "batch/reductions",
    "summary": ""
   },
+  "apn_mojo.entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The nonnegative weight.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero contributes zero. Negative inputs and positive infinity give negative infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def entr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the entropy contribution `-x * log(x)`."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def entr(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `entr` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def entr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Apply `entr` elementwise. See `batch.entr` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
   "apn_mojo.erf": {
    "description": "",
    "kind": "function",
@@ -4900,6 +5003,109 @@
      },
      "signature": "def expi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
      "summary": "Apply `expi` elementwise. See `batch.expi` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
+  "apn_mojo.expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Both zeros give one half. The limits at the infinities are zero and one.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the logistic sigmoid `1 / (1 + exp(-x))`."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def expit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `expit` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Apply `expit` elementwise. See `batch.expit` for batch arguments and results."
     }
    ],
    "provider": "common/functions",
@@ -6299,6 +6505,209 @@
    "provider": "common/functions",
    "summary": ""
   },
+  "apn_mojo.kl_div": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero x with nonnegative y gives y. Other finite inputs outside the positive quadrant\ngive positive infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def kl_div(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the divergence term `x * log(x / y) - x + y`."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def kl_div(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `kl_div` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def kl_div(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `kl_div` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def kl_div(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `kl_div` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def kl_div[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B])",
+     "summary": "Apply `kl_div` elementwise. See `batch.kl_div` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
   "apn_mojo.lambertw": {
    "description": "",
    "kind": "function",
@@ -7089,6 +7498,109 @@
    "provider": "common/functions",
    "summary": ""
   },
+  "apn_mojo.log_expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The result approaches negative zero at positive infinity. The negative tail stays\nclose to x.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def log_expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the natural logarithm of the logistic sigmoid."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def log_expit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `log_expit` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def log_expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Apply `log_expit` elementwise. See `batch.log_expit` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
   "apn_mojo.log_ndtr": {
    "description": "",
    "kind": "function",
@@ -7187,6 +7699,312 @@
      },
      "signature": "def log_ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
      "summary": "Apply `log_ndtr` elementwise. See `batch.log_ndtr` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
+  "apn_mojo.logaddexp": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The first log weight.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The second log weight.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Negative infinity contributes zero to the sum. Positive infinity gives positive\ninfinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def logaddexp(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `log(exp(x) + exp(y))` in log space."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def logaddexp(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `logaddexp` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def logaddexp(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `logaddexp` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def logaddexp(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `logaddexp` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def logaddexp[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B])",
+     "summary": "Apply `logaddexp` elementwise. See `batch.logaddexp` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
+  "apn_mojo.logit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The probability.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero and one signal divide-by-zero and give signed infinities. Outside the unit\ninterval the result is invalid.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def logit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the log odds `log(x / (1 - x))`."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def logit(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `logit` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def logit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Apply `logit` elementwise. See `batch.logit` for batch arguments and results."
     }
    ],
    "provider": "common/functions",
@@ -9658,6 +10476,209 @@
    "provider": "common/functions",
    "summary": ""
   },
+  "apn_mojo.rel_entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero x with nonnegative y gives zero. Other finite inputs outside the positive\nquadrant give positive infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def rel_entr(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the relative entropy term `x * log(x / y)`."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def rel_entr(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `rel_entr` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def rel_entr(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `rel_entr` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def rel_entr(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `rel_entr` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def rel_entr[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B])",
+     "summary": "Apply `rel_entr` elementwise. See `batch.rel_entr` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
   "apn_mojo.rootn": {
    "description": "",
    "kind": "function",
@@ -10539,6 +11560,109 @@
      },
      "signature": "def sinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
      "summary": "Apply `sinh` elementwise. See `batch.sinh` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
+  "apn_mojo.softplus": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The real input.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The limits at negative and positive infinity are zero and positive infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def softplus(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `log(1 + exp(x))` without forming a large exponential."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def softplus(value: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `softplus` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def softplus[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Apply `softplus` elementwise. See `batch.softplus` for batch arguments and results."
     }
    ],
    "provider": "common/functions",
@@ -11996,6 +13120,412 @@
      },
      "signature": "def trunc[V: _UnaryBatch, //](value: V) raises -> _Stored[V, Integer]",
      "summary": "Apply `trunc` elementwise. See `batch.trunc` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
+  "apn_mojo.xlog1py": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The increment to one.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "A zero weight gives zero unless y is NaN. Otherwise y equal to -1 signals divide-by-\nzero and y below -1 is invalid.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def xlog1py(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `x * log(1 + y)` while retaining small increments."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def xlog1py(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `xlog1py` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def xlog1py(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `xlog1py` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def xlog1py(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `xlog1py` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def xlog1py[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B])",
+     "summary": "Apply `xlog1py` elementwise. See `batch.xlog1py` for batch arguments and results."
+    }
+   ],
+   "provider": "common/functions",
+   "summary": ""
+  },
+  "apn_mojo.xlogy": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The logarithm argument.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "A zero weight gives zero unless y is NaN. Otherwise zero y signals divide-by-zero\nand negative y is invalid.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def xlogy(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `x * log(y)` with a zero-weight convention."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def xlogy(x: Ball, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `xlogy` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def xlogy(x: _BallArgument, y: Ball, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `xlogy` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "Ball",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Ball"
+     },
+     "signature": "def xlogy(x: Ball, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Enclose `xlogy` over every point of the input intervals."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def xlogy[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B] where (_Lifted[A] or _Lifted[B])",
+     "summary": "Apply `xlogy` elementwise. See `batch.xlogy` for batch arguments and results."
     }
    ],
    "provider": "common/functions",
@@ -14370,6 +15900,43 @@
    "provider": "ball/math",
    "summary": ""
   },
+  "ball.entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The nonnegative weight.",
+       "name": "value",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero contributes zero. A negative input makes the result indeterminate.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def entr(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute the entropy contribution `-x * log(x)`."
+    }
+   ],
+   "provider": "ball/information",
+   "summary": ""
+  },
   "ball.erf": {
    "description": "",
    "kind": "function",
@@ -14687,6 +16254,43 @@
     }
    ],
    "provider": "ball/special",
+   "summary": ""
+  },
+  "ball.expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "An unbounded input gives the interval from zero to one.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def expit(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute the logistic sigmoid `1 / (1 + exp(-x))`."
+    }
+   ],
+   "provider": "ball/information",
    "summary": ""
   },
   "ball.expm1": {
@@ -15203,6 +16807,50 @@
    "provider": "ball/sets",
    "summary": ""
   },
+  "ball.kl_div": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero x with nonnegative y gives y. Otherwise x must be nonnegative and y positive.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def kl_div(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute the divergence term `x * log(x / y) - x + y`."
+    }
+   ],
+   "provider": "ball/information",
+   "summary": ""
+  },
   "ball.lambertw": {
    "description": "",
    "kind": "function",
@@ -15499,6 +17147,43 @@
    "provider": "ball/constants",
    "summary": ""
   },
+  "ball.log_expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The calculation preserves the small negative tail for large positive inputs.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def log_expit(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute the natural logarithm of the logistic sigmoid."
+    }
+   ],
+   "provider": "ball/information",
+   "summary": ""
+  },
   "ball.log_ndtr": {
    "description": "",
    "kind": "function",
@@ -15534,6 +17219,87 @@
     }
    ],
    "provider": "ball/special",
+   "summary": ""
+  },
+  "ball.logaddexp": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The first log weight.",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The second log weight.",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The calculation shifts by the larger operand before exponentiation.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def logaddexp(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute `log(exp(x) + exp(y))` in log space."
+    }
+   ],
+   "provider": "ball/information",
+   "summary": ""
+  },
+  "ball.logit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The probability.",
+       "name": "value",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "An input touching or crossing zero or one is indeterminate.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def logit(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute the log odds `log(x / (1 - x))`."
+    }
+   ],
+   "provider": "ball/information",
    "summary": ""
   },
   "ball.maximum": {
@@ -16104,6 +17870,50 @@
    "provider": "ball/math",
    "summary": ""
   },
+  "ball.rel_entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero x with nonnegative y gives zero. Otherwise x must be nonnegative and y\npositive.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def rel_entr(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute the relative entropy term `x * log(x / y)`."
+    }
+   ],
+   "provider": "ball/information",
+   "summary": ""
+  },
   "ball.rootn": {
    "description": "",
    "kind": "function",
@@ -16430,6 +18240,43 @@
    "provider": "ball/elementary",
    "summary": ""
   },
+  "ball.softplus": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The real input.",
+       "name": "value",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "An unbounded input gives an unbounded result.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def softplus(value: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute `log(1 + exp(x))` without forming a large exponential."
+    }
+   ],
+   "provider": "ball/information",
+   "summary": ""
+  },
   "ball.split": {
    "description": "",
    "kind": "function",
@@ -16747,6 +18594,94 @@
     }
    ],
    "provider": "ball/math",
+   "summary": ""
+  },
+  "ball.xlog1py": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The increment to one.",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "An exact zero weight gives zero. Otherwise y must exceed -1 throughout.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def xlog1py(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute `x * log(1 + y)` while retaining small increments."
+    }
+   ],
+   "provider": "ball/information",
+   "summary": ""
+  },
+  "ball.xlogy": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The logarithm argument.",
+       "name": "y",
+       "type": "_BallArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The result precision, by default the largest operand precision.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "An exact zero weight gives zero. Otherwise y must be strictly positive throughout.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "If the enclosure calculation exceeds the supported range.",
+     "returns": {
+      "doc": "A ball enclosing all results, or an indeterminate ball outside the domain.",
+      "type": "Ball"
+     },
+     "signature": "def xlogy(x: _BallArgument, y: _BallArgument, *, context: Optional[BallContext] = None) raises -> Ball",
+     "summary": "Compute `x * log(y)` with a zero-weight convention."
+    }
+   ],
+   "provider": "ball/information",
    "summary": ""
   },
   "ball.zeta": {
@@ -21029,6 +22964,51 @@
    "provider": "batch/reductions",
    "summary": ""
   },
+  "batch.entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The nonnegative weight.",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The result keeps the input shape. Sparse inputs keep sparse storage.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def entr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Compute the entropy contribution `-x * log(x)` elementwise."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
   "batch.erf": {
    "description": "",
    "kind": "function",
@@ -21339,6 +23319,51 @@
      },
      "signature": "def expi[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
      "summary": "The exponential integral Ei of every real element or ball, like `scipy.special.expi`."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The result keeps the input shape. Sparse inputs keep sparse storage.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Compute the logistic sigmoid `1 / (1 + exp(-x))` elementwise."
     }
    ],
    "provider": "batch/functions",
@@ -21952,6 +23977,65 @@
    "provider": "batch/functions",
    "summary": ""
   },
+  "batch.kl_div": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "Operands broadcast across trailing dimensions. Sparse inputs can be\ncombined with scalars or other sparse inputs.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred type of `x`.",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The inferred type of `y`.",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error or incompatible input shapes.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def kl_div[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]",
+     "summary": "Compute the divergence term `x * log(x / y) - x + y` elementwise."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
   "batch.lambertw": {
    "description": "",
    "kind": "function",
@@ -22250,6 +24334,51 @@
    "provider": "batch/functions",
    "summary": ""
   },
+  "batch.log_expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The result keeps the input shape. Sparse inputs keep sparse storage.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def log_expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Compute the natural logarithm of the logistic sigmoid elementwise."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
   "batch.log_ndtr": {
    "description": "",
    "kind": "function",
@@ -22290,6 +24419,110 @@
      },
      "signature": "def log_ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
      "summary": "The logarithm of `ndtr` of every real element or ball, like `scipy.special.log_ndtr`."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.logaddexp": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The first log weight.",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The second log weight.",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "Operands broadcast across trailing dimensions. Sparse inputs can be\ncombined with scalars or other sparse inputs.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred type of `x`.",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The inferred type of `y`.",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error or incompatible input shapes.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def logaddexp[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]",
+     "summary": "Add each pair of weights in log space with `log(exp(x) + exp(y))`."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.logit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The probability.",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The result keeps the input shape. Sparse inputs keep sparse storage.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def logit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Compute the log odds `log(x / (1 - x))` elementwise."
     }
    ],
    "provider": "batch/functions",
@@ -23362,6 +25595,65 @@
    "provider": "batch/functions",
    "summary": ""
   },
+  "batch.rel_entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "Operands broadcast across trailing dimensions. Sparse inputs can be\ncombined with scalars or other sparse inputs.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred type of `x`.",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The inferred type of `y`.",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error or incompatible input shapes.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def rel_entr[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]",
+     "summary": "Compute the relative entropy term `x * log(x / y)` elementwise."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
   "batch.rootn": {
    "description": "",
    "kind": "function",
@@ -23709,6 +26001,51 @@
      },
      "signature": "def sinh[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
      "summary": "The hyperbolic sine of every element, like `numpy.sinh`."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.softplus": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The real input.",
+       "name": "value",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The result keeps the input shape. Sparse inputs keep sparse storage.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": true,
+       "name": "V",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Stored[V, _Mapped[V.Element]]"
+     },
+     "signature": "def softplus[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]",
+     "summary": "Compute `log(1 + exp(x))` for each element without forming large exponentials."
     }
    ],
    "provider": "batch/functions",
@@ -25804,6 +28141,124 @@
      },
      "signature": "def where[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & ImplicitlyCopyable & Deinitable, //](condition: Mask, a: A, b: B,) raises -> Batch[_Chosen[A, B]]",
      "summary": "Elements of `a` where `condition` holds and of `b` elsewhere, like `numpy.where`."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.xlog1py": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The increment to one.",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "Operands broadcast across trailing dimensions. Sparse inputs can be\ncombined with scalars or other sparse inputs.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred type of `x`.",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The inferred type of `y`.",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error or incompatible input shapes.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def xlog1py[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]",
+     "summary": "Compute `x * log(1 + y)` for each pair, retaining small increments."
+    }
+   ],
+   "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.xlogy": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The logarithm argument.",
+       "name": "y",
+       "type": "B",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The scalar context for each element. Exact inputs require one.",
+       "name": "context",
+       "type": "_ContextOf[_Pair[A, B]]",
+       "variadic": false
+      }
+     ],
+     "description": "Operands broadcast across trailing dimensions. Sparse inputs can be\ncombined with scalars or other sparse inputs.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred type of `x`.",
+       "inferred": true,
+       "name": "A",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The inferred type of `y`.",
+       "inferred": true,
+       "name": "B",
+       "type": "_MathInput & ImplicitlyCopyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "On a scalar error or incompatible input shapes.",
+     "returns": {
+      "doc": "A batch of rounded values or enclosing balls.",
+      "type": "_Result[_Pair[A, B], A, B]"
+     },
+     "signature": "def xlogy[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]",
+     "summary": "Compute `x * log(y)` for each pair, treating a zero weight as zero."
     }
    ],
    "provider": "batch/functions",
@@ -32682,6 +35137,43 @@
    "provider": "float/math",
    "summary": ""
   },
+  "float.entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The nonnegative weight.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero contributes zero. Negative inputs and positive infinity give negative infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def entr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the entropy contribution `-x * log(x)`."
+    }
+   ],
+   "provider": "float/information",
+   "summary": ""
+  },
   "float.equal_at_precision": {
    "description": "",
    "kind": "function",
@@ -33043,6 +35535,43 @@
     }
    ],
    "provider": "float/special",
+   "summary": ""
+  },
+  "float.expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Both zeros give one half. The limits at the infinities are zero and one.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the logistic sigmoid `1 / (1 + exp(-x))`."
+    }
+   ],
+   "provider": "float/information",
    "summary": ""
   },
   "float.expm1": {
@@ -33471,6 +36000,50 @@
    "provider": "float/special",
    "summary": ""
   },
+  "float.kl_div": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero x with nonnegative y gives y. Other finite inputs outside the positive quadrant\ngive positive infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def kl_div(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the divergence term `x * log(x / y) - x + y`."
+    }
+   ],
+   "provider": "float/information",
+   "summary": ""
+  },
   "float.lambertw": {
    "description": "",
    "kind": "function",
@@ -33767,6 +36340,43 @@
    "provider": "float/constants",
    "summary": ""
   },
+  "float.log_expit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The log odds.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The result approaches negative zero at positive infinity. The negative tail stays\nclose to x.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def log_expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the natural logarithm of the logistic sigmoid."
+    }
+   ],
+   "provider": "float/information",
+   "summary": ""
+  },
   "float.log_ndtr": {
    "description": "",
    "kind": "function",
@@ -33802,6 +36412,87 @@
     }
    ],
    "provider": "float/special",
+   "summary": ""
+  },
+  "float.logaddexp": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The first log weight.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The second log weight.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Negative infinity contributes zero to the sum. Positive infinity gives positive\ninfinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def logaddexp(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `log(exp(x) + exp(y))` in log space."
+    }
+   ],
+   "provider": "float/information",
+   "summary": ""
+  },
+  "float.logit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The probability.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero and one signal divide-by-zero and give signed infinities. Outside the unit\ninterval the result is invalid.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def logit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the log odds `log(x / (1 - x))`."
+    }
+   ],
+   "provider": "float/information",
    "summary": ""
   },
   "float.maximum": {
@@ -34290,6 +36981,50 @@
    "provider": "float/math",
    "summary": ""
   },
+  "float.rel_entr": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The observed weight.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The reference weight.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Zero x with nonnegative y gives zero. Other finite inputs outside the positive\nquadrant give positive infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def rel_entr(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute the relative entropy term `x * log(x / y)`."
+    }
+   ],
+   "provider": "float/information",
+   "summary": ""
+  },
   "float.rootn": {
    "description": "",
    "kind": "function",
@@ -34584,6 +37319,43 @@
     }
    ],
    "provider": "float/elementary",
+   "summary": ""
+  },
+  "float.softplus": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The real input.",
+       "name": "value",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The limits at negative and positive infinity are zero and positive infinity.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def softplus(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `log(1 + exp(x))` without forming a large exponential."
+    }
+   ],
+   "provider": "float/information",
    "summary": ""
   },
   "float.spacing": {
@@ -34903,6 +37675,94 @@
     }
    ],
    "provider": "float/neighbors",
+   "summary": ""
+  },
+  "float.xlog1py": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The increment to one.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "A zero weight gives zero unless y is NaN. Otherwise y equal to -1 signals divide-by-\nzero and y below -1 is invalid.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def xlog1py(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `x * log(1 + y)` while retaining small increments."
+    }
+   ],
+   "provider": "float/information",
+   "summary": ""
+  },
+  "float.xlogy": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The multiplier.",
+       "name": "x",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The logarithm argument.",
+       "name": "y",
+       "type": "_FloatArgument",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "A zero weight gives zero unless y is NaN. Otherwise zero y signals divide-by-zero\nand negative y is invalid.",
+     "error": "Error",
+     "parameters": [],
+     "raises": true,
+     "raises_doc": "On a trap, insufficient precision budget or exact inputs without a context.",
+     "returns": {
+      "doc": "The correctly rounded result.",
+      "type": "Float"
+     },
+     "signature": "def xlogy(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+     "summary": "Compute `x * log(y)` with a zero-weight convention."
+    }
+   ],
+   "provider": "float/information",
    "summary": ""
   },
   "float.zeta": {

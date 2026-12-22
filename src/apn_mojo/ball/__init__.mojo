@@ -9,6 +9,9 @@ from .value import Ball, BallOrder
 from .context import BallContext
 from .constants import pi_ball, euler_e_ball, ln2_ball, log2_10_ball, euler_gamma_ball, catalan_ball
 from .significance import bits_to_digits, digits_to_bits, radius_for_relative_digits, propagation_bound
+from .information import (
+    softplus, expit, log_expit, logit, entr, logaddexp, xlogy, xlog1py, rel_entr, kl_div,
+)
 from .special import (
     gamma,
     gammaln,

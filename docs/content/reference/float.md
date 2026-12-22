@@ -21,6 +21,7 @@ from apn_mojo import float  # single-family functions for vmap / lift
 | **Fused multiply-add, neighbors & decimal** | [`fma`](#fma), [`nextafter`](#nextafter), [`ulp_distance`](#ulp_distance), [`spacing`](#spacing), [`shortest_decimal`](#shortest_decimal), [`ShortestDecimal`](#ShortestDecimal) |
 | **Constants** | [`pi`](#pi), [`euler_e`](#euler_e), [`ln2`](#ln2), [`log2_10`](#log2_10), [`euler_gamma`](#euler_gamma), [`catalan`](#catalan) |
 | **Elementary functions** | [`exp`](#exp), [`expm1`](#expm1), [`log`](#log), [`log1p`](#log1p), [`sin`](#sin), [`cos`](#cos), [`sin_cos`](#sin_cos), [`atan2`](#atan2), [`pow`](#pow), [`rootn`](#rootn) ([full table](#api-elementary-functions)) |
+| **Probability and information** | [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
 | **Special functions** | [`gamma`](#gamma), [`gammaln`](#gammaln), [`erf`](#erf), [`ndtr`](#ndtr), [`ndtri`](#ndtri), [`lambertw`](#lambertw), [`zeta`](#zeta), [`hyp2f1`](#hyp2f1) ([full table](#api-special-functions)) |
 
 ## Formats, rounding and traps
@@ -128,6 +129,38 @@ correctly rounded values (128-bit nearest-even by default). `pi` and `ln2` use
 compiled tables up to 4096 bits; other constants and higher precisions compute
 fresh on each call without runtime caching. For interval enclosures of
 constants, see [apn_mojo.ball](ball.md#constants-and-canonical-balls).
+
+## Log probabilities and entropy
+
+All ten functions use natural logarithms and round the final result once.
+For example, in binary64, `expit(100)` rounds to one. Taking its logarithm
+would give zero. With the same context, `log_expit(100)` retains the small
+negative result, about $-3.72 \times 10^{-44}$. See the
+[batch example](batch.md#numpy-style-functions) for both tails.
+
+| Function | Value and boundary behavior |
+|---|---|
+| `logaddexp(x, y)` | Log of the sum of two exponentials. A negative infinity leaves the other argument unchanged. A positive infinity gives positive infinity. |
+| `softplus(x)` | `logaddexp(x, 0)`. At negative infinity the result is positive zero. At positive infinity it is positive infinity. |
+| `expit(x)` | The logistic sigmoid. Either signed zero gives one half. The limits are zero and one. |
+| `log_expit(x)` | Log of the sigmoid. The limits are negative infinity and negative zero. |
+| `logit(p)` | Log odds. Either signed zero gives negative infinity and one gives positive infinity. Both endpoints signal divide-by-zero. Values outside the unit interval signal invalid. |
+| `xlogy(x, y)`, `xlog1py(x, y)` | Multiply `x` by `log(y)` or `log1p(y)`. Either signed zero weight gives positive zero. Otherwise a zero logarithm argument signals divide-by-zero and a negative argument signals invalid. |
+| `entr(x)` | `-x * log(x)`. Zero and one give positive zero. Negative inputs and positive infinity give negative infinity. |
+| `rel_entr(x, y)` | `x * log(x / y)`. A zero weight with nonnegative `y` gives positive zero. |
+| `kl_div(x, y)` | `rel_entr(x, y) - x + y`. A zero weight with nonnegative `y` gives `y`, with positive zero for two zeros. The calculation retains the small result when the weights nearly agree. |
+
+NaN propagates before any zero-weight rule. Invalid operations return NaN
+unless trapped. Multiplying an infinite weight by a zero logarithm is
+invalid. For a finite nonzero weight, a zero logarithm has the usual
+product sign, including the sign of a zero increment in `xlog1py`.
+
+For both divergence functions, equal positive finite weights give positive
+zero. A negative weight or a positive weight against zero gives positive
+infinity without a trap. Two positive infinities signal invalid. A positive
+infinite first weight against a finite reference gives positive infinity.
+For a positive finite first weight against positive infinity, `rel_entr`
+gives negative infinity and `kl_div` gives positive infinity.
 
 ## Special functions
 

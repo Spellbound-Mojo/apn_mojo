@@ -11,6 +11,7 @@ from apn_mojo import (
 from apn_mojo import (
     add, subtract, multiply, divide, reciprocal, maximum, minimum, clip, abs, sqrt, pow_int, floor, ceil,
     trunc, round, conjugate, real, imag, angle, exp, expm1, exp2, log, log1p, log2, log10, sin, cos, tan,
+    softplus, expit, log_expit, logit, entr, logaddexp, xlogy, xlog1py, rel_entr, kl_div,
     sin_cos, atan, asin, acos, atan2, sinh, cosh, tanh, asinh, acosh, atanh, pow, rootn, gamma, gammaln,
     digamma, erf, erfc, erfi, erfinv, expi, ndtr, log_ndtr, ndtri, sici, shichi, fresnel, lambertw, beta,
     betaln, poch, zeta, polygamma, gammainc, gammaincc, hyp1f1, betainc, hyp2f1, comb,
@@ -90,6 +91,11 @@ def test_real_functions() raises:
     _agree(batch.erfi(xs), [erfi(x0), erfi(x1)])
     _agree(batch.erfinv(xs), [erfinv(x0), erfinv(x1)])
     _agree(batch.expi(xs), [expi(x0), expi(x1)])
+    _agree(batch.softplus(xs), [softplus(x0), softplus(x1)])
+    _agree(batch.expit(xs), [expit(x0), expit(x1)])
+    _agree(batch.log_expit(xs), [log_expit(x0), log_expit(x1)])
+    _agree(batch.logit(xs), [logit(x0), logit(x1)])
+    _agree(batch.entr(xs), [entr(x0), entr(x1)])
     _agree(batch.ndtr(xs), [ndtr(x0), ndtr(x1)])
     _agree(batch.log_ndtr(xs), [log_ndtr(x0), log_ndtr(x1)])
     _agree(batch.ndtri(xs), [ndtri(x0), ndtri(x1)])
@@ -127,6 +133,11 @@ def test_two_argument_functions() raises:
     var a = Batch[Float]([a0, a1])
     var x = Batch[Float]([x0, x1])
     _agree(batch.atan2(a, x), [atan2(a0, x0), atan2(a1, x1)])
+    _agree(batch.logaddexp(a, x), [logaddexp(a0, x0), logaddexp(a1, x1)])
+    _agree(batch.xlogy(a, x), [xlogy(a0, x0), xlogy(a1, x1)])
+    _agree(batch.xlog1py(a, x), [xlog1py(a0, x0), xlog1py(a1, x1)])
+    _agree(batch.rel_entr(a, x), [rel_entr(a0, x0), rel_entr(a1, x1)])
+    _agree(batch.kl_div(a, x), [kl_div(a0, x0), kl_div(a1, x1)])
     _agree(batch.beta(a, x), [beta(a0, x0), beta(a1, x1)])
     _agree(batch.betaln(a, x), [betaln(a0, x0), betaln(a1, x1)])
     _agree(batch.poch(a, x), [poch(a0, x0), poch(a1, x1)])
@@ -164,6 +175,8 @@ def test_ball_functions() raises:
     _agree(batch.lambertw(xs), [lambertw(x0), lambertw(x1)])
     _agree(batch.rootn(xs, 3), [rootn(x0, 3), rootn(x1, 3)])
     _agree(batch.pow_int(xs, 3), [pow_int(x0, Integer(3)), pow_int(x1, Integer(3))])
+    _agree(batch.log_expit(xs), [log_expit(x0), log_expit(x1)])
+    _agree(batch.kl_div(xs, _f("2")), [kl_div(x0, _f("2")), kl_div(x1, _f("2"))])
     _agree(batch.atan2(xs, xs), [atan2(x0, x0), atan2(x1, x1)])
     # A ball and a Float give balls.
     _agree(batch.atan2(xs, _f("2")), [atan2(x0, Ball(_f("2"))), atan2(x1, Ball(_f("2")))])

@@ -37,6 +37,19 @@ def test_storage_and_exact_promotion() raises:
     assert_true(singleton[()].same_representation(sin(1, context=c)))
 
 
+def test_sparse_probability_fills_and_zero_weights() raises:
+    var x = SparseBatch[Float](shape=[1000000], fill=Float(0), indices=[3], values=[Float(1)])
+    var p = math.expit(x)
+    assert_true(p.fill_value().value() == Rational(1, 2))
+    assert_equal(p.indices(), [3])
+    assert_equal(math.entr(x).stored_count(), 0)
+    var y = SparseBatch[Float](shape=[1000000], fill=Float(-1), indices=[3], values=[Float(2)])
+    var weighted = math.xlogy(x, y, context=ArithmeticContext(trap_invalid=True))
+    assert_true(weighted.fill_value().value().is_zero())
+    assert_equal(weighted.indices(), [3])
+    assert_true(weighted[3] == float.log(Float(2)))
+
+
 def test_chaining_and_fill_pruning() raises:
     var a = Float.zero()
     var b = Float.zero(negative=True)
@@ -130,6 +143,11 @@ def test_rounded_unary_catalog() raises:
     _check(math.erfi(x), float.erfi(a), float.erfi(b))
     _check(math.erfinv(x), float.erfinv(a), float.erfinv(b))
     _check(math.expi(x), float.expi(a), float.expi(b))
+    _check(math.softplus(x), float.softplus(a), float.softplus(b))
+    _check(math.expit(x), float.expit(a), float.expit(b))
+    _check(math.log_expit(x), float.log_expit(a), float.log_expit(b))
+    _check(math.logit(x), float.logit(a), float.logit(b))
+    _check(math.entr(x), float.entr(a), float.entr(b))
     _check(math.ndtr(x), float.ndtr(a), float.ndtr(b))
     _check(math.log_ndtr(x), float.log_ndtr(a), float.log_ndtr(b))
     _check(math.ndtri(x), float.ndtri(a), float.ndtri(b))

@@ -15,6 +15,7 @@ import re
 import textwrap
 
 from api_docs import balanced_end, split_items
+from math_api.catalog import ADDITIONAL, ROUNDED_UNARY
 
 WIDTH = 80
 SECTIONS = ('Limitations',)
@@ -159,24 +160,6 @@ SIGNATURE_OVERRIDES = {
         '    exact: Bool = True,\n'
         ') -> Lifted'
     ),
-    'apn_mojo.sum_sequential': (
-        'def sum_sequential(\n'
-        '    values: BatchLike,\n'
-        '    *,\n'
-        '    axis: Optional[Axis] = None,\n'
-        '    keepdims: Bool = False,\n'
-        '    context: Optional[Context] = None,\n'
-        ') raises -> BatchOrScalar'
-    ),
-    'apn_mojo.sum_tree': (
-        'def sum_tree(\n'
-        '    values: BatchLike,\n'
-        '    *,\n'
-        '    axis: Optional[Axis] = None,\n'
-        '    keepdims: Bool = False,\n'
-        '    context: Optional[Context] = None,\n'
-        ') raises -> BatchOrScalar'
-    ),
     'apn_mojo.dot_sequential': (
         'def dot_sequential(\n'
         '    a: BatchLike,\n'
@@ -195,23 +178,7 @@ SIGNATURE_OVERRIDES = {
         '    out_shape: Optional[List[Int]] = None,\n'
         ') -> Mapped'
     ),
-    'batch.sparse_map': (
-        'def sparse_map[f](\n'
-        '    source: SparseBatch[T],\n'
-        '    *,\n'
-        '    context: Optional[Context] = None,\n'
-        ') raises -> SparseBatch[R] | SparseMask'
-    ),
     'batch.where': 'def where(condition: Mask, a: BatchOrScalar, b: BatchOrScalar) raises -> Batch[T]',
-    'batch.sum': (
-        'def sum(\n'
-        '    values: BatchLike,\n'
-        '    *,\n'
-        '    axis: Optional[Axis] = None,\n'
-        '    keepdims: Bool = False,\n'
-        '    context: Optional[Context] = None,\n'
-        ') raises -> BatchOrScalar'
-    ),
     'batch.dot': 'def dot(a: BatchLike, b: BatchLike, *, context: Optional[Context] = None) raises -> Scalar',
     'batch.vdot': 'def vdot(a: BatchLike, b: BatchLike, *, context: Optional[Context] = None) raises -> Scalar',
     'batch.arange': (
@@ -235,56 +202,29 @@ SIGNATURE_OVERRIDES = {
     ),
 }
 
-# Compact call signatures for root/batch dispatch tables (avoiding 12-overload walls).
+# Match the generated dispatchers' operand order and keyword-only controls.
+# Store both zeta arities, since q is a mapped operand with no default.
+_MATH_CALLS = {op.name: [(('value',), ())] for op in ROUNDED_UNARY}
+for op in ADDITIONAL:
+    _MATH_CALLS.setdefault(op.name, []).append((op.operands, op.controls))
+
+
+def _math_signatures(name, overloads):
+    calls = []
+    for operands, controls in _MATH_CALLS[name]:
+        args = list(operands)
+        args.extend(c.name for c in controls if c.default is None)
+        keywords = [f'{c.name}={c.default}' for c in controls if c.default is not None]
+        if any(a['name'] == 'context' for ov in overloads for a in ov['args']):
+            keywords.append('context=...')
+        if keywords:
+            args.extend(['*', *keywords])
+        calls.append(f"{name}({', '.join(args)})")
+    return calls
+
+
 TABLE_SIGNATURE_OVERRIDES = {
-    'apn_mojo.abs': 'abs(value, *, context=None)',
-    'apn_mojo.add': 'add(left, right, *, context=None)',
-    'apn_mojo.subtract': 'subtract(left, right, *, context=None)',
-    'apn_mojo.multiply': 'multiply(left, right, *, context=None)',
-    'apn_mojo.divide': 'divide(left, right, *, context=None)',
-    'apn_mojo.reciprocal': 'reciprocal(value, *, context=None)',
-    'apn_mojo.minimum': 'minimum(left, right, *, context=None)',
-    'apn_mojo.maximum': 'maximum(left, right, *, context=None)',
-    'apn_mojo.clip': 'clip(value, a_min, a_max, *, context=None)',
-    'apn_mojo.floor': 'floor(value)',
-    'apn_mojo.ceil': 'ceil(value)',
-    'apn_mojo.trunc': 'trunc(value)',
-    'apn_mojo.round': 'round(value)',
-    'apn_mojo.comb': 'comb(N, k, *, repetition=False)',
-    'apn_mojo.pow': 'pow(base, exponent, *, context=None)',
-    'apn_mojo.pow_int': 'pow_int(value, exponent, *, context=None)',
-    'apn_mojo.rootn': 'rootn(value, n, *, context=None)',
-    'apn_mojo.atan2': 'atan2(y, x, *, context=None)',
-    'apn_mojo.beta': 'beta(a, b, *, context=None)',
-    'apn_mojo.betaln': 'betaln(a, b, *, context=None)',
-    'apn_mojo.poch': 'poch(z, m, *, context=None)',
-    'apn_mojo.polygamma': 'polygamma(n, x, *, context=None)',
-    'apn_mojo.gammainc': 'gammainc(a, x, *, context=None)',
-    'apn_mojo.gammaincc': 'gammaincc(a, x, *, context=None)',
-    'apn_mojo.betainc': 'betainc(a, b, x, *, context=None)',
-    'apn_mojo.hyp1f1': 'hyp1f1(a, b, x, *, context=None)',
-    'apn_mojo.hyp2f1': 'hyp2f1(a, b, c, x, *, context=None)',
-    'apn_mojo.lambertw': 'lambertw(value, k=0, *, context=None)',
-    'apn_mojo.zeta': 'zeta(x, q=1, *, context=None)',
     'apn_mojo.stable_hash': 'stable_hash(x) -> UInt64',
-    'apn_mojo.conjugate': 'conjugate(value)',
-    'apn_mojo.real': 'real(value)',
-    'apn_mojo.imag': 'imag(value)',
-    'apn_mojo.angle': 'angle(value, *, context=None)',
-    'batch.add': 'add(left, right, *, context=None)',
-    'batch.subtract': 'subtract(left, right, *, context=None)',
-    'batch.multiply': 'multiply(left, right, *, context=None)',
-    'batch.divide': 'divide(left, right, *, context=None)',
-    'batch.reciprocal': 'reciprocal(value, *, context=None)',
-    'batch.minimum': 'minimum(left, right, *, context=None)',
-    'batch.maximum': 'maximum(left, right, *, context=None)',
-    'batch.clip': 'clip(value, a_min, a_max, *, context=None)',
-    'batch.abs': 'abs(value, *, context=None)',
-    'batch.pow': 'pow(base, exponent, *, context=None)',
-    'batch.pow_int': 'pow_int(value, exponent, *, context=None)',
-    'batch.rootn': 'rootn(value, n, *, context=None)',
-    'batch.zeta': 'zeta(x, q=1, *, context=None)',
-    'batch.lambertw': 'lambertw(value, k=0, *, context=None)',
     'batch.prod': 'prod(values, *, axis=None, keepdims=False)',
     'batch.min': 'min(values, *, axis=None, keepdims=False)',
     'batch.max': 'max(values, *, axis=None, keepdims=False)',
@@ -375,6 +315,13 @@ TYPE_EXAMPLES = {
     ),
 }
 
+_INFORMATION = (
+    'Probability and information',
+    'Log-space addition, logistic transforms, entropy and divergence using natural logarithms.',
+    ['logaddexp', 'softplus', 'expit', 'log_expit', 'logit',
+     'xlogy', 'xlog1py', 'entr', 'rel_entr', 'kl_div'],
+)
+
 # Task groups for non-detailed functions in each package.
 # Any public function not listed in DETAILED_FUNCTIONS or a group falls into "Other functions".
 FUNCTION_GROUPS = {
@@ -393,6 +340,7 @@ FUNCTION_GROUPS = {
          ['exp', 'expm1', 'exp2', 'log', 'log1p', 'log2', 'log10',
           'sin', 'cos', 'tan', 'sin_cos', 'asin', 'acos', 'atan', 'atan2',
           'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh']),
+        _INFORMATION,
         ('Special functions',
          'SciPy-named special functions for `Float`, `Ball`, and their dense/sparse batches.',
          ['gamma', 'gammaln', 'digamma', 'polygamma', 'beta', 'betaln', 'poch',
@@ -438,6 +386,7 @@ FUNCTION_GROUPS = {
          ['exp', 'expm1', 'exp2', 'log', 'log1p', 'log2', 'log10',
           'sin', 'cos', 'tan', 'sin_cos', 'asin', 'acos', 'atan', 'atan2',
           'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh']),
+        _INFORMATION,
         ('Special functions',
          'Named after `scipy.special`; exact `Integer` and `Rational` inputs are evaluated before rounding.',
          ['gamma', 'gammaln', 'digamma', 'polygamma', 'beta', 'betaln', 'poch',
@@ -485,6 +434,7 @@ FUNCTION_GROUPS = {
          ['exp', 'expm1', 'exp2', 'log', 'log1p', 'log2', 'log10',
           'sin', 'cos', 'tan', 'sin_cos', 'asin', 'acos', 'atan', 'atan2',
           'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh']),
+        _INFORMATION,
         ('Special functions',
          'Enclosing versions of the `scipy.special` real-valued functions.',
          ['gamma', 'gammaln', 'digamma', 'polygamma', 'beta', 'betaln', 'poch',
@@ -524,6 +474,7 @@ FUNCTION_GROUPS = {
          ['exp', 'expm1', 'exp2', 'log', 'log1p', 'log2', 'log10',
           'sin', 'cos', 'tan', 'sin_cos', 'asin', 'acos', 'atan', 'atan2',
           'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh']),
+        _INFORMATION,
         ('Elementwise special functions',
          'Apply `scipy.special` functions across `Float` and `Ball` batches.',
          ['gamma', 'gammaln', 'digamma', 'polygamma', 'beta', 'betaln', 'poch',
@@ -869,12 +820,39 @@ def _type_markdown(package, name, entry, source=''):
     return out
 
 
+def _call_forms(full_name, name, overloads):
+    """Keep distinct call forms when collapsing the type-specific overloads."""
+    if full_name in ('batch.sum', 'apn_mojo.sum_sequential', 'apn_mojo.sum_tree'):
+        # Keep distinct combinations of keywords. Only the flat form accepts a context.
+        labels = {'context': 'context: Context', 'axis': 'axis: Axis', 'keepdims': 'keepdims: Bool = False'}
+        forms = []
+        for ov in overloads:
+            keys = [arg['name'] for arg in ov['args'][1:]]
+            args = ['values: BatchLike']
+            if keys:
+                args.extend(['*', *(labels[k] for k in keys)])
+            result = 'BatchLike' if 'axis' in keys else 'Scalar'
+            forms.append(f"def {name}({', '.join(args)}) raises -> {result}")
+        return '\n'.join(dict.fromkeys(forms)), (
+            'A scalar for the whole batch. With `axis`, the result is a dense or sparse batch '
+            'matching the input storage, with one total per lane.'
+        )
+    if full_name == 'batch.sparse_map':
+        kinds = dict.fromkeys(ov['returns']['type'] for ov in overloads)
+        override = ('def sparse_map[f](source: SparseBatch[T], *, context=...) raises\n'
+                    '    -> ' + ' | '.join(kinds))
+        return override, ('A numeric callback gives one sparse batch, a pair gives two independently '
+                          'compressed batches, and a Boolean callback gives a sparse mask.')
+    return SIGNATURE_OVERRIDES.get(full_name), None
+
+
 def _detailed_function_markdown(package, name, entry, source=''):
-    """Render a flagship/complex function with a single clean signature and clear explanation."""
+    """Explain each distinct way to call a featured function."""
     full_name = f'{package}.{name}'
     overloads = entry['overloads']
     lead = primaries(overloads)[0]
-    sig = SIGNATURE_OVERRIDES.get(full_name, display_signature(lead['signature']))
+    override, result_doc = _call_forms(full_name, name, overloads)
+    sig = override or display_signature(lead['signature'])
     summary = _clean_summary(full_name, lead['summary'])
     description, limits = split_description(lead['description'])
 
@@ -896,7 +874,7 @@ def _detailed_function_markdown(package, name, entry, source=''):
     explicit_params = [
         p for p in lead['parameters']
         if not p['inferred'] and p['description'] and not _PRIVATE.search(p['name'])
-        and (full_name not in SIGNATURE_OVERRIDES or p['name'] in sig_params or ('f' in sig_params and p['name'] == 'function'))
+        and (not override or p['name'] in sig_params or ('f' in sig_params and p['name'] == 'function'))
     ]
     out += _list('Parameters', explicit_params, _parameter)
     visible_args = [a for a in lead['args'] if a['description'] and not a['name'].startswith('__')]
@@ -904,16 +882,18 @@ def _detailed_function_markdown(package, name, entry, source=''):
 
     returns = lead['returns']
     if returns and returns['type'] not in ('', 'None') and returns['doc']:
-        if full_name in SIGNATURE_OVERRIDES and '->' in sig:
+        if result_doc:
+            ret_type = ''
+        elif override and '->' in sig:
             ret_type = sig.rsplit('->', 1)[1].strip()
         else:
             ret_type = public_type(returns['type'])
-        out += ['**Returns**', '', _typed(ret_type, returns['doc']), '']
+        out += ['**Returns**', '', _typed(ret_type, result_doc or returns['doc']), '']
     if lead['raises'] and lead['raises_doc']:
         out += ['**Raises**', '', _typed(lead['error'], lead['raises_doc']), '']
 
     # Show additional overloads only when there are distinct meaningful user forms (not 15 internal vmap dispatchers).
-    if full_name not in SIGNATURE_OVERRIDES and len(overloads) > 1:
+    if not override and len(overloads) > 1:
         seen = {sig}
         rest = []
         for o in overloads:
@@ -933,8 +913,11 @@ def _function_table_row(package, name, entry):
     full_name = f'{package}.{name}'
     overloads = entry['overloads']
     lead = primaries(overloads)[0]
-    sig = TABLE_SIGNATURE_OVERRIDES.get(full_name)
-    if not sig:
+    if package in ('batch', 'apn_mojo') and name in _MATH_CALLS:
+        calls = _math_signatures(name, overloads)
+    elif full_name in TABLE_SIGNATURE_OVERRIDES:
+        calls = [TABLE_SIGNATURE_OVERRIDES[full_name]]
+    else:
         sig = compact_signature(lead['signature'])
         if package == 'apn_mojo' and len(overloads) > 1:
             # Simplify root dispatchers like `sin(value: FloatLike, *, context: Optional[ArithmeticContext] = None) raises -> Float`
@@ -942,9 +925,11 @@ def _function_table_row(package, name, entry):
             sig = re.sub(r':\s*[^,)=]+', '', sig)
             sig = re.sub(r'\s*raises\b.*$', '', sig)
             sig = re.sub(r'\s*->.*$', '', sig)
+        calls = [sig]
+    rendered = ' or '.join(f'`{_escape_table(call)}`' for call in calls)
     summary = _escape_table(_clean_summary(full_name, lead['summary']))
     anchor = f'<span id="{name}" class="api-anchor"></span>'
-    return f'| {anchor}`{name}` | `{_escape_table(sig)}` | {summary} |'
+    return f'| {anchor}`{name}` | {rendered} | {summary} |'
 
 
 def package_markdown(package, api, page_of, source_of=None):

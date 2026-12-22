@@ -22,6 +22,7 @@ from apn_mojo import Batch, SparseBatch, Mask, SparseMask, vmap, batch
 | **Create & combine arrays** | [`zeros`](#zeros), [`ones`](#ones), [`full`](#full), [`arange`](#arange), [`linspace`](#linspace), [`concatenate`](#concatenate), [`stack`](#stack), [`where`](#where) |
 | **Reduce & accumulate** | [`sum`](#sum), [`prod`](#prod), [`dot`](#dot), [`vdot`](#vdot), [`min`](#min), [`max`](#max), [`argmin`](#argmin), [`argmax`](#argmax), [`cumsum`](#cumsum), [`cumprod`](#cumprod) |
 | **Check shapes before calling** | [`shape_size`](#shape_size), [`broadcast_shape`](#broadcast_shape) |
+| **Probability and information** | [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
 | **Elementwise math** | [NumPy-style functions](#numpy-style-functions) & [Function reference](#api-functions) |
 | **Export native arrays & control threads** | [Native values](#native-values), [Threads](#threads) |
 
@@ -30,12 +31,16 @@ from apn_mojo import Batch, SparseBatch, Mask, SparseMask, vmap, batch
 Import `from apn_mojo import batch` for familiar array calls: `batch.exp(xs)`,
 `batch.atan2(ys, xs)`, `batch.where(mask, a, b)`, `batch.zeros[Integer]([2, 3])`,
 and `batch.linspace[Float](0, 1, 5, context=ctx)`. Every elementwise math
-function in the first five rows below is also available directly from `apn_mojo`
+function in the first six rows below is also available directly from `apn_mojo`
 (`exp(value=xs)` and `batch.exp(value=xs)` run the same implementation).
 
 Use `value=` for unary math, `clip`, and `pow_int`, and `left=` / `right=` for
 `add`, `subtract`, `multiply`, `divide`, `minimum`, and `maximum` (positional
 calls work as usual).
+
+A sparse batch of log odds with a zero fill becomes a sparse batch with
+fill `0.5` under `expit`. Use `log_expit` when you need log probabilities.
+The last line of this example keeps the small negative value at 100.
 
 <!-- example: docs/examples/batch_functions.mojo -->
 
@@ -44,6 +49,7 @@ calls work as usual).
 | Arithmetic | `add`, `subtract`, `multiply`, `divide`, `reciprocal`, `maximum`, `minimum`, `clip`, `abs` |
 | Powers and roots | `sqrt`, `pow`, `pow_int`, `rootn` |
 | Elementary | `exp`, `expm1`, `exp2`, `log`, `log1p`, `log2`, `log10`, `sin`, `cos`, `tan`, `sin_cos`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh` |
+| Probability and information | `logaddexp`, `softplus`, `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` |
 | Special | `gamma`, `gammaln`, `digamma`, `polygamma`, `beta`, `betaln`, `poch`, `erf`, `erfc`, `erfi`, `erfinv`, `ndtr`, `log_ndtr`, `ndtri`, `expi`, `sici`, `shichi`, `fresnel`, `lambertw`, `zeta`, `gammainc`, `gammaincc`, `betainc`, `hyp1f1`, `hyp2f1` |
 | Integers and parts | `floor`, `ceil`, `trunc`, `round`, `comb`, `conjugate`, `real`, `imag`, `angle` |
 | Selection | `where` |
@@ -133,6 +139,11 @@ equal-shape `SparseMask` selects a flat sparse vector with `x[mask]`. `dot`,
 `cumsum`, `cumprod`, and `lift` require dense inputs. See
 [Reducing sparse batches](../tutorial/batches.md#reducing-sparse-batches).
 
+For both dense and sparse inputs, `sum`, `sum_sequential` and `sum_tree`
+accept `context=` when you sum the whole batch. When you pass `axis=`,
+the input determines the result format. Use `keepdims=True` with `axis=`
+to retain the reduced dimensions at length one.
+
 ## Mapping functions
 
 `vmap[f]()` lifts a pure Mojo function `f` (named `def` or capture-free lambda)
@@ -186,9 +197,10 @@ thread. See [execution](../architecture/batches.md#flat-and-general-execution).
 
 ### Pinned-compiler limits
 
-`vmap` accepts up to three separate positional arguments (or one flat tuple)
-plus the documented `context=` forms. For more arguments, pack them into a flat
-tuple. Result types must be supported batch element types, `Bool` (producing a
+`vmap` accepts one to four positional arguments or a single flat tuple.
+For example, `vmap[float.hyp2f1]()(a, b, c, x)` maps all four inputs.
+You can also pass `context=` if the function accepts it.
+Result types must be supported batch element types, `Bool` (producing a
 `Mask`), `Optional`, or flat tuples thereof.
 
 ## Native values
@@ -206,6 +218,16 @@ multidimensional):
 - **Complex / ComplexBall batches:** extract `batch.real` and `batch.imag` first.
 
 <!-- example: docs/examples/batch_native.mojo -->
+
+## Export to Numax
+
+With the [optional Numax adapter](https://github.com/Spellbound-Mojo/apn_mojo/tree/main/interop/numax),
+import `to_numax` from `apn_numax`. For a matrix, use
+`to_numax[DType.float64, 2](xs)`. The second parameter gives the number
+of axes. The tensor keeps the dimensions of `xs`, even for a transposed
+view. The adapter copies the data and uses the same conversion rules as
+`to_native`. For a sparse input, set an explicit size limit with
+`to_dense(max_elements=limit)` first.
 
 ## Threads
 

@@ -15,6 +15,7 @@ from a subpackage like `apn_mojo.float` instead.
 | What you want to do | Use |
 |---|---|
 | **Arithmetic & math on scalars or batches** | [`add`](#add), [`subtract`](#subtract), [`multiply`](#multiply), [`divide`](#divide), [`sqrt`](#sqrt), [`exp`](#exp), [`sin`](#sin), [`gamma`](#gamma) |
+| **Probability and information** | [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
 | **Exact / single-rounded totals & dot products** | `sum`, `prod`, `dot`, `vdot`, `min`, `max`, `argmin`, `argmax` ([Reductions](#reductions)) |
 | **Step-by-step rounded sums & dots** | [`sum_sequential`](#sum_sequential), [`sum_tree`](#sum_tree), [`dot_sequential`](#dot_sequential) |
 | **Build custom reductions, scans & outer products** | [`lift`](#lift) ([Lifting binary functions](#lifting-binary-functions)) |
@@ -22,6 +23,20 @@ from a subpackage like `apn_mojo.float` instead.
 | **Control worker threads** | [`set_num_threads`](#set_num_threads), [`get_num_threads`](#get_num_threads) |
 | **Reproducible 64-bit hashes** | [`stable_hash`](#stable_hash) |
 | **Import types & family tools** | [Re-exported from family packages](#api-reexports) |
+
+## Working with log weights
+
+Use `logaddexp(x, y)` to add two weights already stored as logarithms.
+Use `expit(x)` for a probability from log odds and `log_expit(x)` for its
+logarithm. `logit(p)` goes from a probability back to log odds. The
+[Float reference](float.md#log-probabilities-and-entropy) lists boundary
+values and traps. The [Ball reference](ball.md#probability-bounds)
+describes valid intervals.
+
+`entr`, `rel_entr` and `kl_div` return one contribution per element. Use
+`sum` along the desired axis for a total. Each contribution is rounded
+before the reduction when you use `Float`. For an enclosure of the entire
+calculation, use `Ball` inputs.
 
 ## Lifting binary functions
 

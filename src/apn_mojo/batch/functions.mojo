@@ -78,6 +78,30 @@ from ..complex_ball.elementary import (
     atan as _complex_ball_atan, asinh as _complex_ball_asinh, acosh as _complex_ball_acosh,
     atanh as _complex_ball_atanh, sqrt as _complex_ball_sqrt, pow as _complex_ball_pow,
 )
+from ..float.information import (
+    softplus as _float_softplus,
+    expit as _float_expit,
+    log_expit as _float_log_expit,
+    logit as _float_logit,
+    entr as _float_entr,
+    logaddexp as _float_logaddexp,
+    xlogy as _float_xlogy,
+    xlog1py as _float_xlog1py,
+    rel_entr as _float_rel_entr,
+    kl_div as _float_kl_div,
+)
+from ..ball.information import (
+    softplus as _ball_softplus,
+    expit as _ball_expit,
+    log_expit as _ball_log_expit,
+    logit as _ball_logit,
+    entr as _ball_entr,
+    logaddexp as _ball_logaddexp,
+    xlogy as _ball_xlogy,
+    xlog1py as _ball_xlog1py,
+    rel_entr as _ball_rel_entr,
+    kl_div as _ball_kl_div,
+)
 from ..float.special import (
     gamma as _float_gamma, gammaln as _float_gammaln, digamma as _float_digamma, erf as _float_erf,
     erfc as _float_erfc, erfi as _float_erfi, expi as _float_expi, sici as _float_sici,
@@ -1649,6 +1673,111 @@ def fresnel[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _C
     return _real_unary_pair[_float_fresnel, _ball_fresnel](value, context)
 
 
+def softplus[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Compute `log(1 + exp(x))` for each element without forming large exponentials.
+
+    The result keeps the input shape. Sparse inputs keep sparse storage.
+
+    Parameters:
+        V: The inferred dense or sparse batch type.
+
+    Args:
+        value: The real input.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error.
+    """
+    return _real_unary[_float_softplus, _ball_softplus](value, context)
+
+
+def expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Compute the logistic sigmoid `1 / (1 + exp(-x))` elementwise.
+
+    The result keeps the input shape. Sparse inputs keep sparse storage.
+
+    Parameters:
+        V: The inferred dense or sparse batch type.
+
+    Args:
+        value: The log odds.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error.
+    """
+    return _real_unary[_float_expit, _ball_expit](value, context)
+
+
+def log_expit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Compute the natural logarithm of the logistic sigmoid elementwise.
+
+    The result keeps the input shape. Sparse inputs keep sparse storage.
+
+    Parameters:
+        V: The inferred dense or sparse batch type.
+
+    Args:
+        value: The log odds.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error.
+    """
+    return _real_unary[_float_log_expit, _ball_log_expit](value, context)
+
+
+def logit[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Compute the log odds `log(x / (1 - x))` elementwise.
+
+    The result keeps the input shape. Sparse inputs keep sparse storage.
+
+    Parameters:
+        V: The inferred dense or sparse batch type.
+
+    Args:
+        value: The probability.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error.
+    """
+    return _real_unary[_float_logit, _ball_logit](value, context)
+
+
+def entr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
+    """Compute the entropy contribution `-x * log(x)` elementwise.
+
+    The result keeps the input shape. Sparse inputs keep sparse storage.
+
+    Parameters:
+        V: The inferred dense or sparse batch type.
+
+    Args:
+        value: The nonnegative weight.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error.
+    """
+    return _real_unary[_float_entr, _ball_entr](value, context)
+
+
 def ndtr[V: _UnaryBatch, //](value: V, *, context: _ContextOf[V.Element] = _ContextOf[V.Element]()) raises -> _Stored[V, _Mapped[V.Element]]:
     """The standard normal distribution function of every real element or ball, like `scipy.special.ndtr`.
 
@@ -2266,6 +2395,146 @@ def atan2[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Impli
         "For small inputs, convert explicitly with to_dense(max_elements=...)."
     )
     return _real_binary[_float_atan2, _ball_atan2](y, x, context)
+
+
+def logaddexp[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """Add each pair of weights in log space with `log(exp(x) + exp(y))`.
+
+    Operands broadcast across trailing dimensions. Sparse inputs can be
+    combined with scalars or other sparse inputs.
+
+    Parameters:
+        A: The inferred type of `x`.
+        B: The inferred type of `y`.
+
+    Args:
+        x: The first log weight.
+        y: The second log weight.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error or incompatible input shapes.
+    """
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "logaddexp cannot mix SparseBatch and Batch operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_logaddexp, _ball_logaddexp](x, y, context)
+
+
+def xlogy[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """Compute `x * log(y)` for each pair, treating a zero weight as zero.
+
+    Operands broadcast across trailing dimensions. Sparse inputs can be
+    combined with scalars or other sparse inputs.
+
+    Parameters:
+        A: The inferred type of `x`.
+        B: The inferred type of `y`.
+
+    Args:
+        x: The multiplier.
+        y: The logarithm argument.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error or incompatible input shapes.
+    """
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "xlogy cannot mix SparseBatch and Batch operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_xlogy, _ball_xlogy](x, y, context)
+
+
+def xlog1py[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """Compute `x * log(1 + y)` for each pair, retaining small increments.
+
+    Operands broadcast across trailing dimensions. Sparse inputs can be
+    combined with scalars or other sparse inputs.
+
+    Parameters:
+        A: The inferred type of `x`.
+        B: The inferred type of `y`.
+
+    Args:
+        x: The multiplier.
+        y: The increment to one.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error or incompatible input shapes.
+    """
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "xlog1py cannot mix SparseBatch and Batch operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_xlog1py, _ball_xlog1py](x, y, context)
+
+
+def rel_entr[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """Compute the relative entropy term `x * log(x / y)` elementwise.
+
+    Operands broadcast across trailing dimensions. Sparse inputs can be
+    combined with scalars or other sparse inputs.
+
+    Parameters:
+        A: The inferred type of `x`.
+        B: The inferred type of `y`.
+
+    Args:
+        x: The observed weight.
+        y: The reference weight.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error or incompatible input shapes.
+    """
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "rel_entr cannot mix SparseBatch and Batch operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_rel_entr, _ball_rel_entr](x, y, context)
+
+
+def kl_div[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](x: A, y: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:
+    """Compute the divergence term `x * log(x / y) - x + y` elementwise.
+
+    Operands broadcast across trailing dimensions. Sparse inputs can be
+    combined with scalars or other sparse inputs.
+
+    Parameters:
+        A: The inferred type of `x`.
+        B: The inferred type of `y`.
+
+    Args:
+        x: The observed weight.
+        y: The reference weight.
+        context: The scalar context for each element. Exact inputs require one.
+
+    Returns:
+        A batch of rounded values or enclosing balls.
+
+    Raises:
+        On a scalar error or incompatible input shapes.
+    """
+    comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
+        "kl_div cannot mix SparseBatch and Batch operands. "
+        "For small inputs, convert explicitly with to_dense(max_elements=...)."
+    )
+    return _real_binary[_float_kl_div, _ball_kl_div](x, y, context)
 
 
 def beta[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, //](a: A, b: B, *, context: _ContextOf[_Pair[A, B]] = _ContextOf[_Pair[A, B]]()) raises -> _Result[_Pair[A, B], A, B]:

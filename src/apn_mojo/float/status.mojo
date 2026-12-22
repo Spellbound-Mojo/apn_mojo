@@ -12,6 +12,7 @@ struct NumericStatus(Equatable, ImplicitlyCopyable, Writable):
     var _direction: Int
 
     def __init__(out self):
+        """Start with all flags clear."""
         self._flags = 0
         self._direction = 0
 
@@ -23,21 +24,27 @@ struct NumericStatus(Equatable, ImplicitlyCopyable, Writable):
         return result
 
     def inexact(self) -> Bool:
+        """Return whether the operation lost precision."""
         return Bool(self._flags & 1)
 
     def underflow(self) -> Bool:
+        """Return whether the operation signaled underflow."""
         return Bool(self._flags & 2)
 
     def overflow(self) -> Bool:
+        """Return whether the operation signaled overflow."""
         return Bool(self._flags & 4)
 
     def divide_by_zero(self) -> Bool:
+        """Return whether the operation signaled division by zero."""
         return Bool(self._flags & 8)
 
     def invalid(self) -> Bool:
+        """Return whether the operation signaled an invalid operation."""
         return Bool(self._flags & 16)
 
     def direction(self) -> StaticString:
+        """Report where the rounded value lies relative to the exact result, or `unordered`."""
         if self._direction == -1:
             return "below"
         if self._direction == 0:
@@ -47,6 +54,7 @@ struct NumericStatus(Equatable, ImplicitlyCopyable, Writable):
         return "unordered"
 
     def clear(mut self):
+        """Clear every flag and reset the rounding direction to exact."""
         self = Self()
 
     def __eq__(self, other: Self) -> Bool:
@@ -55,6 +63,7 @@ struct NumericStatus(Equatable, ImplicitlyCopyable, Writable):
         )
 
     def write_to(self, mut writer: Some[Writer]):
+        """Write the flags and the rounding direction."""
         writer.write(
             "NumericStatus(inexact=",
             self.inexact(),

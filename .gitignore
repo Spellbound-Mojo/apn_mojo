@@ -1,6 +1,7 @@
 # pixi environments
 .pixi/*
 !.pixi/config.toml
+interop/numax/.pixi/
 
 # Generated validation evidence and Python runner cache.
 build/
