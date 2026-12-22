@@ -1,4 +1,4 @@
-"""Time sparse Integer addition with equal, nearly equal and disjoint positions."""
+"""Time sparse Integer addition with shared, equal, nearly equal and disjoint positions."""
 
 from std.sys import argv
 from std.testing import assert_equal
@@ -23,7 +23,9 @@ def _time(
 def main() raises:
     set_num_threads(Int(argv()[1]))
     var samples = Int(argv()[2])
-    var n = 65536
+    var n = Int(argv()[3]) if len(argv()) > 3 else 65536
+    if n < 2 or n > Int.max // 3:
+        raise Error("The stored count must be between 2 and Int.max // 3.")
     var left = List[Int](capacity=n)
     var right = List[Int](capacity=n)
     for i in range(n):
@@ -31,9 +33,11 @@ def main() raises:
         right.append(i * 3 + 1)
     var values = List[Integer](length=n, fill=2)
     var x = SparseBatch[Integer](shape=[3 * n], fill=0, indices=left, values=values)
+    var independent = SparseBatch[Integer](shape=x.shape(), fill=0, indices=left, values=values)
     var y = SparseBatch[Integer](shape=x.shape(), fill=1, indices=right, values=values)
     left[n - 1] += 1
     var z = SparseBatch[Integer](shape=x.shape(), fill=1, indices=left, values=values)
     _time("equal", x, x, n, 4, 0, samples)
+    _time("independent", x, independent, n, 4, 0, samples)
     _time("near", x, z, n + 1, 4, 2, samples)
     _time("disjoint", x, y, 2 * n, 3, 2, samples)

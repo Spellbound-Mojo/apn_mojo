@@ -443,11 +443,12 @@ pruning logic stay independent of the row format.
 
 ### Reproduce the addition comparison
 
-The [addition driver](add.mojo) uses 65,536 Integer exceptions per input.
-The first operand stores every third position. The second has identical
-positions, moves just its last position forward by one, or moves them all
-forward by one. Each call checks the output count and two values outside
-the timed interval. Run from the project root on idle Linux CPUs.
+The [addition driver](add.mojo) defaults to 65,536 Integer exceptions per
+input. The first operand stores every third position. The `equal` case adds
+the operand to itself. The `independent` case constructs a second operand
+with the same positions. The other cases move the last position or all
+positions forward by one. Each call checks the output count and two values
+outside the timed interval. Run from the project root on idle Linux CPUs.
 
 ```bash
 out=build/sparse_add
@@ -468,6 +469,9 @@ CPU=2 CPUS=0-3 python3 experiments/sparse_layouts/add_report.py \
 ```
 
 The [report](add_report.py) rotates executable order in both directions.
+Pass `--stored 65535` or `--stored 65537` to check either side of the block
+boundary. Build all executables with the same driver. Earlier results
+used the three cases that predate `independent`.
 With three versions each median includes 120 calls per case, discarding
 two warmups per run. The first revision always allocated rows. The second
 introduced coordinate sharing and checked the layout at each position.
@@ -665,6 +669,67 @@ flat. These are medians of trial medians in milliseconds.
 | Last position differs | 2.754 | 2.816 | 1.947 | 2.095 |
 | Disjoint | 4.340 | 4.319 | 2.931 | 3.027 |
 
-The earlier prototype lost time when pruning began late. The final
-collector fixes that case and keeps the large single-block improvements.
-The extra work or code growth affecting addition still needs isolation.
+### Follow-up at the Integer block boundary
+
+On an Intel Core i9-9980HK running Linux x86-64 and locked Mojo 1.3.0,
+the original driver reproduced a smaller one-worker slowdown for
+self-addition from `ec5d85f` to `d901610` (828 to 848 µs). In a separate
+instrumented build the median alignment time rose from 0.41 to 12.70 µs.
+The bulk comparison scanned all 65,536 positions even for `x + x`.
+Checking the shared coordinate owner first avoids that scan. Two distinct
+owners still need the full equality check.
+
+With one representative fill, 65,536 exceptions require 65,537 evaluations.
+The first block can hold the entire result once the fill is removed. The
+collector reuses that buffer and appends the final coordinate only if
+the last result survives pruning. This also helps independent inputs.
+
+The following comparison uses `d901610` and the revised implementation,
+with the four-case driver built against each source tree. Timings are
+medians of trial medians in microseconds on CPU 2. Each of 16 pairs
+alternated executable order, discarding two warmups and timing 20 calls
+per case. No compilation ran during this comparison.
+
+| Positions (65,536 per operand) | Before | After | Faster pairs |
+|---|---:|---:|---:|
+| Same operand | 825.58 | 780.22 | 15/16 |
+| Independent, identical positions | 838.01 | 798.95 | 14/16 |
+| Last position differs | 1,440.97 | 1,442.69 | 8/16 |
+| Disjoint | 2,222.49 | 2,224.60 | 6/16 |
+
+The original three-case driver also improved one-worker self-addition,
+from 862 to 803 µs in 12 pairs, with all 12 faster. Its nearly equal
+and disjoint medians rose about 2.4%, with six and seven faster pairs
+respectively. Median changes within pairs were +0.6% and −0.4%.
+
+On CPUs 2–5 with four workers, the four-case driver improved self-addition
+in 12 of 16 pairs, independent inputs and nearly equal positions in 11
+each, and disjoint inputs in seven. Sampled CPU 2 frequencies ranged from
+1.4 to 4.5 GHz during these runs. Four-worker timing varied too much to
+give a reliable speedup estimate.
+
+The stripped addition and collection drivers stayed at 129,456 and
+2,685,360 bytes respectively. GNU `size` reported 548 more bytes of
+text for the original three-case addition driver and 1,496 more for
+collection.
+
+The first version also sent complete one-block outputs through the prefix
+collector. It cut one-worker self-addition time by 14%, but four-worker
+`clip` slowed by 6–8% at 65,535 and 65,537 entries. Keeping the direct
+copy for complete blocks left a 5.5% gain for self-addition.
+
+The final `clip` run used eight alternating pairs with two warmups and
+20 timed calls. At 65,536 entries one-worker sparse and mixed bounds
+improved in every pair, from 858 to 819 µs and 809 to 772 µs. Both
+four-worker cases improved in seven pairs. At 65,535 and 65,537 entries
+the median of the within-pair changes was within 0.6% of baseline for
+one worker and 1.8% for four. Pairing matters here. At 65,535 entries
+the four-worker baseline alone ranged from 403 to 1,394 µs for sparse
+bounds. In the separate six-pair mixed case that prunes only the final
+exception, one-worker time fell from 1,978 to 1,950 µs. Four-worker time
+rose from 2,199 to 2,247 µs, with only one faster pair.
+
+To measure peak allocation, run `./memory 1 2 clip 65536` in each collection
+build directory. Sparse and mixed bounds both fell from 2,621,480 to
+1,573,088 peak requested bytes. Retained storage stayed at 1,573,080 bytes.
+The peaks at 65,535 and 65,537 entries were unchanged.

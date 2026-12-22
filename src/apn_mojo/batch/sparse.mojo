@@ -670,6 +670,12 @@ def _retain_prefix[R: _BatchElement & ImplicitlyCopyable & Deinitable](
         out_data.indices = indices.copy()
         out_data.values = block^
         return
+    if start == 0 and block.capacity() >= len(indices):
+        # Removing the fill can leave room for the last exception. Keep
+        # the value buffer and publish only the positions already retained.
+        out_data.values = block^
+        _flush_prefix(out_data, blocks, indices, len(out_data.values))
+        return
     blocks.append(block^)
     var retained = end - Int(end > gap)
     if retained > len(indices) // 2:

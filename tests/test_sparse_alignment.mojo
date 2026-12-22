@@ -249,6 +249,35 @@ def test_alignment_checks_the_last_coordinate_in_full() raises:
     assert_equal(result[high + 55], Integer(3))
 
 
+def test_addition_reuses_the_fill_slot_for_the_last_exception() raises:
+    # One full block of exceptions plus the representative fill. A reshape
+    # shares coordinates, while a newly constructed operand owns its own.
+    comptime n = 1_048_576 // size_of[Integer]()
+    var indices = List[Int](capacity=n)
+    for i in range(n):
+        indices.append(2 * i)
+    var values = List[Integer](length=n, fill=2)
+    var large = Integer(1) << 128
+    values[n - 1] = large
+    var x = SparseBatch[Integer](shape=[2 * n], fill=1, indices=indices, values=values)
+    var view = x.reshape([1, 2 * n])
+    var other = SparseBatch[Integer](shape=view.shape(), fill=1, indices=indices, values=values)
+    var old = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            for operand in [view, other]:
+                var result = math.add(x, operand)
+                assert_equal(result.shape(), view.shape())
+                assert_equal(result.indices(), indices)
+                assert_equal(result[0, 1], Integer(2))
+                assert_equal(result[0, 2 * n - 4], Integer(4))
+                assert_equal(result[0, 2 * n - 2], large + large)
+                assert_equal(x[2 * n - 2], large)
+    finally:
+        set_num_threads(old)
+
+
 def test_clip_collection_across_the_block_boundary() raises:
     comptime limit = 1_048_576 // size_of[Integer]()
     var old = get_num_threads()

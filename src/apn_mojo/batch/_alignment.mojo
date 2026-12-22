@@ -180,7 +180,10 @@ struct _Alignment[width: Int](Copyable, _ElementErrors):
 
         # Equal flat positions imply equal view slots only without expansion.
         if column and self.shared:
-            self.shared = data.size == self.size and _same_indices(self.first[].indices, data.indices())
+            self.shared = data.size == self.size and (
+                self.first.ptr() == data.points.ptr()
+                or _same_indices(self.first[].indices, data.indices())
+            )
 
     def merge(
         mut self, column: Int, shape: List[Int], size: Int, indices: List[Int],

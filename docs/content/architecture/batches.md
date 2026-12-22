@@ -119,13 +119,17 @@ The limit excludes heap storage owned by the numbers, the coordinate plan
 and the output lists. A fully explicit input lets the collector reserve
 the exact output length.
 
-When a scalar output with a fill fits in one block and every exception
-survives pruning, the collector removes the fill slot and transfers the
-block's value list directly to the result. It copies the sorted positions
-in view order. The value list can retain one spare slot for the removed
-fill. If pruning begins partway through a block, the collector copies
-the known surviving prefix once and resumes comparison after the first
-rejected exception. The representative fill never counts as an exception.
+When every exception in the first scalar block survives pruning and the
+value list has room for all input exceptions, the collector transfers
+that list directly to the result. It removes the representative fill if
+present and copies the retained positions in view order. When the fill
+pushes just the last exception into a second block, the freed slot can
+hold that exception. The collector appends its position only if the
+exception survives pruning. Otherwise the slot stays spare.
+
+If pruning begins partway through a block, the collector copies the known
+surviving prefix once and resumes comparison after the first rejected
+exception. The representative fill never counts as an exception.
 
 For a scalar output spanning several blocks, a long prefix can survive
 pruning intact. The collector takes ownership of these blocks and uses
@@ -197,9 +201,10 @@ the checked output length and writes the positions and values directly.
 
 When every sparse operand already has the output size and the same sorted
 positions, the plan shares the first input's coordinates and first gap.
-The planner compares the lengths and then the contiguous integer buffers.
-Only equality matters. The incoming positions and each intermediate union
-use the same check. The plan needs no merged index or slot rows when all
+Operands that share the same coordinate owner need no scan. For separate
+buffers the planner checks lengths and then compares the contiguous
+integers in bulk. It uses the same bulk comparison when merging positions
+into an intermediate union. The plan needs no merged index or slot rows when all
 positions agree. The exception at ordinal `i` uses
 slot `i` in each input view. Each view resolves its own slot to a value,
 so a transpose can share the positions even if its value order differs.
