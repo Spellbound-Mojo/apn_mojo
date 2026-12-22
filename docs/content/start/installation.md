@@ -2,8 +2,9 @@
 
 ## Supported platforms
 
-For **Mojo 1.3.0**, [work from a checkout](#work-from-a-checkout) of the
-`nightly` branch. Its lockfile pins the stable compiler and dependencies.
+For **Mojo 1.3.0**, [work from a checkout](#work-from-a-checkout) of
+APN Mojo 1.0.3. Its lockfile pins the stable compiler and dependencies.
+For Mojo 1.2.x, [install the 1.0.2 package](#install-the-package).
 [Pixi](https://pixi.sh/) installs the compiler and dependencies for
 Linux x86-64 and macOS on Apple silicon. Check the
 [Mojo system requirements](https://docs.modular.com/mojo/requirements/)
@@ -14,7 +15,7 @@ for operating-system and toolchain prerequisites.
 Install Pixi, clone the repository, and enter the project directory:
 
 ```sh
-git clone --branch nightly https://github.com/Spellbound-Mojo/apn_mojo.git
+git clone https://github.com/Spellbound-Mojo/apn_mojo.git
 cd apn_mojo
 pixi install --locked
 pixi run --locked mojo --version
@@ -27,6 +28,34 @@ fixed to `pixi.lock`, and `-I src` tells Mojo where to find the library. The
 last command runs the following program.
 
 <!-- example: docs/examples/first_integer.mojo -->
+
+## Upgrading from 1.0.2
+
+Rebuild your program with Mojo 1.3.0. If you previously installed the
+1.0.2 package, use a fresh checkout and its locked environment to avoid
+loading a package compiled for Mojo 1.2.
+
+APN Mojo 1.0.3 changes some public names. Update imports as well as calls.
+
+| In 1.0.2 | In 1.0.3 |
+|---|---|
+| `union(a, b)` or `ball.union(a, b)` | `hull(a, b)` or `ball.hull(a, b)` |
+| `complex_ball.union(a, b)` | `complex_ball.hull(a, b)` |
+| `batch.sin(values=x)` | `batch.sin(value=x)` |
+| `batch.add(a=x, b=y)` | `batch.add(left=x, right=y)` |
+
+Elementwise functions now use the same argument names for scalars and
+batches. You can import `sin` or `add` directly from `apn_mojo` and use the
+same call for a scalar, a dense `Batch`, or a `SparseBatch`. A length-one
+vector broadcasts across compatible operands. Selection masks still need
+to match the selected shape.
+
+[Sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value)
+store a fill value and the entries that differ from it. For example,
+applying `exp` to a sparse batch with a zero fill gives a sparse result
+with a fill of one. Convert explicitly before mixing dense and sparse
+batches in one call. See [errors and recovery](../tutorial/errors.md)
+for handling shape and conversion errors by type.
 
 ## Run your own program
 

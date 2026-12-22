@@ -13,10 +13,10 @@ Python.
 ![Mojo 1.3.0](https://img.shields.io/badge/Mojo-1.3.0-orange)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)
 
-The `nightly` branch pins **Mojo 1.3.0** from Modular's stable channel
-for Linux and macOS. See the
-[installation guide](docs/content/start/installation.md) for system requirements
-and [support and limitations](docs/content/guides/status.md) for library boundaries.
+**APN Mojo 1.0.3** pins **Mojo 1.3.0** from Modular's stable channel
+for Linux x86-64 and macOS on Apple silicon. See
+[what changed in 1.0.3](docs/content/start/installation.md#upgrading-from-102)
+for sparse batches and changes to function names and keyword arguments.
 
 ## Getting started
 
@@ -26,7 +26,7 @@ checkout. If you use Mojo 1.2.x, follow the
 for APN Mojo 1.0.2.
 
 ```sh
-git clone --branch nightly https://github.com/Spellbound-Mojo/apn_mojo.git
+git clone https://github.com/Spellbound-Mojo/apn_mojo.git
 cd apn_mojo
 pixi install --locked
 pixi run --locked mojo --version

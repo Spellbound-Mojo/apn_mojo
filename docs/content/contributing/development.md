@@ -21,7 +21,9 @@ the cap. The benchmark report uses Linux CPU affinity controls.
 
 ## Mojo 1.3 migration
 
-The `nightly` branch targets the [Mojo 1.3.0 release](https://mojolang.org/releases/v1.3.0/).
+APN Mojo 1.0.3 targets the [Mojo 1.3.0 release](https://mojolang.org/releases/v1.3.0/).
+See [upgrading from 1.0.2](../start/installation.md#upgrading-from-102)
+for changes to public calls.
 Resolve the lockfile for both Linux x86-64 and macOS ARM64 and verify
 each platform separately.
 
@@ -66,18 +68,19 @@ precompilation. Ownership changes also need focused AddressSanitizer checks.
 Run numerical reference comparisons and representative benchmarks to check
 compiler changes to arithmetic and code generation.
 
-On Linux x86-64, Mojo 1.3.0 passed all 289 scenarios across 26 suites at
-`-O3` with `--Werror` and floating-point contraction disabled.
-`test_apn.mojo` compiled directly against the source. Grouped drivers
-called the other suites' entry points against the precompiled package.
-All 64 scenarios in `execution`, `mask_layout`, `vmap_results`,
-`batch_refinements`, `lift_inputs`, `errors`, `float_utilities` and
-`batch_json` also passed under AddressSanitizer at `-O1`.
+For 1.0.3, all 555 numerical cases passed on Linux x86-64 and macOS
+ARM64. The macOS run checked each result against both the Linux output
+and independent references. All 400 tests in 35 suites passed on macOS
+at `-O3` with `--Werror` and floating-point contraction disabled. The core
+suite used the source directly and the other suites used the precompiled
+package. All 71 documentation programs produced the expected output.
 
-All 555 numerical comparisons agreed with the reference backends, and all
-70 documentation programs produced the expected output. Package
-precompilation, a standalone example using the package, API extraction
-and the strict documentation audit also passed.
+On macOS with Apple Clang 21, Mojo 1.3.0 requests the LLVM AddressSanitizer
+symbol `__asan_version_mismatch_check_v8`. If linking fails on that symbol,
+use LLVM's matching sanitizer runtime for the instrumented builds. The
+1.0.3 checks used conda-forge's `compiler-rt23_osx-arm64` 23.1.7 in a
+separate environment and passed its Clang resource directory to `cc` with
+`-resource-dir`. All 118 focused tests passed at `-O1 --sanitize=address`.
 
 ## Repository layout
 
