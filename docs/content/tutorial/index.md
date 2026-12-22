@@ -19,8 +19,7 @@ pixi run --locked mojo run -I src --Werror docs/examples/first_integer.mojo
 ```
 
 Run any example from the repository root with
-`pixi run --locked mojo run -I src docs/examples/<name>.mojo` (or without
-`-I src` if you installed the package).
+`pixi run --locked mojo run -I src docs/examples/<name>.mojo`.
 
 ## Pick a learning path
 

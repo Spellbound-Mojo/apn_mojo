@@ -19,11 +19,9 @@ The `test` and `docs-test` runners use `systemd` or `prlimit` on Linux to
 enforce a 12 GB compiler memory cap. On macOS they warn and run without
 the cap. The benchmark report uses Linux CPU affinity controls.
 
-## Mojo 1.3 migration
+## Mojo 1.3 notes
 
 APN Mojo 1.0.3 targets the [Mojo 1.3.0 release](https://mojolang.org/releases/v1.3.0/).
-See [upgrading from 1.0.2](../start/installation.md#upgrading-from-102)
-for changes to public calls.
 Resolve the lockfile for both Linux x86-64 and macOS ARM64 and verify
 each platform separately.
 

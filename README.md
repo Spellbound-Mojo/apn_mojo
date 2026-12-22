@@ -13,16 +13,11 @@ reductions, running scans, and outer products with `lift`.
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)
 
 **APN Mojo 1.0.3** targets **Mojo 1.3.0** on Linux x86-64 and Apple Silicon
-macOS. Upgrading from 1.0.2? See
-[what changed in 1.0.3](docs/content/start/installation.md#upgrading-from-102)
-for sparse batches and renamed functions/arguments.
+macOS.
 
 ## Quick start
 
-For **Mojo 1.3.0**, clone the repo and use [Pixi](https://pixi.sh/) with the
-locked environment (for Mojo 1.2.x, see
-[package installation](docs/content/start/installation.md#install-the-package)
-for APN Mojo 1.0.2):
+Clone the repo and install the pinned [Pixi](https://pixi.sh/) environment:
 
 ```sh
 git clone https://github.com/Spellbound-Mojo/apn_mojo.git
@@ -159,7 +154,7 @@ pixi run --locked -e docs docs-serve
 
 | Page | What it covers |
 |---|---|
-| [Installation](docs/content/start/installation.md) | Pixi setup, Mojo 1.3 checkout, Mojo 1.2 package, and 1.0.3 upgrade notes |
+| [Installation](docs/content/start/installation.md) | Pixi setup, running programs, tests, and examples |
 | [Quick reference](docs/content/guides/quick-reference.md) | One-page cheat sheet of everyday calls, contexts, batches, and gotchas |
 | [Tutorials (1–9)](docs/content/tutorial/index.md) | Hands-on walkthroughs for every number type, batches, `vmap`/`lift`, errors, and JSON |
 | [Precision and accuracy](docs/content/guides/precision.md) | Choosing bit widths, avoiding cancellation, and certifying decimal digits |
