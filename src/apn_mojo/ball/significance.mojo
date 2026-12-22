@@ -95,9 +95,10 @@ def radius_for_relative_digits(midpoint: Float, digits: Float) raises -> Float:
 
 
 def propagation_bound[function: StaticString](midpoint: Float, radius: Float) raises -> Float:
-    """The propagation term `P_f(m, r)` of the ball function `f` (Appendix
-    E.11): the bound a ball `[m +/- r]` adds to the radius of `f`'s kernel at
-    m, rounded up to the 30-bit radius format.
+    """Compute the radius propagation bound `P_f(m, r)` for a supported elementary function `f`.
+
+    Returns the error term that a ball `[m +/- r]` adds to the radius of `f`'s
+    midpoint kernel, rounded upward to the 30-bit radius format.
 
     | f | P |
     |---|---|

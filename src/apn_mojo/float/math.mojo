@@ -450,9 +450,10 @@ def minimum(left: _FloatArgument, right: _FloatArgument, *, context: Optional[Ar
 
 
 def clip(value: _FloatArgument, a_min: _FloatArgument, a_max: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
-    """`value` limited to `[a_min, a_max]`: `minimum(maximum(value, a_min),
-    a_max)` (numpy's `clip`), with both choices exact and one rounding; NaN
-    in any operand gives NaN.
+    """Clamp `value` to `[a_min, a_max]` with a single rounding (like `numpy.clip`).
+
+    Evaluates `minimum(maximum(value, a_min), a_max)` exactly before rounding
+    once; NaN in any operand returns NaN.
 
     Args:
         value: The operand.

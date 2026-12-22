@@ -51,7 +51,7 @@ struct ExactComplex(Equatable, Hashable, ImplicitlyCopyable, Writable):
         Rational text such as `-3/4`.
 
         Args:
-            text: The text.
+            text: Exact complex text in the form `"ExactComplex(re, im)"`.
 
         Raises:
             When the text is not in that form or a part is not a fraction.

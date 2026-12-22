@@ -309,8 +309,8 @@ def pow(base: Complex, exponent: Complex, *, context: _ComplexContextArgument = 
     and `(-2)**0.5 = +0 + sqrt(2) i`, come out exactly.
 
     Args:
-        base: The base.
-        exponent: The exponent.
+        base: Complex base value.
+        exponent: Complex exponent value.
         context: An `ArithmeticContext` for both parts or a `ComplexContext`
             for each; by default the base's part formats.
 

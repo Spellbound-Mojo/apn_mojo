@@ -36,7 +36,7 @@ def contains_zero(ball: ComplexBall) raises -> Bool:
     """Whether the rectangle contains 0.
 
     Args:
-        ball: The ball.
+        ball: Complex rectangle to check for zero.
 
     Returns:
         True when both parts contain 0.
@@ -105,7 +105,7 @@ def to_complex_if_certain(ball: ComplexBall, *, context: Optional[ComplexContext
     one: each part rounded in its own context.
 
     Args:
-        ball: The ball.
+        ball: Complex rectangle to certify into a single rounded `Complex`.
         context: The component formats, rounding modes and traps; by default
             each part's midpoint format, rounded to nearest-even.
 

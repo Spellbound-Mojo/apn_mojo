@@ -107,7 +107,7 @@ struct Integer(
         """An Integer from a native `Int`; `Integer()` is zero.
 
         Args:
-            value: The value.
+            value: Initial native integer (defaults to `0`).
         """
         self._storage = Self._Storage(Int64(value))
 

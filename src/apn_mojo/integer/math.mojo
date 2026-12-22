@@ -371,7 +371,7 @@ def pow_mod(
     time: do not use it on secret operands.
 
     Args:
-        base: The base.
+        base: Integer base to exponentiate modulo `modulus`.
         exponent: The exponent; negative requires an inverse.
         modulus: The nonzero modulus.
 
@@ -539,7 +539,7 @@ def floor(value: Integer) raises -> Integer:
         value: The operand.
 
     Returns:
-        The value.
+        An equal copy of `value`.
 
     Raises:
         Only on a checked size error.
@@ -554,7 +554,7 @@ def ceil(value: Integer) raises -> Integer:
         value: The operand.
 
     Returns:
-        The value.
+        An equal copy of `value`.
 
     Raises:
         Only on a checked size error.
@@ -569,7 +569,7 @@ def trunc(value: Integer) raises -> Integer:
         value: The operand.
 
     Returns:
-        The value.
+        An equal copy of `value`.
 
     Raises:
         Only on a checked size error.
@@ -584,7 +584,7 @@ def round(value: Integer) raises -> Integer:
         value: The operand.
 
     Returns:
-        The value.
+        An equal copy of `value`.
 
     Raises:
         Only on a checked size error.

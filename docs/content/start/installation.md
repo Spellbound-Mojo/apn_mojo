@@ -2,17 +2,17 @@
 
 ## Supported platforms
 
-For **Mojo 1.3.0**, [work from a checkout](#work-from-a-checkout) of
-APN Mojo 1.0.3. Its lockfile pins the stable compiler and dependencies.
-For Mojo 1.2.x, [install the 1.0.2 package](#install-the-package).
-[Pixi](https://pixi.sh/) installs the compiler and dependencies for
-Linux x86-64 and macOS on Apple silicon. Check the
-[Mojo system requirements](https://docs.modular.com/mojo/requirements/)
-for operating-system and toolchain prerequisites.
+APN Mojo 1.0.3 targets **Mojo 1.3.0** on Linux x86-64 and Apple Silicon macOS.
+For Mojo 1.3.0, [work from a source checkout](#work-from-a-checkout) using the
+locked Pixi environment. If you are on Mojo 1.2.x,
+[install the 1.0.2 package](#install-the-package) instead.
+
+Check the [Mojo system requirements](https://docs.modular.com/mojo/requirements/)
+for OS prerequisites.
 
 ## Work from a checkout
 
-Install Pixi, clone the repository, and enter the project directory:
+Install [Pixi](https://pixi.sh/), clone the repository, and verify your setup:
 
 ```sh
 git clone https://github.com/Spellbound-Mojo/apn_mojo.git
@@ -22,20 +22,19 @@ pixi run --locked mojo --version
 pixi run --locked mojo run -I src --Werror docs/examples/first_integer.mojo
 ```
 
-Run the documentation's commands from the checkout root, which contains
-`pixi.toml`. `--locked` keeps dependency versions
-fixed to `pixi.lock`, and `-I src` tells Mojo where to find the library. The
-last command runs the following program.
+Run commands from the checkout root (where `pixi.toml` lives). `--locked` pins
+the compiler and dependencies to `pixi.lock`, and `-I src` tells Mojo where to
+find `apn_mojo`. That last command runs this program:
 
 <!-- example: docs/examples/first_integer.mojo -->
 
 ## Upgrading from 1.0.2
 
-Rebuild your program with Mojo 1.3.0. If you previously installed the
-1.0.2 package, use a fresh checkout and its locked environment to avoid
-loading a package compiled for Mojo 1.2.
+Rebuild your code with Mojo 1.3.0 in a fresh checkout environment so you don't
+pick up a package compiled for Mojo 1.2.
 
-APN Mojo 1.0.3 changes some public names. Update imports as well as calls.
+APN Mojo 1.0.3 renames a few public symbols and keyword arguments for
+consistency across scalars and batches:
 
 | In 1.0.2 | In 1.0.3 |
 |---|---|
@@ -44,75 +43,66 @@ APN Mojo 1.0.3 changes some public names. Update imports as well as calls.
 | `batch.sin(values=x)` | `batch.sin(value=x)` |
 | `batch.add(a=x, b=y)` | `batch.add(left=x, right=y)` |
 
-Elementwise functions now use the same argument names for scalars and
-batches. You can import `sin` or `add` directly from `apn_mojo` and use the
-same call for a scalar, a dense `Batch`, or a `SparseBatch`. A length-one
-vector broadcasts across compatible operands. Selection masks still need
-to match the selected shape.
+What else is new in 1.0.3:
 
-[Sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value)
-store a fill value and the entries that differ from it. For example,
-applying `exp` to a sparse batch with a zero fill gives a sparse result
-with a fill of one. Convert explicitly before mixing dense and sparse
-batches in one call. See [errors and recovery](../tutorial/errors.md)
-for handling shape and conversion errors by type.
+- **Unified scalar and batch math:** Import `sin`, `add`, and other math
+  functions straight from `apn_mojo` and pass scalars, dense `Batch`, or
+  `SparseBatch` inputs with the same argument names. Length-1 vectors broadcast
+  automatically (masks still require matching shapes).
+- **Sparse batches:** Store a fill value and its exceptions with
+  [`SparseBatch`](../tutorial/batches.md#sparse-batches-with-a-fill-value)
+  (`exp` on a zero-filled sparse batch yields a one-filled sparse batch).
+- **Typed errors:** Inspect conversion-limit and shape errors cleanly; see
+  [Errors and recovery](../tutorial/errors.md#inspect-a-typed-error).
 
 ## Run your own program
 
-Import the types you need, such as `Integer` or `Float`, from `apn_mojo`.
-Arithmetic and conversions can raise errors, so declare a `def main() raises`
-entry point when you want those errors to propagate:
+Import the types you need from `apn_mojo`. Because arithmetic and conversions
+can raise on invalid inputs (like dividing by zero), mark `main` with `raises`:
 
 ```sh
 pixi run --locked mojo run -I src --Werror path/to/your_program.mojo
 ```
 
-Mojo compiles the library along with your program, so you can run it without
-a separate library build or Python runtime. If you invoke Mojo from another
-directory, pass an absolute path to this checkout's `src` directory.
+Mojo compiles `apn_mojo` directly with your program—no separate build step or
+Python runtime is needed. From another directory, pass the absolute path to
+this checkout's `src` directory with `-I`.
 
 ## Tests and examples
 
-Run the Integer tour on either platform:
+Try the interactive tour or run the test and documentation suites:
 
 ```sh
-pixi run --locked example                # Integer tour
+pixi run --locked example                # Run the Integer tour
+pixi run --locked test --timeout 1500    # Functional tests (compiled one suite at a time)
+pixi run --locked test --suite ball      # Run just one suite
+pixi run --locked docs-test              # Compile and check all 71 doc examples
 ```
 
-Run the functional tests and check the examples on either platform:
-
-```sh
-pixi run --locked test --timeout 1500    # Functional suites, compiled one at a time
-pixi run --locked docs-test              # Compile examples and check their output
-```
-
-Run only one Mojo compilation at a time. Both runners cap compiler memory
-at 12 GB on Linux and warn about the missing cap on macOS. The functional
-runner caches each suite's binary. Use `--suite ball`, for
-example, to run just the ball suite. AddressSanitizer and numerical comparisons
-need additional time or dependencies; see the
+Run Mojo compilations one at a time to stay within memory limits (the runner
+caps compiler memory at 12 GB on Linux and warns on macOS where that cap isn't
+available). For AddressSanitizer or reference benchmarks, see the
 [development guide](../contributing/development.md) and
 [benchmark guide](../contributing/benchmarks.md).
 
-To build or serve the documentation on either platform, use the separate
-Pixi `docs` environment:
+To build or preview the docs locally:
 
 ```sh
 pixi run --locked -e docs docs-check
 pixi run --locked -e docs docs-serve
 ```
 
-Continue with the [Integer tutorial](../tutorial/integers.md), or compare the
-[number families](../index.md#number-families).
+Next: keep the [Quick reference](../guides/quick-reference.md) handy, or jump
+into the [Tutorials](../tutorial/index.md).
 
 ## Install the package
 
-For **Mojo 1.2.x**, the [Modular community channel](https://github.com/modular/modular-community)
-provides `apn_mojo` 1.0.2. This precompiled package requires
-`mojo-compiler >=1.2.0,<1.3.0a0`. For Mojo 1.3.0, use the
+For **Mojo 1.2.x**, `apn_mojo` 1.0.2 is available on the
+[Modular community channel](https://github.com/modular/modular-community)
+(requires `mojo-compiler >=1.2.0,<1.3.0a0`). For Mojo 1.3.0, use a
 [source checkout](#work-from-a-checkout).
 
-To install the package in a new Pixi project, run the following commands.
+Create a new Pixi project with the package:
 
 ```sh
 pixi init apn-start \
@@ -123,19 +113,16 @@ cd apn-start
 pixi add "apn_mojo==1.0.2" "mojo==1.2.0"
 ```
 
-Save the [example above](#work-from-a-checkout) as `first_integer.mojo`
-beside the new project's `pixi.toml`. Pixi installs the package where Mojo
-can find it, so you can omit `-I src`.
+Save the [starter program](#work-from-a-checkout) as `first_integer.mojo` next
+to `pixi.toml` and run it without `-I src`:
 
 ```sh
 pixi run mojo run first_integer.mojo
 ```
 
-In an existing Pixi project, add the three channels to `pixi.toml` and run the
-same `pixi add`:
+In an existing Pixi project, add those three channels to `pixi.toml`:
 
 ```toml
-# pixi.toml
 [workspace]
 channels = ["https://conda.modular.com/max", "https://repo.prefix.dev/modular-community", "conda-forge"]
 ```

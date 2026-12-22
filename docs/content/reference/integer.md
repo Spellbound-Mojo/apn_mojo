@@ -1,87 +1,88 @@
 # apn_mojo.integer
 
-The integer family provides exact signed integers, three division
-conventions, roots, number theory, combinatorics, and modular arithmetic. See the
-[Integer tutorial](../tutorial/integers.md) for construction and basic use.
+Exact signed integers of any size, with three division conventions, roots,
+modular arithmetic, primality testing, factorization, and combinatorics. Start
+with the [Integer tutorial](../tutorial/integers.md) if you are new to the type.
 
-<!-- api: integer -->
+```text
+from apn_mojo import Integer, gcd, lcm, isqrt, is_prime, factor
+from apn_mojo import integer  # single-family functions for vmap / lift
+```
 
-## Mixing families
+## Quick lookup
 
-Arithmetic with native integers up to 64 bits and arbitrary-width integer
-literals stays exact. An integer combined with a `Rational` produces a
-`Rational`; with a `Float` or typed native float, it produces a rounded
-`Float`. Result types follow the operation, not the size of the answer.
+| What you want to do | Use |
+|---|---|
+| **Create & convert integers** | [`Integer`](#Integer) (`parse`, `from_bytes`, `to_bytes`, `to_string`, `to_json`, `to_native_exact`) |
+| **Quotient & remainder together** | [`div_rem_floor`](#div_rem_floor), [`div_rem_trunc`](#div_rem_trunc), [`div_rem_euclid`](#div_rem_euclid), [`div_exact`](#div_exact) |
+| **Exact integer roots & powers** | [`isqrt`](#isqrt), [`iroot`](#iroot), [`iroot_exact`](#iroot_exact), [`perfect_power`](#perfect_power) |
+| **Modular arithmetic** | [`pow_mod`](#pow_mod), [`inverse_mod`](#inverse_mod), [`jacobi`](#jacobi) |
+| **Primes & factorization** | [`is_prime`](#is_prime), [`factor`](#factor), [`trial_division`](#trial_division), [`remove_factor`](#remove_factor), [`primes_below`](#primes_below), [`next_prime`](#next_prime) |
+| **Factorization types & budgets** | [`Factorization`](#Factorization), [`FactorTerm`](#FactorTerm), [`FactorBudget`](#FactorBudget), [`TrialDivision`](#TrialDivision) |
+| **Combinatorics & divisors** | [`gcd`](#gcd), [`lcm`](#lcm), [`factorial`](#factorial), [`factorial2`](#factorial2), [`comb`](#comb) |
 
-Comparisons between library values use their exact mathematical values.
-Put the library value on the left of a comparison with a typed native value,
-or explicitly construct a suitable library value first. Native integer
-constructors are limited to 64 bits; use text or integer literals for wider
-initial values.
+## Operators & family mixing
 
-An `Integer` variable keeps its type. `/=` cannot store a fraction in it, and
-`+=` cannot silently replace it with a `Rational`. Use a rational destination
-when results may be fractional, or call `to_integer_exact()` on a fraction
-that must be integral.
-
-Integer `**` requires nonnegative exponents. Use
-[`pow_rational`](rational.md#pow_rational) for reciprocal powers. For a
-quotient and remainder, choose `div_rem_floor`, `div_rem_trunc`, or
-`div_rem_euclid`; standard `divmod` is not supported. Checked size guards
-reject results that exceed addressable storage.
+- **Exactness:** `+`, `-`, `*`, `//`, `%`, `**` (nonnegative exponents), and
+  two's-complement bit ops (`&`, `|`, `^`, `~`, `<<`, `>>`) never silently wrap.
+- **Division:** `/` always returns an exact `Rational` (`Integer(7) / 3` is
+  `7/3`). Use `//` for floor division, or `div_rem_floor`, `div_rem_trunc`, and
+  `div_rem_euclid` when you need both quotient and remainder (standard `divmod`
+  is not supported). For negative exponents, use
+  [`pow_rational`](rational.md#pow_rational).
+- **Mixing types:** Mixing `Integer` with native integers (up to 64 bits) or
+  arbitrary-width integer literals stays exact. Mixing with `Rational` gives a
+  `Rational`; mixing with `Float` or a typed native float gives a rounded
+  `Float`.
+- **Comparisons:** Put the `Integer` on the left when comparing with a typed
+  native number (`value > n`), or wrap the native number explicitly.
+- **Variable types stay fixed:** You cannot store a fraction in an `Integer`
+  with `/=`. Start with a `Rational` variable, or convert back with
+  `to_integer_exact()` when a fraction is guaranteed to be whole.
+- **Not cryptographic:** Arithmetic and hashes are not constant-time and make no
+  side-channel guarantees.
 
 ## Text and bytes
 
-`to_string(base)` and `Integer(text, base=...)` accept bases 2 through 36.
-Power-of-two bases convert in time linear in the length; other bases in
-quadratic time, many digits per pass (see
-[Exact text](../architecture/conversion.md#exact-text)).
-For binary interchange, `to_bytes()` returns the magnitude in base 256, least
-significant byte first unless `big_endian=True`, and
-`Integer.from_bytes(bytes, negative=...)` rebuilds the value; the sign is
-`sign()`, and zero has no bytes.
+`Integer(text, base=...)` and `to_string(base)` support bases 2 through 36.
+Power-of-two bases convert in linear time; other bases convert in quadratic time
+(see [Exact text](../architecture/conversion.md#exact-text)).
+
+For binary data, `to_bytes()` returns the magnitude in base 256 (little-endian
+by default, or `big_endian=True`; zero has zero bytes), and
+`Integer.from_bytes(data, negative=...)` rebuilds it. Read the sign with
+`sign()`.
+
+## Number theory
+
+`is_prime` is deterministic below $2^{64}$ and uses Baillie–PSW above that.
+`primes_below(bound)` uses a segmented sieve, and `next_prime(n)` finds the
+smallest prime strictly above `n`.
+
+`factor(n)` tries trial division up to `FactorBudget.trial_bound`, checks for
+perfect powers, and then runs Pollard–Brent rho up to `rho_iterations` steps
+(default $2^{24}$). Any factor it cannot split within the budget is returned
+with `is_prime = False`, making `is_complete()` false—a composite is never
+labeled prime.
+
+<!-- example: docs/examples/number_theory.mojo -->
 
 ## Functions on batches
 
-Use [`vmap`](batch.md#mapping-functions) to apply a scalar function to batch
-elements. For example, `vmap[gcd]()(values, 12)` shares the scalar divisor,
-and `vmap[div_rem_floor]()(a, b)` returns quotient and remainder batches.
-Mapped axes must have equal extents; a one-element batch is not a scalar.
-An element failure discards partial results and reports its logical index.
+Pass single-family functions from `apn_mojo.integer` to [`vmap`](batch.md#mapping-functions):
+for example, `vmap[integer.gcd]()(values, 12)` shares the scalar divisor, and
+`vmap[integer.div_rem_floor]()(a, b)` returns quotient and remainder batches.
 
 <!-- example: docs/examples/functions.mojo -->
 
 See [Exact combinatorics](../guides/combinatorics.md) and
-[Counters and weighted totals](../guides/totals.md) for applications.
-Arithmetic is not constant-time and makes no cryptographic guarantee.
-
-## Number theory
-
-The API includes factor removal, trial division, exact roots, perfect powers,
-primality tests, and the Jacobi symbol. `is_prime` is deterministic below
-`2**64` and uses the Baillie–PSW probable-prime test above that range. See
-[Integer architecture](../architecture/integer.md#number-theory) for the
-algorithms. Rational `gcd`, `lcm`, and `root_exact` live in
-[apn_mojo.rational](rational.md).
-
-`factor(n)` returns the sign and prime powers of `n` in ascending order. It
-tries division below `FactorBudget.trial_bound`, perfect-power reduction,
-and then Pollard and Brent's rho method. Rho shares at most `rho_iterations`
-steps across all parts, with a default budget of `2**24`. In the recorded
-tests, that budget handled products of four 40-bit primes; a 256-bit composite
-that rho could not split took about 8 seconds to exhaust it.
-
-An unsplit part is reported with `is_prime = False`, making `is_complete()`
-false; a composite is never reported as prime.
-For example, `factor(2**64 + 1)` is `274177 * 67280421310721`.
-`primes_below(n)` lists the primes below `n` by a segmented sieve, and
-`next_prime(n)` returns the least prime above `n`.
-
-<!-- example: docs/examples/number_theory.mojo -->
+[Counters and weighted totals](../guides/totals.md) for practical examples.
 
 ## A tour of Integer
 
-This example covers text and JSON, conversion limits, division rules,
-number-theoretic functions, and batch updates.
+This runnable program walks through text, JSON, conversion limits, division
+conventions, number theory, and batch updates:
 
 <!-- example: docs/examples/integer_tour.mojo -->
+
+<!-- api: integer -->

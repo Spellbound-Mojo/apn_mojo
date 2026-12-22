@@ -7,7 +7,8 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
-from docs_contract import audit_docs, CONTENT, DIRECTIVE, ROOT
+from docs_contract import audit_docs, CONTENT, DIRECTIVE, ROOT, data
+from docs_policy import audit_docstrings, audit_prose_and_nav, audit_rendered_api
 
 
 class Page(HTMLParser):
@@ -65,8 +66,13 @@ def audit_site(site, prefix='/'):
 
 def main():
     inventory = audit_docs()
+    policy_errors = audit_docstrings(data('api.json')) + audit_prose_and_nav(ROOT, CONTENT)
+    assert not policy_errors, 'Documentation policy violations:\n  ' + '\n  '.join(policy_errors)
     subprocess.run([sys.executable, '-m', 'mkdocs', 'build', '--strict'], cwd=ROOT, check=True)
-    result = dict(passed=True, inventory=inventory, rendered=audit_site((ROOT / '.cache/docs-site').resolve(), site_prefix()))
+    site = (ROOT / '.cache/docs-site').resolve()
+    rendered_errors = audit_rendered_api(site)
+    assert not rendered_errors, 'Rendered API policy violations:\n  ' + '\n  '.join(rendered_errors)
+    result = dict(passed=True, inventory=inventory, rendered=audit_site(site, site_prefix()))
     print(json.dumps(result, indent=2))
     return 0
 

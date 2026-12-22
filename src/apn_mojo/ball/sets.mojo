@@ -42,7 +42,7 @@ def contains(ball: Ball, value: _FloatArgument) raises -> Bool:
     """Whether an exact number lies in the ball, decided exactly.
 
     Args:
-        ball: The ball.
+        ball: Real interval to test for membership.
         value: An Integer, Rational, Float or native number.
 
     Returns:
@@ -66,7 +66,7 @@ def contains_zero(ball: Ball) raises -> Bool:
     """Whether 0 lies in the ball.
 
     Args:
-        ball: The ball.
+        ball: Real interval to check for zero.
 
     Returns:
         True unless the ball is certainly nonzero.
@@ -128,7 +128,7 @@ def contains_integer(ball: Ball) raises -> Bool:
     """Whether some integer lies in the ball.
 
     Args:
-        ball: The ball.
+        ball: Real interval to check for an integer point.
 
     Returns:
         True when the ends enclose an integer; always unless finite.
@@ -247,7 +247,7 @@ def to_float_if_certain(ball: Ball, *, context: Optional[ArithmeticContext] = No
     precision until it succeeds.
 
     Args:
-        ball: The ball.
+        ball: Real interval to certify into a single rounded Float.
         context: The format, rounding mode and traps; by default the
             midpoint's format, rounded to nearest-even.
 
@@ -302,7 +302,7 @@ def floor_if_certain(ball: Ball) raises -> Optional[Integer]:
     """The floor, when it is the same for every point of the ball.
 
     Args:
-        ball: The ball.
+        ball: Real interval whose floor is tested for certainty.
 
     Returns:
         The floor, or None when it varies or the ball is not finite.
@@ -322,7 +322,7 @@ def ceil_if_certain(ball: Ball) raises -> Optional[Integer]:
     """The ceiling, when it is the same for every point of the ball.
 
     Args:
-        ball: The ball.
+        ball: Real interval whose ceiling is tested for certainty.
 
     Returns:
         The ceiling, or None when it varies or the ball is not finite.
@@ -342,7 +342,7 @@ def round_half_even_if_certain(ball: Ball) raises -> Optional[Integer]:
     """The nearest integer (ties to even), when it is the same for every point.
 
     Args:
-        ball: The ball.
+        ball: Real interval rounded to nearest integer (ties to even).
 
     Returns:
         The rounded value, or None when it varies or the ball is not finite.

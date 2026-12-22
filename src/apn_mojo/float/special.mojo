@@ -418,10 +418,10 @@ def ndtri(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None)
 
 
 def zeta(x: _FloatArgument, q: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
-    """The Hurwitz zeta function `zeta(x, q) = sum_{k>=0} (q + k)**-x`,
-    correctly rounded (scipy's `zeta`); `zeta(x, 1)` is the Riemann zeta
-    function at every x other than 1, its values at the non-positive integers
-    exact.
+    """Hurwitz zeta function `zeta(x, q) = sum_{k>=0} (q + k)**-x`, correctly rounded (like `scipy.special.zeta`).
+
+    `zeta(x, 1)` gives the Riemann zeta function for all `x != 1`, with exact
+    values at non-positive integers.
 
     It is defined for x > 1 (every x other than 1 when q = 1), takes a negative
     q only for an integer x, and is `+inf` with divide-by-zero at x = 1 and at
@@ -481,7 +481,7 @@ def hyp1f1(a: _FloatArgument, b: _FloatArgument, x: _FloatArgument, *, context: 
     Args:
         a: The upper parameter; exact arguments need a context.
         b: The lower parameter.
-        x: The argument.
+        x: Real evaluation point `x` of `M(a, b, x)`.
         context: The output format, rounding mode, traps and budget; by
             default the merged argument formats, rounded to nearest-even.
 
@@ -506,7 +506,7 @@ def gammainc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[Arithmet
 
     Args:
         a: The shape; exact arguments need a context.
-        x: The argument.
+        x: Nonnegative upper integration limit `x`.
         context: The output format, rounding mode, traps and budget; by
             default the merged argument formats, rounded to nearest-even.
 
@@ -521,9 +521,9 @@ def gammainc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[Arithmet
 
 
 def gammaincc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
-    """The regularized upper incomplete gamma function
-    `Q(a, x) = Gamma(a, x) / Gamma(a) = 1 - P(a, x)`, correctly rounded
-    (scipy's `gammaincc`), computed without cancellation where Q is small.
+    """Regularized upper incomplete gamma function `Q(a, x) = 1 - P(a, x)`, correctly rounded (like `scipy.special.gammaincc`).
+
+    Computed directly without cancellation when `Q` is small.
 
     For a < 0 or x < 0, and at a = x = 0, it is NaN, which is invalid.
     `Q(0, x) = 0` for x > 0, `Q(a, 0) = 1`, `Q(+inf, x) = 1` and
@@ -531,7 +531,7 @@ def gammaincc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[Arithme
 
     Args:
         a: The shape; exact arguments need a context.
-        x: The argument.
+        x: Nonnegative lower integration limit `x`.
         context: The output format, rounding mode, traps and budget; by
             default the merged argument formats, rounded to nearest-even.
 
@@ -546,10 +546,10 @@ def gammaincc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[Arithme
 
 
 def hyp2f1(a: _FloatArgument, b: _FloatArgument, c: _FloatArgument, x: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float:
-    """Gauss's hypergeometric function
-    `F(a, b; c; x) = sum_k (a)_k (b)_k / (c)_k x**k / k!`, correctly rounded
-    (scipy's `hyp2f1`), for real x <= 1 and, where it is a polynomial, every
-    x.
+    """Gauss's hypergeometric function `F(a, b; c; x)`, correctly rounded (like `scipy.special.hyp2f1`).
+
+    Defined for real `x <= 1`, and for all real `x` when the series terminates
+    as a polynomial.
 
     A non-positive integer a or b gives a polynomial, exact for rational
     arguments. At a non-positive integer c it is `+inf` with divide-by-zero
@@ -563,7 +563,7 @@ def hyp2f1(a: _FloatArgument, b: _FloatArgument, c: _FloatArgument, x: _FloatArg
         a: The first upper parameter; exact arguments need a context.
         b: The second upper parameter.
         c: The lower parameter.
-        x: The argument.
+        x: Real evaluation point (`x <= 1`, or any real for polynomial cases).
         context: The output format, rounding mode, traps and budget; by
             default the merged argument formats, rounded to nearest-even.
 
@@ -589,7 +589,7 @@ def betainc(a: _FloatArgument, b: _FloatArgument, x: _FloatArgument, *, context:
     Args:
         a: The first shape; exact arguments need a context.
         b: The second shape.
-        x: The argument.
+        x: Evaluation point in `[0, 1]`.
         context: The output format, rounding mode, traps and budget; by
             default the merged argument formats, rounded to nearest-even.
 

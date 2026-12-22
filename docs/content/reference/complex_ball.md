@@ -1,72 +1,55 @@
 # apn_mojo.complex_ball
 
-`ComplexBall` pairs two real [balls](ball.md) to describe a rectangle in the
-complex plane. Each operation encloses its result for every point in the
-input rectangles. The
-[Ball arithmetic](../architecture/balls.md#complex-balls) chapter explains the
-design.
+Guaranteed rectangular enclosures in the complex plane. A `ComplexBall` pairs a
+real [`Ball`](ball.md) and an imaginary `Ball`, enclosing every possible complex
+result across both input rectangles.
 
-The [interval tutorial](../tutorial/balls.md#rectangles-in-the-complex-plane)
-shows construction, magnitude bounds, branch cuts, and certified conversion
-to Complex in a runnable example.
+See [Rectangles in the complex plane](../tutorial/balls.md#rectangles-in-the-complex-plane)
+for a runnable example and
+[Ball arithmetic](../architecture/balls.md#complex-balls) for implementation
+details.
 
-<!-- api: complex_ball -->
+```text
+from apn_mojo import ComplexBall, Ball, BallContext
+from apn_mojo import complex_ball
+```
 
-## Values and arithmetic
+## Quick lookup
 
-`ComplexBall(real, imag)` takes two balls or exact values, and the imaginary
-part defaults to 0. `ComplexBall(z)` of a finite `Complex` is exact; with
-`precision=p` each part is rounded to `p` bits, with a radius covering the
-error. `ComplexBall` of an `ExactComplex` is exact when both parts are binary
-fractions and otherwise encloses each part the same way. There is no implicit
-conversion into `ComplexBall`.
+| What you want to do | Use |
+|---|---|
+| **Create & inspect complex rectangles** | [`ComplexBall`](#ComplexBall) (`real`, `imag`, `is_finite`, `is_indeterminate`, `to_json`) |
+| **Certify conversion to `Complex`** | [`to_complex_if_certain`](#to_complex_if_certain) |
+| **Set & containment tests** | [`contains`](#contains), [`contains_zero`](#contains_zero), [`overlaps`](#overlaps), [`hull`](#hull), [`intersection`](#intersection) |
+| **Arithmetic, modulus & argument** | `+`, `-`, `*`, `/`, [`add`](#add), [`subtract`](#subtract), [`multiply`](#multiply), [`divide`](#divide), [`abs`](#abs), [`angle`](#angle), [`pow_int`](#pow_int), [`conjugate`](#conjugate) |
+| **Complex elementary functions** | [`exp`](#exp), [`log`](#log), [`sqrt`](#sqrt), [`pow`](#pow), [`sin`](#sin), [`cos`](#cos), [`tan`](#tan), [`sinh`](#sinh), [`cosh`](#cosh) ([full table](#api-elementary-functions)) |
 
-`+`, `-`, `*` and `/` follow the real ball formulas part by part; `add`,
-`subtract`, `multiply` and `divide` take a `BallContext` for the result
-precision. Dividing by a rectangle that contains 0 gives an indeterminate
-ball. `conjugate` negates the imaginary part exactly, and `pow_int` takes an
-Integer exponent of either sign. `abs` returns a real ball containing the
-modulus of every point, and `angle` one containing the argument: `[0 +/- pi]`
-for a rectangle that meets the negative real axis, where the argument jumps,
-and indeterminate for one that contains 0.
+## Values, arithmetic & branch cuts
 
-## Elementary functions
-
-`exp`, `log`, `sqrt`, `pow`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`,
-`asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` return a rectangle that
-contains the function's value at every point of the input. The `context`
-sets the result precision, by default the input's.
-
-A rectangle on a branch cut takes the counter-clockwise continuous value
-there, as the [Complex](complex.md#elementary-functions) functions do: `log`
-of an exact `-2` has imaginary part `pi`, and `sqrt(-2)` is `i sqrt 2`. A
-rectangle that crosses a cut covers the values on both sides, since the
-function jumps there: `log` of a rectangle around `-2` has an imaginary part
-from `-pi` to `pi`. A rectangle that contains a singularity gives an
-indeterminate ball: 0 for `log`, `1` and `-1` for `atanh`, `i` and `-i` for
-`atan`, and a pole for `tan`.
-
-## Sets and conversion
-
-`contains`, `contains_zero` and `overlaps` compare the exact endpoints of both
-parts. `complex_ball.hull(a, b)` takes the hull of the real parts and the
-hull of the imaginary parts to enclose both inputs in one axis-aligned rectangle.
-`intersection` returns their common rectangle, or None if they are disjoint.
-`to_complex_if_certain(ball, context=c)` returns the `Complex` that every
-point of the rectangle rounds to, part by part, or None when the parts' ends
-round differently.
+- Construct with `ComplexBall(real, imag)` (imaginary part defaults to `0`), or
+  convert from `Complex` or `ExactComplex` (optionally rounding to `precision=p`
+  with an enclosing radius). There is no implicit conversion into `ComplexBall`.
+- `+`, `-`, `*`, `/` and named `add`, `subtract`, `multiply`, `divide` (with
+  `BallContext`) enclose every point; dividing by a rectangle containing `0`
+  gives an indeterminate result. `abs` and `angle` return real `Ball`s.
+- Elementary functions use principal branches with counter-clockwise continuity
+  on branch cuts (matching [Complex](complex.md#elementary-functions)). A
+  rectangle crossing a cut spans both sides (e.g. `log` across the negative real
+  axis spans $[-\pi, \pi]$ in its imaginary part), and a rectangle containing a
+  singularity (`0` for `log`, $\pm 1$ for `atanh`, $\pm i$ for `atan`, poles of
+  `tan`) becomes indeterminate.
+- `to_complex_if_certain(ball, context=c)` succeeds only when every point in the
+  rectangle rounds to the same `Complex` value.
 
 ## Text, hashing and batches
 
-The text form is `ComplexBall(real, imag)`, with each part in the notation of
-[apn_mojo.ball](ball.md). `same_representation` compares stored midpoints and
-radii, and `stable_hash` gives the APNH-64 hash, tag 7, which never changes
-between releases. `Batch[ComplexBall]` holds complex balls, and `vmap` maps
-the functions over it. `lift` adds broadcasting, outer products, and ordered
-folds to binary functions, forwarding `BallContext` to each call. Scalar
-JSON uses a version-1 record containing two complete Ball records, `real`
-and `imag`. Saving and restoring it preserves the representation exactly.
+Text prints as `ComplexBall(real, imag)`. Scalar JSON uses a version-1 record
+with two full `Ball` records (`real` and `imag`), preserving exact stored
+representations. `same_representation` compares stored fields, and `stable_hash`
+returns the APNH-64 hash (tag 7).
 
-ComplexBall batches also support NumPy-style elementwise functions and
-`cumsum` and `cumprod`. Use `lift` for other folds; arithmetic operators and
-batch JSON are not available.
+`Batch[ComplexBall]` supports views, masks, NumPy-style elementwise functions,
+`cumsum`, `cumprod`, `vmap`, and `lift` (forwarding `BallContext`). Arithmetic
+operators and batch JSON are not available for `ComplexBall` batches.
+
+<!-- api: complex_ball -->

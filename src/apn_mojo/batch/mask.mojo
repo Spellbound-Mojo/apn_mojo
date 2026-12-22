@@ -344,7 +344,7 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
         """Select one index along an axis, dropping that axis.
 
         Args:
-            axis: The axis.
+            axis: Zero-based axis to index (negative counts from the end).
             index: The index along it.
 
         Returns:

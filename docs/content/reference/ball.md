@@ -1,74 +1,115 @@
 # apn_mojo.ball
 
-Use a `Ball` to carry guaranteed bounds through a real-valued calculation.
-It stores an interval as a midpoint and a nonnegative radius. Every operation
-includes all possible results for the input intervals, even after rounding;
-the bounds may be wider than the smallest possible interval.
+Guaranteed interval arithmetic for real numbers. A `Ball` stores a midpoint $m$
+and a nonnegative radius $r$, representing every real number in $[m - r, m + r]$.
+Every operation tracks both input uncertainty and rounding error so the result
+always encloses every mathematically possible answer.
 
-Start with [calculations with guaranteed bounds](../tutorial/balls.md) for a
-measurement example, comparisons, and certified conversion to Float.
+Start with [Calculations with guaranteed bounds](../tutorial/balls.md) for a
+step-by-step introduction.
 
-<!-- api: ball -->
+```text
+from apn_mojo import Ball, BallContext, BallOrder, compare, to_float_if_certain
+from apn_mojo import ball  # single-family functions for vmap / lift
+```
+
+## Quick lookup
+
+| What you want to do | Use |
+|---|---|
+| **Create balls & pick midpoint precision** | [`Ball`](#Ball), [`BallContext`](#BallContext), [`BallOrder`](#BallOrder) |
+| **Compare & test intervals** | [`compare`](#compare), [`contains`](#contains), [`contains_ball`](#contains_ball), [`contains_zero`](#contains_zero), [`overlaps`](#overlaps) |
+| **Combine, split & certify to `Float`/`Integer`** | [`hull`](#hull), [`intersection`](#intersection), [`split`](#split), [`to_float_if_certain`](#to_float_if_certain), [`floor_if_certain`](#floor_if_certain), [`ceil_if_certain`](#ceil_if_certain), [`simplest_rational_in`](#simplest_rational_in) |
+| **Canonical constant balls** | [`pi_ball`](#pi_ball), [`euler_e_ball`](#euler_e_ball), [`ln2_ball`](#ln2_ball), [`log2_10_ball`](#log2_10_ball), [`euler_gamma_ball`](#euler_gamma_ball), [`catalan_ball`](#catalan_ball), [`canonical`](#canonical) |
+| **Significance helpers** | [`radius_for_relative_digits`](#radius_for_relative_digits), [`bits_to_digits`](#bits_to_digits), [`digits_to_bits`](#digits_to_bits), [`propagation_bound`](#propagation_bound) |
+| **Elementary & special functions** | [Elementary functions](#api-elementary-functions), [Special functions](#api-special-functions) |
 
 ## Kinds, precision and exactness
 
-A finite ball represents `[m - r, m + r]`. The midpoint is a `Float` with a
-chosen precision; the radius has a private 30-bit significand and rounds
-upward. `midpoint()` and `radius()` return the stored values as Floats.
-A radius of zero represents one exact point.
-
-An unbounded ball contains every real number. An indeterminate ball has no
-usable enclosure, usually because part of the input is outside the function's
-domain. Division by an interval containing zero and a square root of an
-interval reaching below zero both return an indeterminate ball. A square
-root can accept a lower bound of exactly zero.
-
-Pass `context=BallContext(precision)` to choose midpoint precision. Without
-one, operations use the largest midpoint precision of their Ball and Float
-operands. Exact integer and rational operands contribute no precision. Balls
-constructed from integers or binary fractions have at least 128 midpoint bits,
-so small exact inputs are not given an unnecessarily narrow working format.
-Only actual midpoint rounding adds a rounding error to the radius.
-
-## Batches of balls
-
-`Batch[Ball]` supports shapes, indexing, views, masks, assignment, iteration,
-and printing. Apply scalar functions from `apn_mojo.ball` with `vmap`, or use
-`lift` for broadcasting binary calls, outer products, and folds with
-`BallContext`. NumPy-style functions such as `batch.add` and `batch.exp`
-also work on balls. `min` and `max` enclose the extreme over all points;
-`cumsum` and `cumprod` carry the enclosure through each prefix. Use `lift`
-for other folds. Ball batches have no arithmetic operators or batch JSON.
-
-Mapping can also take exact-number batches as input. For example,
-`vmap[ball.sqrt]()(integers, context=BallContext(64))` produces balls from
-integers. A mapped predicate returns a `Mask`. Supported Optional-returning
-functions produce a value batch and a mask showing which results exist.
+- **Finite balls:** `[m - r, m + r]`, where `midpoint()` is a `Float` at your
+  chosen precision and `radius()` has a 30-bit significand that always rounds
+  upward. A radius of `0` represents an exact point.
+- **Unbounded & indeterminate balls:** An unbounded ball contains all real
+  numbers. An indeterminate ball means no finite bound can be guaranteed—usually
+  because part of the input fell outside the function's domain (such as dividing
+  by a ball containing zero or taking `sqrt` of a ball reaching below zero; a
+  lower bound of exactly `0` is allowed).
+- **Midpoint precision:** Pass `context=BallContext(precision)` to choose
+  midpoint bits. Without one, operations use the widest midpoint precision among
+  `Ball` and `Float` operands (exact integers and rationals start at 128 bits by
+  default). Rounding error is added to the radius only when the midpoint actually
+  rounds.
 
 ## Comparisons and sets
 
-Balls have no ordinary `<` or `==`. `compare` returns a case of the
-[`BallOrder`](#BallOrder) enum. You can match on all five cases or test
-for a particular result with `compare(a, b) == BallOrder.less`.
-The `certainly_*` predicates are true only when the relation holds for every
-point in the intervals. Overlap alone does not establish equality.
+Balls intentionally omit `<` and `==` because overlapping intervals don't have a
+single yes/no order. Instead:
 
-`contains`, `contains_ball`, and `overlaps` test exact interval endpoints.
-`hull(a, b)` encloses both intervals, including any gap between them.
-For example, the hull of `[0, 1]` and `[3, 4]` is `[0, 4]`.
-`intersection`, `split`, `floor_if_certain`, `ceil_if_certain`,
-`round_half_even_if_certain`, and `simplest_rational_in` provide set and
-rounding operations with their own documented result types.
+- Use `compare(a, b)` to get one of the five [`BallOrder`](#BallOrder) cases
+  (`less`, `equal`, `greater`, `overlap`, `undefined`).
+- Use the `certainly_*` methods (`certainly_lt`, `certainly_positive`, etc.)
+  when you need a guarantee that holds for *every* point in the interval.
+- Use `contains`, `contains_ball`, and `overlaps` to test exact endpoints,
+  `hull(a, b)` to cover both intervals (including any gap between them), and
+  `intersection`, `split`, `floor_if_certain`, `ceil_if_certain`,
+  `round_half_even_if_certain`, and `simplest_rational_in` for set and rounding
+  work.
+
+## Batches of balls
+
+`Batch[Ball]` supports shapes, views, masks, `batch.*` functions (`batch.add`,
+`batch.exp`, `min`, `max`, `cumsum`, `cumprod`), and mapping through `vmap` or
+`lift` with `BallContext`. Ball batches do not have arithmetic operators or
+batch JSON. You can also map exact batches into balls, e.g.
+`vmap[ball.sqrt]()(integers, context=BallContext(64))`.
+
+## Elementary functions
+
+Every elementary function in `apn_mojo.float` has a `Ball` counterpart enclosing
+every output point. Monotone functions evaluate at both endpoints; `sin` and
+`cos` bound the derivative and stay within `[-1, 1]`. Inputs crossing a domain
+boundary or pole return an indeterminate ball; `atan2` returns `[0 +/- pi]` when
+a rectangle crosses the negative real axis.
+
+Unlike `Float` functions, `Ball` functions do not raise when hitting
+`BallContext.max_precision`—they fall back to a valid wider bound (such as
+`[0 +/- 1]` for `sin`/`cos`) or indeterminate (`tan`).
+
+## Constants and canonical balls
+
+`pi_ball(p)`, `euler_e_ball(p)`, `ln2_ball(p)`, `log2_10_ball(p)`,
+`euler_gamma_ball(p)`, and `catalan_ball(p)` return the canonical ball
+`[round_down(c, p), round_up(c, p)]`—depending only on the constant and `p`.
+
+`canonical(b, p)` narrows a cached high-precision ball to precision `p` (or
+returns `None` if `b` is too wide), making constant caching straightforward.
+`to_float_if_certain(b, context=c)` returns `Some(Float)` only when every point
+in `b` rounds to the exact same `Float`.
+
+## Special functions
+
+All `scipy.special` functions from `apn_mojo.float` have enclosing `Ball`
+versions. Monotone pieces evaluate at endpoints; oscillatory or non-monotone
+regions widen by derivative bounds. A ball containing a pole or leaving the
+domain returns an indeterminate ball.
+
+## Significance arithmetic
+
+Need Mathematica-style relative-precision tracking? `radius_for_relative_digits(m, d)`
+computes $|m| \cdot 10^{-d}$ rounded up to the 30-bit radius format (raises for
+zero midpoint). `bits_to_digits(b)` and `digits_to_bits(d)` convert precisions
+as balls, and `propagation_bound["exp"](m, r)` returns the derivative error term
+for `exp`, `expm1`, `exp2`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`,
+`atan`, `tanh`, `asinh`, and `atanh`. See
+[Precision and accuracy](../guides/precision.md) for practical guidance.
 
 ## Text, keys and scope
 
-Balls support text output and parsing, representation comparisons,
-`stable_hash`, and `BallKey` for dictionary keys. Ordinary interval comparison
-and representation identity answer different questions; use the operation
-that matches the caller's purpose.
+Balls support text parsing/formatting, `same_representation`, `stable_hash`, and
+[`BallKey`](conversion.md#BallKey) for `Dict` keys.
 
-JSON is a version-1 record with the kind (`finite`, `unbounded` or
-`indeterminate`) and two complete Float records, the midpoint and the radius:
+JSON is a version-1 record preserving the exact stored midpoint and 30-bit
+radius (`Ball.from_json(x.to_json())` matches the representation exactly):
 
 ```json
 {"version":1,"family":"ball","kind":"finite",
@@ -76,82 +117,9 @@ JSON is a version-1 record with the kind (`finite`, `unbounded` or
  "radius":{"version":1,"family":"float","precision":"30","emin":"-4611686018427387904","emax":"4611686018427387903","class":"finite","sign":"+","significand":"536870912","exponent":"-29"}}
 ```
 
-This record represents `[1 +/- 2**-30]`. JSON preserves the representation
-exactly: `Ball.from_json(x.to_json())` has the same stored representation as
-`x`. The reader accepts only canonical records. The radius must have 30 bits,
-the default bounds, and sign `+`. An unbounded ball has a finite midpoint
-and an infinite radius; an indeterminate ball has a NaN midpoint and an
-infinite radius.
+Printed text guarantees an enclosure (expanding the displayed radius to cover
+decimal rounding), not bit-exact round-tripping. For complex rectangles, see
+[`apn_mojo.complex_ball`](complex_ball.md); for internal enclosure formulas, see
+[Ball arithmetic](../architecture/balls.md).
 
-Printed text preserves an enclosure, not necessarily the stored representation.
-The printer expands the displayed radius to cover midpoint rounding, and parsing
-that text can widen the interval again. Use representation comparisons or
-`BallKey` when you need to distinguish stored representations.
-
-The family is real-valued; `ComplexBall` in
-[apn_mojo.complex_ball](complex_ball.md) pairs two balls into a rectangle.
-[Ball arithmetic](../architecture/balls.md) explains the enclosure formulas and
-the internal radius representation.
-
-## Elementary functions
-
-The elementary functions of `apn_mojo.float` have ball versions of the same
-names, which return a ball containing the function's value at every point of
-the input ball. Monotone functions evaluate a correctly rounded kernel at the
-two exact ends of the ball; `sin` and `cos` widen their midpoint value by a
-bound of the derivative and stay within `[-1, 1]`. A function undefined
-somewhere in its input ball gives an indeterminate ball: `log` of a ball
-reaching 0, `asin` of a ball reaching past 1, or `tan` of a ball that may
-contain a pole. `atan2` gives `[0 +/- pi]` for a rectangle that meets the
-negative real axis, where the angle jumps.
-
-A ball function does not raise when it reaches the `BallContext`'s
-`max_precision` budget. At that point, `sin` and `cos` return `[0 +/- 1]`,
-and `tan` returns an indeterminate ball.
-
-## Constants and canonical balls
-
-`pi_ball(p)`, `euler_e_ball`, `ln2_ball`, `log2_10_ball`, `euler_gamma_ball`
-and `catalan_ball` return the canonical ball of the constant at precision `p`:
-`[round_down(c, p), round_up(c, p)]`, with a midpoint of `p + 1` bits and the
-exact half-width as radius. It depends only on the constant and `p`.
-
-`canonical(ball, p)` returns the canonical ball of the enclosed value, or
-None if the input is too wide to determine both ends. You can use this to
-cache the highest precision computed for a constant and serve later requests
-with `canonical(cached, p)`. For pi, if that returns None, compute
-`pi_ball(2 * p)` and keep the new result. Each answer depends only on the
-constant and requested precision, regardless of the cache's history.
-
-`to_float_if_certain(ball, context=c)` rounds both ends of a ball to the
-context's format and returns the Float when they agree: then every point of
-the ball rounds to it. It is the step that correctly rounded functions repeat
-at higher precision.
-
-## Special functions
-
-The special functions of `apn_mojo.float` have ball versions of the same
-names. The monotone ones evaluate their kernel at the two ends of the ball:
-erf, erfc, erfi, Shi, Chi, digamma between its poles, Ei on each side of 0,
-and each branch of Lambert's W. Gamma and log Gamma use their monotone pieces
-on each side of the minimum at 1.4616...; the others widen the midpoint value
-by a bound of the derivative: 1 for Si and Fresnel's integrals, `1/x` for Ci,
-and the end values of `|Gamma| |psi|` for Gamma between negative poles. A
-ball containing a pole, 0 or a negative integer for Gamma and digamma and 0
-for Ei, or reaching outside the domain is indeterminate.
-
-## Significance arithmetic
-
-For choosing a precision and certifying displayed digits, see
-[precision and accuracy](../guides/precision.md).
-
-A precision tracked as in Mathematica is a ball radius on a logarithmic
-scale: `d` digits of relative precision mean a radius of `|m| 10**-d`.
-`radius_for_relative_digits(m, d)` returns that radius rounded up to the
-30-bit radius format; a zero midpoint has no relative precision and raises.
-`bits_to_digits(b)` and `digits_to_bits(d)` convert precisions as balls,
-since `log2 10` is irrational. `propagation_bound["exp"](m, r)` returns the
-term that the ball function adds to its kernel's radius at the midpoint, for
-`exp`, `expm1`, `exp2`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `atan`,
-`tanh`, `asinh` and `atanh`, so that a caller bounds its own errors the same
-way; it raises for a ball reaching outside the function's domain.
+<!-- api: ball -->

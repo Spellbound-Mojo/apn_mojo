@@ -108,8 +108,8 @@ def pow_int(value: ExactComplex, exponent: Integer) raises -> ExactComplex:
     reciprocal, so `0` to a negative power raises.
 
     Args:
-        value: The base.
-        exponent: The exponent.
+        value: Exact complex base.
+        exponent: Signed integer exponent of any size.
 
     Returns:
         `value**exponent`.

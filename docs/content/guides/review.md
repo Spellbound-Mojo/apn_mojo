@@ -1,45 +1,47 @@
 # Try and review the API
 
-Start with a small calculation you know well. As you try the library, note
-what you expected, what happened, and where the API helped or got in the way.
-Those details make feedback easier to act on.
+Start with a small calculation you already know the answer to. As you try APN
+Mojo, jot down what you expected, what happened, and anywhere the API surprised
+you—those concrete details make feedback immediately actionable.
 
-## A short evaluation route
+## A 15-minute tour
 
-1. Run the [first program](../index.md#first-program). Change the inputs and
-   check that saved copies keep their values.
-2. Try [integer division](../tutorial/integers.md#arithmetic-and-division) with
-   negative operands, then compare it with exact [fractions](../tutorial/rationals.md).
-3. Choose a [Float precision](../tutorial/floats.md) and compare decimal text
-   with input from a native float. Try [complex arithmetic](../tutorial/complex.md)
-   or [ball bounds](../reference/ball.md) if your calculation needs them.
-4. Work through [batches and selections](../tutorial/batches.md), including
-   a slice, a mask, and an overlapping assignment.
-5. Trigger an [error](../tutorial/errors.md) and check the destination afterward.
-6. Save and restore a value through [JSON](../tutorial/conversion.md), then
-   try a conversion limit that is too small.
-7. Adapt [counters and totals](totals.md) to your own inputs.
+1. Run the [first program](../index.md#first-program), tweak the inputs, and
+   confirm saved copies stay untouched.
+2. Test [integer division](../tutorial/integers.md#arithmetic-and-division) with
+   negative numbers, then compare with exact [fractions](../tutorial/rationals.md).
+3. Pick a [Float precision](../tutorial/floats.md) and compare string input
+   (`Float("0.1")`) against native float input (`Float(Float64(0.1))`). Try
+   [Complex](../tutorial/complex.md) or [Ball](../tutorial/balls.md) if your
+   work uses them.
+4. Try [batches and selections](../tutorial/batches.md): slice, mask, and run an
+   overlapping assignment.
+5. Trigger a checked [error](../tutorial/errors.md) and verify your original
+   variable or batch wasn't modified.
+6. Round-trip a value through [JSON](../tutorial/conversion.md), then test a
+   tight `ConversionLimits` cap.
+7. Adapt [counters and weighted totals](totals.md) to your own data.
 
-## Key review criteria
+## What to look for
 
-| Area | Questions to consider |
+| Area | Questions to ask |
 |---|---|
-| Construction | Is it clear which inputs are accepted and when they round? |
-| Arithmetic | Are division rules, result types, and precision choices predictable? |
-| Batches | Can you tell which shapes broadcast and which variable an update changes? |
-| Errors | Does the message help you understand and fix the failed call? |
-| Interchange | Do the text and JSON formats preserve the information you need? |
-| Daily use | Can you express the calculation without depending on private storage details? |
+| Construction | Is it obvious which inputs stay exact and which ones round? |
+| Arithmetic | Are division rules, mixed-family return types, and precision rules predictable? |
+| Batches | Is it clear which shapes broadcast and which updates mutate in place? |
+| Errors | Does the error message tell you *why* it failed and how to fix it? |
+| Interchange | Do text and JSON preserve the digits and metadata you need? |
+| Everyday ergonomics | Can you write your math cleanly without worrying about storage internals? |
 
-## Reporting feedback and edge cases
+## Filing a bug or API suggestion
 
 For a bug report, include:
 
-- A small, self-contained Mojo program that shows the problem.
-- The expected result and the actual output or error.
-- The compiler version from `pixi run --locked mojo --version`.
-- Any relevant precision, rounding mode, shape, or conversion limits.
+- A minimal standalone Mojo program that reproduces the issue.
+- What you expected vs. what printed or raised.
+- Your compiler version (`pixi run --locked mojo --version`).
+- Any relevant `FloatFormat`, `RoundingMode`, batch shape, or `ConversionLimits`.
 
-For an API suggestion, show the call you would like to write and how it would
-help your calculation. Before reporting an issue, check
-[support and limitations](status.md) for known boundaries.
+For an API suggestion, show the call you wish you could write and what problem
+it solves. Check [Support and limitations](status.md) first to see if it's a
+known boundary.

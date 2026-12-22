@@ -1,15 +1,40 @@
 # apn_mojo.rational
 
-`Rational` keeps fractions exact, in lowest terms with positive denominators.
-See the [Rational tutorial](../tutorial/rationals.md) for examples and
-[Batch](batch.md#rational-batches) for collections of fractions.
+Exact fractions kept in lowest terms with positive denominators. See the
+[Rational tutorial](../tutorial/rationals.md) for hands-on examples and
+[Rational batches](batch.md#rational-batches) for arrays of fractions.
 
-<!-- api: rational -->
+```text
+from apn_mojo import Rational, pow_rational, root_exact
+from apn_mojo import rational  # single-family functions for vmap / lift
+```
+
+## Quick lookup
+
+| What you want to do | Use |
+|---|---|
+| **Create & convert fractions** | [`Rational`](#Rational) (`numerator`, `denominator`, `parse`, `to_string`, `to_json`, `to_integer_exact`, `to_native_exact`) |
+| **Signed integer powers & exact roots** | [`pow_rational`](#pow_rational), [`root_exact`](#root_exact) |
+| **Exact rounding to `Integer`** | [`floor`](#floor), [`ceil`](#ceil), [`trunc`](#trunc), [`round`](#round) |
+| **Rational GCD & LCM** | [`gcd`](#gcd), [`lcm`](#lcm) (import from `apn_mojo.rational`; root `gcd`/`lcm` are for `Integer`) |
+| **Named arithmetic for `vmap`/`lift`** | [`add`](#add), [`subtract`](#subtract), [`multiply`](#multiply), [`divide`](#divide), [`reciprocal`](#reciprocal), [`abs`](#abs), [`minimum`](#minimum), [`maximum`](#maximum), [`clip`](#clip) |
+
+## Operators & family mixing
+
+- `+`, `-`, `*`, `/` stay exact when combining `Rational`, `Integer`, native
+  integers, or integer literals in any order.
+- Mixing with `Float` or a typed native float produces a `Float`, rounded once
+  from the exact fraction and the float's stored value.
+- Comparisons between library types compare exact mathematical values. Put the
+  `Rational` on the left when comparing with a typed native number.
+- `Int(x)` requires a whole number that fits in native `Int`. Use
+  `to_integer_exact()` for an arbitrary-precision `Integer`, or `floor`, `ceil`,
+  `trunc`, and `round` to round to an `Integer`.
 
 ## Exact text
 
-Supply text to parse a fraction exactly: `"1.25e-3"` becomes `1/800`, and
-`"0.1"` becomes `1/10`.
+Parse decimals and fractions directly from strings so nothing rounds through a
+hardware float first: `"0.1"` becomes `1/10`, and `"1.25e-3"` becomes `1/800`.
 
 ```text
 integer  := [+-]? digits
@@ -18,41 +43,21 @@ decimal  := [+-]? (digits ("." digits?)? | "." digits)
             ([eE] [+-]? digits)?
 ```
 
-Digits must be ASCII. Leading zeros and signed zero are accepted and reduced
-to canonical values. A fraction needs two integers and a nonzero denominator;
-its components cannot contain decimal points or exponents. Prefixes such as
-`0x`, infinities, NaNs, and trailing characters are rejected.
-
-Zero can be parsed without expanding a huge decimal exponent. A nonzero value
-whose expansion exceeds storage limits raises a checked error.
+Digits must be ASCII. Leading zeros and signed zeros normalize cleanly. Fraction
+components cannot contain decimal points or exponents, and denominators cannot
+be zero. Prefixes like `0x`, infinities, NaNs, and trailing text are rejected.
+Zero with a huge exponent parses without expanding; a huge nonzero expansion
+raises a checked size error.
 
 ## JSON and limits
 
-JSON records must already be reduced. The denominator is positive, the two
-components are coprime, and zero has numerator `"0"` and denominator `"1"`.
-Canonical decimal fields permit a minus sign on a negative numerator, but no
-plus sign, padding zeros, or negative zero. Use the text constructor when
-input such as `"2/4"` needs normalization.
+JSON records must already be canonical: positive denominator, coprime numerator
+and denominator, and `"0"`/`"1"` for zero (no `+` sign, leading zeros, or `-0`).
+Use the text constructor when unreduced inputs like `"2/4"` need normalization.
 
-One rational counts as one logical value under `ConversionLimits`.
-Input digits include written significand and exponent digits; zeros implied
-by an exponent do not count. Text output omits a denominator of one, while
-JSON writes both components. The allocation budget covers numeric conversion,
-normalization, and output storage. See [conversion limits](conversion.md#what-limits-count).
+Under [`ConversionLimits`](conversion.md#what-limits-count), one rational counts
+as one logical value. Input digits count written significand and exponent
+digits (not zeros implied by an exponent). Text output drops `/1` for whole
+numbers; JSON always includes both numerator and denominator.
 
-## Mixing families
-
-Integer and rational operands produce exact fractions in either arithmetic
-order. A Float or typed native float gives a Float result, rounded from the
-exact fraction and the other operand's stored value. Library comparisons
-use exact values; typed native numbers should appear on the right.
-
-`Int(x)` requires an integral value that fits a native `Int`.
-`to_integer_exact()` requires an integral value but returns an arbitrary-
-precision integer. Use `floor`, `ceil`, or `trunc` for directed rounding.
-`pow_rational` accepts signed integer exponents.
-
-The family also provides `gcd`, `lcm`, and `root_exact`. If an exact root is
-absent, the fraction is not the requested rational power; the generated
-declarations give the domain rules. Use the family names explicitly, since
-the root package exports the integer versions of `gcd` and `lcm`.
+<!-- api: rational -->

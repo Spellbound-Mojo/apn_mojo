@@ -1,92 +1,84 @@
 # Complex numbers
 
-Choose `ExactComplex` for arithmetic on exact rational components, or
-`Complex` for rounded components and elementary functions. For uncertain
-components with guaranteed bounds, use
-[ComplexBall](balls.md#rectangles-in-the-complex-plane).
+Pick `ExactComplex` when you need exact rational real and imaginary parts, or
+`Complex` when you need arbitrary-precision floating-point parts and complex
+elementary functions. For guaranteed bounds on uncertain complex numbers, see
+[`ComplexBall`](balls.md#rectangles-in-the-complex-plane).
 
-Use [`Complex`](../reference/complex.md) for complex arithmetic with a
-precision you choose for each [`Float`](../reference/float.md) component.
-Arithmetic rounds each component once. Multiplication, for example, rounds
-`ac - bd` and `ad + bc` without first rounding the four products.
+[`Complex`](../reference/complex.md) pairs two [`Float`](../reference/float.md)
+components that can even have different precisions, and rounds each arithmetic
+result once per component—so multiplying `(a + bi)(c + di)` computes `ac - bd`
+and `ad + bc` without rounding the four intermediate products first.
 
 ## Values and components
 
-Construct a complex number from real numeric components or from text such as
-`"3-4j"`. A `ComplexContext` sets separate precisions, rounding modes, and
-traps for the two parts. An `ArithmeticContext` applies the same settings to
-both. The component formats must share exponent bounds.
+Build a `Complex` from real components or from strings like `"3-4j"`. Use a
+`ComplexContext` to configure real and imaginary precisions, rounding modes, and
+traps separately, or pass an `ArithmeticContext` to share settings across both
+parts (exponent bounds must match).
 
 <!-- example: docs/examples/complex_values.mojo -->
 
-Components print as Floats do, in decimal: `Complex(3.0, -4.0)`. Use `real()`
-and `imag()` to read the components. Each returns an
-independent value that you can change without affecting the complex number.
+`real()` and `imag()` return independent `Float` copies—mutating them won't
+affect the original `Complex`.
 
 ## Arithmetic
 
-You can mix complex numbers with integers, rationals, and floats in either
-operand order. Real operands retain their meaning: adding a real zero to a
-complex number preserves the imaginary component, including its zero sign.
+Mix `Complex` with `Integer`, `Rational`, and `Float` in either operand order.
+Real operands only touch the real part where appropriate, so adding real `+0.0`
+keeps an imaginary `-0.0` intact.
 
 <!-- example: docs/examples/complex_arithmetic.mojo -->
 
-When the result fits the destination formats, `(3+4j) * (1-2j)` is exactly
-`11-2j`, and `25 / (3+4j)` is `3-4j`. Division rounds each quotient component
-once, including the denominator's contribution. `z *= z` keeps the formats
-of `z`; a named function with `context=` can choose other formats.
+When the result fits in the format, `(3+4j) * (1-2j)` is exact `11-2j` and
+`25 / (3+4j)` is exact `3-4j`. Compound updates like `z *= z` keep `z`'s
+component formats; pass `context=` to a named function when you want different
+output formats.
 
 ## Magnitudes and square roots
 
-`abs(z)` returns the magnitude, and `norm_sqr(z)` returns its square. Both
-return a `Float`. Use `sqrt(z)` for the principal square root.
+`abs(z)` returns the magnitude `|z|` and `norm_sqr(z)` returns `|z|^2`, both as
+a `Float`. `sqrt(z)` returns the principal square root:
 
 <!-- example: docs/examples/complex_functions.mojo -->
 
-These functions account for both components before rounding. On the negative
-real axis, the imaginary zero's sign selects the side of the branch cut:
-`sqrt(-4+0j)` is `2j`, and `sqrt(-4-0j)` is `-2j`.
+On the negative real axis, the sign of the imaginary zero chooses the side of
+the branch cut: `sqrt(-4+0j)` is `2j`, while `sqrt(-4-0j)` is `-2j`.
 
 ## Powers and phase cycling
 
 `z ** n` and `pow_int(z, n)` accept positive, zero, and negative integer
-exponents, including exponents too large for a native integer.
+exponents of any width:
 
 <!-- example: docs/examples/complex_powers.mojo -->
 
-For example, `(1+1j) ** -2` is exactly `-0.5j` when the format can hold it.
-Powers of the imaginary unit repeat every four steps, so even a huge exponent
-can be inexpensive. Other powers may need more work and storage.
+Powers of `i` cycle every four steps, so even enormous exponents stay cheap.
 
 ## Elementary functions
 
-`exp`, `log`, trigonometric and hyperbolic functions, their inverses, and
-general `pow` accept Complex inputs. Each result component rounds once.
-Use a context to choose the destination precision, just as for arithmetic.
+`exp`, `log`, trig, hyperbolic, their inverses, and `pow` all support `Complex`
+inputs and round each output component once:
 
 <!-- example: docs/examples/complex_elementary.mojo -->
 
-The logarithm in the example is the principal value: `log(Complex(-2))`
-has real part `log(2)` and imaginary part `pi`. Branch cuts matter when
-moving between these functions and their inverses; see the
-[branch conventions](../reference/complex.md#elementary-functions).
-Real Float functions keep their real domain: explicitly construct a Complex
-when a calculation needs a complex result.
+`log` returns the principal value (`log(Complex(-2))` has real part `log(2)` and
+imaginary part `pi`). See the
+[branch-cut conventions](../reference/complex.md#elementary-functions) when
+combining elementary functions with their inverses. Real `Float` functions stay
+real—construct a `Complex` explicitly when you want a complex result.
 
 ## Keep complex fractions exact
 
-`ExactComplex` stores two Rationals. Arithmetic and integer powers stay exact;
-division by zero raises. `sqrt_exact` returns an Optional value, succeeding
-only when both components of the principal square root are rational.
+`ExactComplex` stores two `Rational` parts so arithmetic and integer powers stay
+completely exact (division by zero raises). `sqrt_exact` returns `Optional`,
+succeeding only when both parts of the principal square root are rational:
 
 <!-- example: docs/examples/exact_complex_values.mojo -->
 
-Call `to_complex(context=...)` when you are ready to round the components
-or use elementary functions. Text, JSON, and dictionary keys preserve exact
-values. `ExactComplex` currently has no `Batch` or `vmap` support; convert
-the elements to `Complex` or `ComplexBall` before constructing those batches.
-See the [ExactComplex reference](../reference/exact_complex.md) for the full API.
+Call `to_complex(context=...)` when you are ready to round or call elementary
+functions. `ExactComplex` supports text, JSON, and `Dict` keys, and is currently
+scalar-only (convert to `Complex` or `ComplexBall` before building a batch).
 
-See the [Complex reference](../reference/complex.md) for special values and
-conversion rules, and the [architecture chapter](../architecture/complex.md)
-for the algorithms that establish correct rounding.
+Next: [Calculations with bounds](balls.md) — or see the
+[Complex reference](../reference/complex.md) and
+[ExactComplex reference](../reference/exact_complex.md).

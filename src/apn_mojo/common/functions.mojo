@@ -1743,10 +1743,10 @@ def abs(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> 
 
 
 def floor(value: Integer) raises -> Integer:
-    """`floor`, choosing the family from the argument: round toward negative infinity, to an
-    Integer (numpy's `floor`). An Integer is its own floor; to pass the
-    function to `vmap`, name a family's declaration, such as
-    `apn_mojo.float.floor`.
+    """Round toward negative infinity to an Integer (like `numpy.floor`).
+
+    Chooses the family from the argument (an Integer returns itself). To pass
+    to `vmap`, use a single-family declaration such as `apn_mojo.float.floor`.
 
     Args:
         value: An Integer, Rational or Float.
@@ -1771,10 +1771,10 @@ def floor(value: Float) raises -> Integer:
 
 
 def ceil(value: Integer) raises -> Integer:
-    """`ceil`, choosing the family from the argument: round toward positive infinity, to an
-    Integer (numpy's `ceil`). An Integer is its own ceil; to pass the
-    function to `vmap`, name a family's declaration, such as
-    `apn_mojo.float.ceil`.
+    """Round toward positive infinity to an Integer (like `numpy.ceil`).
+
+    Chooses the family from the argument (an Integer returns itself). To pass
+    to `vmap`, use a single-family declaration such as `apn_mojo.float.ceil`.
 
     Args:
         value: An Integer, Rational or Float.
@@ -1799,10 +1799,10 @@ def ceil(value: Float) raises -> Integer:
 
 
 def trunc(value: Integer) raises -> Integer:
-    """`trunc`, choosing the family from the argument: round toward zero, to an
-    Integer (numpy's `trunc`). An Integer is its own trunc; to pass the
-    function to `vmap`, name a family's declaration, such as
-    `apn_mojo.float.trunc`.
+    """Round toward zero to an Integer (like `numpy.trunc`).
+
+    Chooses the family from the argument (an Integer returns itself). To pass
+    to `vmap`, use a single-family declaration such as `apn_mojo.float.trunc`.
 
     Args:
         value: An Integer, Rational or Float.
@@ -1827,10 +1827,10 @@ def trunc(value: Float) raises -> Integer:
 
 
 def round(value: Integer) raises -> Integer:
-    """`round`, choosing the family from the argument: round to nearest, a half to the even neighbour, to an
-    Integer (numpy's `round`). An Integer is its own round; to pass the
-    function to `vmap`, name a family's declaration, such as
-    `apn_mojo.float.round`.
+    """Round to nearest Integer with ties to even (like `numpy.round`).
+
+    Chooses the family from the argument (an Integer returns itself). To pass
+    to `vmap`, use a single-family declaration such as `apn_mojo.float.round`.
 
     Args:
         value: An Integer, Rational or Float.
@@ -1989,8 +1989,8 @@ def pow(base: _FloatArgument, exponent: _FloatArgument, *, context: Optional[Ari
     """The power `base**exponent`, choosing the family from the arguments.
 
     Args:
-        base: The base.
-        exponent: The exponent.
+        base: Real, complex, ball, or batch base operand.
+        exponent: Real, complex, ball, or batch exponent operand.
         context: The output format, rounding mode, traps and budget.
 
     Returns:

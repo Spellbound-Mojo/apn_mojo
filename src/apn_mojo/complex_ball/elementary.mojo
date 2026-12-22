@@ -332,8 +332,8 @@ def pow(base: ComplexBall, exponent: ComplexBall, *, context: Optional[BallConte
     for an exponent whose real part is certainly positive.
 
     Args:
-        base: The base.
-        exponent: The exponent.
+        base: Complex ball base rectangle.
+        exponent: Complex ball exponent rectangle.
         context: The result precision; by default the operands' largest.
 
     Returns:

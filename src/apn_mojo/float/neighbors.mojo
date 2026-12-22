@@ -145,10 +145,11 @@ def nextafter(x: Float, toward: _FloatArgument) raises -> Float:
 
 
 def spacing(x: Float) raises -> Float:
-    """The distance from `x` to the next value of its format away from zero,
-    with `x`'s sign (numpy's `spacing`): `2**(exponent(x) - precision)` for
-    a finite nonzero `x`, and the smallest positive value for a zero; NaN for
-    infinity and NaN.
+    """Distance from `x` to the next representable value away from zero (like `numpy.spacing`).
+
+    Preserves `x`'s sign: returns `2**(exponent(x) - precision)` for finite
+    nonzero `x`, the smallest positive value for zero, and NaN for infinity or
+    NaN.
 
     A format has no subnormals, so in the lowest `precision - 1` binades the
     spacing is below the smallest positive value and cannot be represented.

@@ -1397,10 +1397,11 @@ struct Float(
         )
 
     def write_to(self, mut writer: Some[Writer]):
-        """Write the shortest decimal that reads back as this Float, as `print`
-        does: positional from 1e-6 up to but excluding 1e21, scientific beyond
-        (see `to_string`). A value too long for the default conversion limits
-        is written in exact hexadecimal.
+        """Write the shortest decimal that reads back as this Float (like `print`).
+
+        Uses positional notation from 1e-6 up to (excluding) 1e21 and
+        scientific notation beyond (see `to_string`). Falls back to exact
+        hexadecimal if a value exceeds the default conversion limits.
 
         Args:
             writer: The destination.

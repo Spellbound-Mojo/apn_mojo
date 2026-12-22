@@ -2,68 +2,73 @@
 
 ## Read the remedy
 
-Most checked operations raise a Mojo `Error` naming the operation
-and suggesting a remedy. For a batch element, the message includes its
-zero-based logical index, even in a strided or reversed view. Text and JSON
-readers report UTF-8 byte offsets; an offset can point just after a token
-whose decoded value failed validation. Shape or configuration errors can
-arise before the calculation reaches any element.
+Checked failures raise a Mojo `Error` naming what failed and how to fix it.
+Batch failures include the zero-based logical index (even on strided or reversed
+views), and text/JSON parse errors include the UTF-8 byte offset.
 
-Not every exceptional numerical input raises. Floating-point functions return
-special values unless the relevant condition is trapped. Ball functions return
-an indeterminate ball when an input interval includes points where the operation
-is undefined. See [Float](../reference/float.md#special-values) and
-[Ball](../reference/ball.md) for those rules.
+Not every unusual math input raises:
 
-Catch an error where the application can choose how to recover. This example
-handles a zero divisor and retries with a replacement chosen by the caller:
+- `Float` and `Complex` return `inf` or `NaN` unless you enable traps on your
+  `ArithmeticContext` (see [Special values](../reference/float.md#special-values)).
+- `Ball` and `ComplexBall` return an indeterminate ball when an input interval
+  leaves the domain (see [Ball reference](../reference/ball.md)).
+
+Catch errors where your program can choose a fallback—for instance, replacing a
+zero divisor and retrying:
 
 <!-- example: docs/examples/recovery.mojo -->
 
 ## Inspect a typed error
 
-Use `ConversionLimits.convert` to distinguish a budget rejection from other
-conversion failures. Pass the supplied limits to the parser inside the
-callback. For shapes, `shape_size` checks a proposed reshape and
-`broadcast_shape` checks whether two shapes can broadcast.
+When your code needs to branch on *why* a conversion or shape check failed—not
+just log an error string—use the typed entry points:
 
-Handle the error directly around the typed call. A function declared with
-plain `raises` forwards the diagnostic as an `Error` and loses the typed
-fields. See [Troubleshooting](../guides/troubleshooting.md#recovering-from-conversion-failures)
-for the available fields and when to retry.
+- **`ConversionLimits.convert`** raises `ConversionError` so you can check
+  `failure.limit` (limit hit vs. bad syntax), `failure.offset`, and
+  `failure.element`.
+- **`shape_size`** and **`broadcast_shape`** raise `ShapeError` with a
+  `ShapeErrorKind` enum (`negative_dimension`, `overflow`, `size_mismatch`,
+  `incompatible`).
+
+Catch the typed error right around that call: letting it propagate out of a
+plain `raises` function converts it to a generic `Error`. See
+[Recovering from conversion failures](../guides/troubleshooting.md#recovering-from-conversion-failures)
+for every field.
 
 <!-- example: docs/examples/typed_recovery.mojo -->
 
 ## Transactional updates
 
-An update takes effect only after the whole calculation succeeds. If division
-fails on the last element of a batch, the destination keeps all its old
-values, as do copies and slices. This applies to checked compound operators
-and slice or mask assignments. If a parsing call fails, a variable you were
-assigning its result to also keeps its previous value.
+Updates only commit after the entire calculation succeeds. If division by zero
+happens on the last element of a batch, the destination batch—and any copies or
+slices—keeps all its original values. The same holds for slice/mask updates and
+failed parses.
 
-Correct the input or settings before retrying. Error text is written for
-people and is not a stable error-code API.
+Fix the bad input or settings and retry. Error message wording is meant for
+humans and may improve over time, so branch on typed errors rather than parsing
+message strings.
 
-## Common situations and remedies
+## Common failures and fixes
 
-| Situation | Remedy |
+| Problem | What to do |
 |---|---|
-| Zero divisor in exact arithmetic | Handle zero in the application or supply a nonzero divisor. |
-| Negative shift | Use a nonnegative shift count, or shift in the other direction. |
-| Negative integer exponent | Use `pow_rational` for an exact reciprocal power. |
-| Negative `isqrt` argument | Supply a nonnegative integer. |
-| Batch shape mismatch | For arithmetic, check that corresponding trailing dimensions match or have size one. For `vmap`, check that all mapped axes have equal extents. |
-| Mask used as a condition | Call `.any()` or `.all()`. |
-| Invalid text | Correct the syntax or enable the parser options you intend to accept. |
-| Native conversion out of range | Choose a wider native type or keep the library value. |
-| Conversion limit exceeded | Reduce the input or raise the relevant `ConversionLimits` setting. |
-| Function working-precision budget exceeded | Inspect the argument and `max_precision` in the error, then raise the working ceiling if appropriate. See [precision and accuracy](../guides/precision.md). |
-| A ball is too wide to certify a rounded result | Recompute from the original inputs with more precision, or address input uncertainty; see the [interval tutorial](balls.md#extract-a-result-when-the-rounding-is-certain). |
+| Division by zero in exact math | Guard against zero in your caller or pass a nonzero divisor. |
+| Negative shift count | Pass a nonnegative shift, or shift the other way. |
+| Negative exponent on `Integer ** n` | Call `pow_rational` for an exact reciprocal power. |
+| Negative input to `isqrt` | Pass a nonnegative integer. |
+| Batch shape mismatch | Check trailing dimensions (match or `1`) for operators/`batch.*`, or equal mapped extents for `vmap`. |
+| Using a `Mask` in `if` | Call `.any()` or `.all()` to reduce it to a `Bool`. |
+| Invalid text or JSON | Fix the input syntax or enable `allow_whitespace` / `allow_underscores` / `allow_prefix`. |
+| Native conversion overflow | Pick a wider native type or keep the APN value. |
+| `ConversionLimits` exceeded | Trim the input or raise the relevant limit if your policy allows it. |
+| `max_precision` exceeded | Inspect the function and argument in the error, then raise `context.max_precision` if warranted. |
+| `to_float_if_certain` returned `None` | Recompute from original inputs with higher precision or tighten input bounds. |
 
-## Unrecoverable system limits
+## System memory limits
 
-The pinned Mojo runtime can terminate the process if it runs out of physical
-memory, even when you use checked size limits and conversion budgets.
-Conversion limits also do not cap later arithmetic or execution time. See
-[support and limitations](../guides/status.md).
+Checked size guards catch many oversized requests, but running out of physical
+RAM can still terminate the process. `ConversionLimits` only caps a single
+parse/format call—not later arithmetic or wall-clock time. See
+[Support and limitations](../guides/status.md).
+
+Next: [Text and JSON](conversion.md).

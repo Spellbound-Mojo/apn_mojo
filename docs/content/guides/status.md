@@ -2,49 +2,40 @@
 
 ## Supported platforms
 
-APN Mojo 1.0.3 pins stable **Mojo 1.3.0** on Linux x86-64 and macOS on
-Apple silicon. For Mojo 1.2.x, use the
+APN Mojo 1.0.3 targets stable **Mojo 1.3.0** on **Linux x86-64** and **Apple
+Silicon macOS**. For Mojo 1.2.x, install the
 [1.0.2 channel package](../start/installation.md#install-the-package).
-You can work with exact
-integers and fractions, binary floats, exact and rounded complex numbers,
-and real and complex balls. The
-[verification chapter](../architecture/verification.md) explains how these
-features are checked and what the results establish.
 
-The worker pool uses POSIX threads on both platforms. See the
-[installation guide](../start/installation.md) for system requirements and
-setup instructions.
+All runtime arithmetic is pure Mojo with no GMP, MPFR, MPC, or Python
+dependency. Multithreaded batch operations use POSIX threads on Linux and macOS.
+See [Installation](../start/installation.md) for setup and
+[Verification](../architecture/verification.md) for how results are tested.
 
 ## Known boundaries
 
 | Area | Current behavior |
 |---|---|
-| Number types | `Integer`, `Rational`, and `ExactComplex` stay exact. `Float` and `Complex` round each operation once. `Ball` and `ComplexBall` carry interval bounds. All remain subject to storage limits. |
-| Float formats | Precision and exponent bounds are configurable. There are five rounding modes and optional traps. Formats have no subnormal values; native output conversions can produce native subnormals. |
-| Ball arithmetic | Real and complex balls support arithmetic, set operations, elementary functions, text, and hashes; see [Ball arithmetic](../architecture/balls.md). |
-| Batches | Integer, Rational, Float, Complex, Ball, and ComplexBall support containers, views, selection, assignment, iteration, printing, `vmap`, and `lift`. Arithmetic operators and batch JSON apply to Integer, Rational, Float, and Complex. Ball supports `min` and `max`; both ball families support `cumsum` and `cumprod`, with `lift` for other folds. ExactComplex is scalar-only. |
-| Shapes | Rank and shape are runtime properties. Arithmetic operators, elementwise `batch.*` functions and lifted calls broadcast compatible trailing dimensions, including length-one vectors. `vmap` requires equal mapped extents. Selection masks must match the selected shape. |
-| Mapping | `vmap` supports scalar and batch arguments, masks, flat tuples, and several result forms. Use a family function such as `apn_mojo.float.add`, not an overloaded root dispatcher. The [batch reference](../reference/batch.md) lists signature and parallel-execution limits. |
-| Interval comparison | `Ball` has no ordinary `<` or `==`. Use `compare`, containment tests, or the `certainly_*` predicates. |
-| Integer division and powers | `/` returns a `Rational`; integer `**` requires a nonnegative exponent. Use `pow_rational` for reciprocal powers. |
-| Assignment | A variable keeps its type. An `Integer` cannot receive a fractional result through `/=`; start with a `Rational` when needed. |
-| Native inputs | Integer constructors accept native integral scalars up to 64 bits, plus arbitrary-width integer literals and text. Put library values on the left of comparisons with typed native numbers, or convert the native number explicitly. |
-| Division pairs | Use `div_rem_floor`, `div_rem_trunc`, or `div_rem_euclid`; standard `divmod` is not supported. |
-| Primality | `is_prime` is deterministic below `2**64`. Above that it uses Baillie–PSW, a probable-prime test rather than a proof. |
-| JSON | Integer, Rational, Float, and Complex values and batches have versioned formats. ExactComplex, Ball, and ComplexBall have scalar JSON records. Ball batches do not yet have JSON. There is no promised raw binary ABI. |
-| Native output | `Batch.to_native[dtype]()` returns a flat native list, rounding floating-point output once and requiring exact integer output. Ball conversion keeps only the midpoint; complex batches need component extraction first. See [native values](../reference/batch.md#native-values). |
-| Threads | `set_num_threads` sets the process-wide count including the caller; `APN_MOJO_NUM_THREADS` chooses the startup default. Small work and unsupported signatures can stay serial. See [thread controls](../reference/batch.md#threads). |
-| Decimal conversion | Large decimal inputs or outputs can require substantial working memory. Conversion limits bound one call, not later arithmetic or process memory. |
-| Execution | GPU execution and concurrent mutation of a shared value are not supported. |
-| Memory exhaustion | Checked limits catch some oversized requests, but physical out-of-memory can terminate the Mojo process. |
-| Cryptographic use | Arithmetic and hashes are not designed for constant-time execution or side-channel resistance. |
+| Number families | `Integer`, `Rational`, and `ExactComplex` stay exact; `Float` and `Complex` round once per operation; `Ball` and `ComplexBall` carry guaranteed interval bounds (all within memory limits). |
+| Float formats | Custom precision, exponent bounds, 5 rounding modes, and optional traps. Formats have no subnormals (native float export still produces native subnormals). |
+| Batches | `Batch[T]` and `SparseBatch[T]` support `Integer`, `Rational`, `Float`, `Complex`, `Ball`, and `ComplexBall`. `Ball` and `ComplexBall` batches support `batch.*`, `vmap`, `lift`, `cumsum`, `cumprod` (plus `min`/`max` for real `Ball`), but not arithmetic operators or batch JSON. `ExactComplex` is scalar-only. |
+| Shapes & broadcasting | Rank and shape are runtime properties. Operators, `batch.*`, and direct `lift` calls broadcast trailing dimensions (including length-1 vectors). `vmap` requires matching mapped extents. Masks require exact matching shapes. |
+| `vmap` & `lift` | Pass single-family functions like `apn_mojo.float.add` (not overloaded root dispatchers like `apn_mojo.add`). See [batch limits](../reference/batch.md#pinned-compiler-limits). |
+| Interval comparison | `Ball` intentionally omits `<` and `==`. Use `compare`, `contains`, `overlaps`, or `certainly_*` predicates. |
+| Division & powers | `Integer / Integer` returns `Rational`; `Integer ** n` requires `n >= 0` (use `pow_rational` for negative exponents). Use `div_rem_floor`, `div_rem_trunc`, or `div_rem_euclid` (standard `divmod` isn't supported). |
+| Fixed variable types | Variables keep their type (`integer /= 2` can't turn an `Integer` into a `Rational`). |
+| Native inputs & comparisons | Native integer constructors accept up to 64 bits; use integer literals or strings for wider values. Put library values on the left when comparing with typed native numbers (`value > native`). |
+| Primality | `is_prime` is deterministic below $2^{64}$ and uses Baillie–PSW (probable-prime) above that. |
+| JSON & serialization | Versioned JSON for `Integer`, `Rational`, `Float`, and `Complex` scalars and batches, plus scalar JSON for `ExactComplex`, `Ball`, and `ComplexBall`. No ball-batch JSON or raw binary ABI. |
+| Native export | `Batch.to_native[dtype]()` exports a flat row-major list (rounding floats once; requiring exact integers). `Ball` export keeps midpoints only; extract `real`/`imag` on `Complex` first. See [Native values](../reference/batch.md#native-values). |
+| Threads | `set_num_threads` sets the process-wide pool size (caller included); `APN_MOJO_NUM_THREADS` sets the default. Short runs and some signatures stay serial. See [Threads](../reference/batch.md#threads). |
+| Conversion limits | `ConversionLimits` bounds one parse/format call, not later arithmetic, retained buffers, or wall-clock time. |
+| GPU & concurrency | No GPU execution, and don't mutate one shared value concurrently across threads. |
+| Physical OOM | Checked size limits catch many oversized requests, but exhausting physical RAM can still terminate the process. |
+| Cryptography | Arithmetic and hashes are **not** constant-time or side-channel resistant. |
 
-## Reference disagreements
+## Reference mismatches
 
-The benchmark report checks results before timing and returns failure for
-disagreements with its references. Investigate the inputs, destination
-format, and rounding mode before attributing a mismatch to either library.
-See [Verification](../architecture/verification.md#independent-references)
-for the reference backends and comparison rules.
-
-For common compiler and usage errors, see [Troubleshooting](troubleshooting.md).
+Benchmarks check results against GMP, MPFR, MPC, Arb, and mpmath before timing.
+If you spot a disagreement, double-check the inputs, output format, and rounding
+mode first—then see [Troubleshooting](troubleshooting.md) or file a minimal
+reproduction via [Try and review the API](review.md).

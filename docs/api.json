@@ -2550,7 +2550,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Chooses the family from the argument (an Integer returns itself). To pass\nto `vmap`, use a single-family declaration such as `apn_mojo.float.ceil`.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -2560,7 +2560,7 @@
       "type": "Integer"
      },
      "signature": "def ceil(value: Integer) raises -> Integer",
-     "summary": "`ceil`, choosing the family from the argument: round toward positive infinity, to an Integer (numpy's `ceil`). An Integer is its own ceil; to pass the function to `vmap`, name a family's declaration, such as `apn_mojo.float.ceil`."
+     "summary": "Round toward positive infinity to an Integer (like `numpy.ceil`)."
     },
     {
      "args": [
@@ -5022,7 +5022,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Chooses the family from the argument (an Integer returns itself). To pass\nto `vmap`, use a single-family declaration such as `apn_mojo.float.floor`.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -5032,7 +5032,7 @@
       "type": "Integer"
      },
      "signature": "def floor(value: Integer) raises -> Integer",
-     "summary": "`floor`, choosing the family from the argument: round toward negative infinity, to an Integer (numpy's `floor`). An Integer is its own floor; to pass the function to `vmap`, name a family's declaration, such as `apn_mojo.float.floor`."
+     "summary": "Round toward negative infinity to an Integer (like `numpy.floor`)."
     },
     {
      "args": [
@@ -8820,14 +8820,14 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Real, complex, ball, or batch base operand.",
        "name": "base",
        "type": "_FloatArgument",
        "variadic": false
       },
       {
        "convention": "",
-       "description": "The exponent.",
+       "description": "Real, complex, ball, or batch exponent operand.",
        "name": "exponent",
        "type": "_FloatArgument",
        "variadic": false
@@ -9796,7 +9796,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Chooses the family from the argument (an Integer returns itself). To pass\nto `vmap`, use a single-family declaration such as `apn_mojo.float.round`.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -9806,7 +9806,7 @@
       "type": "Integer"
      },
      "signature": "def round(value: Integer) raises -> Integer",
-     "summary": "`round`, choosing the family from the argument: round to nearest, a half to the even neighbour, to an Integer (numpy's `round`). An Integer is its own round; to pass the function to `vmap`, name a family's declaration, such as `apn_mojo.float.round`."
+     "summary": "Round to nearest Integer with ties to even (like `numpy.round`)."
     },
     {
      "args": [
@@ -11911,7 +11911,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Chooses the family from the argument (an Integer returns itself). To pass\nto `vmap`, use a single-family declaration such as `apn_mojo.float.trunc`.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -11921,7 +11921,7 @@
       "type": "Integer"
      },
      "signature": "def trunc(value: Integer) raises -> Integer",
-     "summary": "`trunc`, choosing the family from the argument: round toward zero, to an Integer (numpy's `trunc`). An Integer is its own trunc; to pass the function to `vmap`, name a family's declaration, such as `apn_mojo.float.trunc`."
+     "summary": "Round toward zero to an Integer (like `numpy.trunc`)."
     },
     {
      "args": [
@@ -12369,7 +12369,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The text.",
+        "description": "Exact number text or ball text such as `\"[3 +/- 0.125]\"`.",
         "name": "text",
         "type": "String",
         "variadic": false
@@ -13934,7 +13934,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Real interval whose ceiling is tested for certainty.",
        "name": "ball",
        "type": "Ball",
        "variadic": false
@@ -14052,7 +14052,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Real interval to test for membership.",
        "name": "ball",
        "type": "Ball",
        "variadic": false
@@ -14126,7 +14126,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Real interval to check for an integer point.",
        "name": "ball",
        "type": "Ball",
        "variadic": false
@@ -14156,7 +14156,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Real interval to check for zero.",
        "name": "ball",
        "type": "Ball",
        "variadic": false
@@ -14734,7 +14734,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Real interval whose floor is tested for certainty.",
        "name": "ball",
        "type": "Ball",
        "variadic": false
@@ -15905,14 +15905,14 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Real ball or exact base value.",
        "name": "base",
        "type": "_BallArgument",
        "variadic": false
       },
       {
        "convention": "",
-       "description": "The exponent.",
+       "description": "Real ball or exact exponent value.",
        "name": "exponent",
        "type": "_BallArgument",
        "variadic": false
@@ -16006,7 +16006,7 @@
        "variadic": false
       }
      ],
-     "description": "| f | P |\n|---|---|\n| exp, expm1 | `e**m (e**r - 1)` |\n| exp2 | `2**m (2**r - 1)` |\n| log, log2, log10 | `r / (m - r)`, divided by `ln 2` or `ln 10` |\n| log1p | `r / (1 + m - r)` |\n| sin, cos | `r min(1, |cos m| + r)`, `r min(1, |sin m| + r)` |\n| atan | `r / (1 + d**2)`, `d = max(0, |m| - r)` |\n| tanh | `min(r, 2)` |\n| asinh | `r / sqrt(1 + d**2)` |\n| atanh | `r / (1 - (|m| + r)**2)` |",
+     "description": "Returns the error term that a ball `[m +/- r]` adds to the radius of `f`'s\nmidpoint kernel, rounded upward to the 30-bit radius format.\n\n| f | P |\n|---|---|\n| exp, expm1 | `e**m (e**r - 1)` |\n| exp2 | `2**m (2**r - 1)` |\n| log, log2, log10 | `r / (m - r)`, divided by `ln 2` or `ln 10` |\n| log1p | `r / (1 + m - r)` |\n| sin, cos | `r min(1, |cos m| + r)`, `r min(1, |sin m| + r)` |\n| atan | `r / (1 + d**2)`, `d = max(0, |m| - r)` |\n| tanh | `min(r, 2)` |\n| asinh | `r / sqrt(1 + d**2)` |\n| atanh | `r / (1 - (|m| + r)**2)` |",
      "error": "Error",
      "parameters": [
       {
@@ -16024,7 +16024,7 @@
       "type": "Float"
      },
      "signature": "def propagation_bound[function: StaticString](midpoint: Float, radius: Float) raises -> Float",
-     "summary": "The propagation term `P_f(m, r)` of the ball function `f` (Appendix E.11): the bound a ball `[m +/- r]` adds to the radius of `f`'s kernel at m, rounded up to the 30-bit radius format."
+     "summary": "Compute the radius propagation bound `P_f(m, r)` for a supported elementary function `f`."
     }
    ],
    "provider": "ball/significance",
@@ -16156,7 +16156,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Real interval rounded to nearest integer (ties to even).",
        "name": "ball",
        "type": "Ball",
        "variadic": false
@@ -16690,7 +16690,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Real interval to certify into a single rounded Float.",
        "name": "ball",
        "type": "Ball",
        "variadic": false
@@ -16987,7 +16987,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The values.",
+        "description": "Elements of the new 1-D vector in order.",
         "name": "values",
         "type": "List[Self.T]",
         "variadic": false
@@ -18049,7 +18049,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The axis.",
+        "description": "Zero-based axis to index (negative counts from the end).",
         "name": "axis",
         "type": "Int",
         "variadic": false
@@ -19474,7 +19474,7 @@
       "type": "_Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]"
      },
      "signature": "def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]",
-     "summary": "`left + right` elementwise, each sum rounded once with `context`: an ArithmeticContext gives Floats (Complex for complex values), a ComplexContext Complex numbers, a BallContext balls."
+     "summary": "`left + right` elementwise, rounding each sum once using `context` (Float, Complex, or Ball)."
     }
    ],
    "provider": "batch/functions",
@@ -27042,7 +27042,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The context.",
+        "description": "Shared `ArithmeticContext` applied to both real and imaginary parts.",
         "name": "context",
         "type": "ArithmeticContext",
         "variadic": false
@@ -27829,14 +27829,14 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Complex base value.",
        "name": "base",
        "type": "Complex",
        "variadic": false
       },
       {
        "convention": "",
-       "description": "The exponent.",
+       "description": "Complex exponent value.",
        "name": "exponent",
        "type": "Complex",
        "variadic": false
@@ -28946,7 +28946,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Complex rectangle to check for zero.",
        "name": "ball",
        "type": "ComplexBall",
        "variadic": false
@@ -29353,14 +29353,14 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Complex ball base rectangle.",
        "name": "base",
        "type": "ComplexBall",
        "variadic": false
       },
       {
        "convention": "",
-       "description": "The exponent.",
+       "description": "Complex ball exponent rectangle.",
        "name": "exponent",
        "type": "ComplexBall",
        "variadic": false
@@ -29767,7 +29767,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The ball.",
+       "description": "Complex rectangle to certify into a single rounded `Complex`.",
        "name": "ball",
        "type": "ComplexBall",
        "variadic": false
@@ -29833,7 +29833,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The text.",
+        "description": "Exact complex text in the form `\"ExactComplex(re, im)\"`.",
         "name": "text",
         "type": "String",
         "variadic": false
@@ -30219,14 +30219,14 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Exact complex base.",
        "name": "value",
        "type": "ExactComplex",
        "variadic": false
       },
       {
        "convention": "",
-       "description": "The exponent.",
+       "description": "Signed integer exponent of any size.",
        "name": "exponent",
        "type": "Integer",
        "variadic": false
@@ -31559,14 +31559,14 @@
         "variadic": false
        }
       ],
-      "description": "",
+      "description": "Uses positional notation from 1e-6 up to (excluding) 1e21 and\nscientific notation beyond (see `to_string`). Falls back to exact\nhexadecimal if a value exceeds the default conversion limits.",
       "error": "",
       "parameters": [],
       "raises": false,
       "raises_doc": "",
       "returns": null,
       "signature": "def write_to(self, mut writer: Some[Writer])",
-      "summary": "Write the shortest decimal that reads back as this Float, as `print` does: positional from 1e-6 up to but excluding 1e21, scientific beyond (see `to_string`). A value too long for the default conversion limits is written in exact hexadecimal."
+      "summary": "Write the shortest decimal that reads back as this Float (like `print`)."
      }
     ],
     "zero": [
@@ -32343,7 +32343,7 @@
       },
       {
        "convention": "",
-       "description": "The argument.",
+       "description": "Evaluation point in `[0, 1]`.",
        "name": "x",
        "type": "_FloatArgument",
        "variadic": false
@@ -32511,7 +32511,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Evaluates `minimum(maximum(value, a_min), a_max)` exactly before rounding\nonce; NaN in any operand returns NaN.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -32521,7 +32521,7 @@
       "type": "Float"
      },
      "signature": "def clip(value: _FloatArgument, a_min: _FloatArgument, a_max: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
-     "summary": "`value` limited to `[a_min, a_max]`: `minimum(maximum(value, a_min), a_max)` (numpy's `clip`), with both choices exact and one rounding; NaN in any operand gives NaN."
+     "summary": "Clamp `value` to `[a_min, a_max]` with a single rounding (like `numpy.clip`)."
     }
    ],
    "provider": "float/math",
@@ -33252,7 +33252,7 @@
       },
       {
        "convention": "",
-       "description": "The argument.",
+       "description": "Nonnegative upper integration limit `x`.",
        "name": "x",
        "type": "_FloatArgument",
        "variadic": false
@@ -33296,7 +33296,7 @@
       },
       {
        "convention": "",
-       "description": "The argument.",
+       "description": "Nonnegative lower integration limit `x`.",
        "name": "x",
        "type": "_FloatArgument",
        "variadic": false
@@ -33309,7 +33309,7 @@
        "variadic": false
       }
      ],
-     "description": "For a < 0 or x < 0, and at a = x = 0, it is NaN, which is invalid.\n`Q(0, x) = 0` for x > 0, `Q(a, 0) = 1`, `Q(+inf, x) = 1` and\n`Q(a, +inf) = 0`, as scipy's.",
+     "description": "Computed directly without cancellation when `Q` is small.\n\nFor a < 0 or x < 0, and at a = x = 0, it is NaN, which is invalid.\n`Q(0, x) = 0` for x > 0, `Q(a, 0) = 1`, `Q(+inf, x) = 1` and\n`Q(a, +inf) = 0`, as scipy's.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33319,7 +33319,7 @@
       "type": "Float"
      },
      "signature": "def gammaincc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
-     "summary": "The regularized upper incomplete gamma function `Q(a, x) = Gamma(a, x) / Gamma(a) = 1 - P(a, x)`, correctly rounded (scipy's `gammaincc`), computed without cancellation where Q is small."
+     "summary": "Regularized upper incomplete gamma function `Q(a, x) = 1 - P(a, x)`, correctly rounded (like `scipy.special.gammaincc`)."
     }
    ],
    "provider": "float/special",
@@ -33384,7 +33384,7 @@
       },
       {
        "convention": "",
-       "description": "The argument.",
+       "description": "Real evaluation point `x` of `M(a, b, x)`.",
        "name": "x",
        "type": "_FloatArgument",
        "variadic": false
@@ -33442,7 +33442,7 @@
       },
       {
        "convention": "",
-       "description": "The argument.",
+       "description": "Real evaluation point (`x <= 1`, or any real for polynomial cases).",
        "name": "x",
        "type": "_FloatArgument",
        "variadic": false
@@ -33455,7 +33455,7 @@
        "variadic": false
       }
      ],
-     "description": "A non-positive integer a or b gives a polynomial, exact for rational\narguments. At a non-positive integer c it is `+inf` with divide-by-zero\nunless the polynomial ends first; at x = 1 it is Gauss's\n`Gamma(c) Gamma(c-a-b) / (Gamma(c-a) Gamma(c-b))` for `c - a - b > 0`\nand `+inf` otherwise, as scipy's. For x > 1, where the function is not\nreal, it is NaN, which is invalid (scipy returns `+inf`). Rational\nvalues, such as `(1-x)**-b` for c = a at a perfect power, are exact.",
+     "description": "Defined for real `x <= 1`, and for all real `x` when the series terminates\nas a polynomial.\n\nA non-positive integer a or b gives a polynomial, exact for rational\narguments. At a non-positive integer c it is `+inf` with divide-by-zero\nunless the polynomial ends first; at x = 1 it is Gauss's\n`Gamma(c) Gamma(c-a-b) / (Gamma(c-a) Gamma(c-b))` for `c - a - b > 0`\nand `+inf` otherwise, as scipy's. For x > 1, where the function is not\nreal, it is NaN, which is invalid (scipy returns `+inf`). Rational\nvalues, such as `(1-x)**-b` for c = a at a perfect power, are exact.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33465,7 +33465,7 @@
       "type": "Float"
      },
      "signature": "def hyp2f1(a: _FloatArgument, b: _FloatArgument, c: _FloatArgument, x: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
-     "summary": "Gauss's hypergeometric function `F(a, b; c; x) = sum_k (a)_k (b)_k / (c)_k x**k / k!`, correctly rounded (scipy's `hyp2f1`), for real x <= 1 and, where it is a polynomial, every x."
+     "summary": "Gauss's hypergeometric function `F(a, b; c; x)`, correctly rounded (like `scipy.special.hyp2f1`)."
     }
    ],
    "provider": "float/special",
@@ -34173,14 +34173,14 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Real base operand (Float, Integer, Rational, or native number).",
        "name": "base",
        "type": "_FloatArgument",
        "variadic": false
       },
       {
        "convention": "",
-       "description": "The exponent.",
+       "description": "Real exponent operand (Float, Integer, Rational, or native number).",
        "name": "exponent",
        "type": "_FloatArgument",
        "variadic": false
@@ -34600,7 +34600,7 @@
        "variadic": false
       }
      ],
-     "description": "A format has no subnormals, so in the lowest `precision - 1` binades the\nspacing is below the smallest positive value and cannot be represented.",
+     "description": "Preserves `x`'s sign: returns `2**(exponent(x) - precision)` for finite\nnonzero `x`, the smallest positive value for zero, and NaN for infinity or\nNaN.\n\nA format has no subnormals, so in the lowest `precision - 1` binades the\nspacing is below the smallest positive value and cannot be represented.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -34610,7 +34610,7 @@
       "type": "Float"
      },
      "signature": "def spacing(x: Float) raises -> Float",
-     "summary": "The distance from `x` to the next value of its format away from zero, with `x`'s sign (numpy's `spacing`): `2**(exponent(x) - precision)` for a finite nonzero `x`, and the smallest positive value for a zero; NaN for infinity and NaN."
+     "summary": "Distance from `x` to the next representable value away from zero (like `numpy.spacing`)."
     }
    ],
    "provider": "float/neighbors",
@@ -34933,7 +34933,7 @@
        "variadic": false
       }
      ],
-     "description": "It is defined for x > 1 (every x other than 1 when q = 1), takes a negative\nq only for an integer x, and is `+inf` with divide-by-zero at x = 1 and at\nthe non-positive integers q; elsewhere it is NaN, which is invalid.",
+     "description": "`zeta(x, 1)` gives the Riemann zeta function for all `x != 1`, with exact\nvalues at non-positive integers.\n\nIt is defined for x > 1 (every x other than 1 when q = 1), takes a negative\nq only for an integer x, and is `+inf` with divide-by-zero at x = 1 and at\nthe non-positive integers q; elsewhere it is NaN, which is invalid.",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -34943,7 +34943,7 @@
       "type": "Float"
      },
      "signature": "def zeta(x: _FloatArgument, q: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
-     "summary": "The Hurwitz zeta function `zeta(x, q) = sum_{k>=0} (q + k)**-x`, correctly rounded (scipy's `zeta`); `zeta(x, 1)` is the Riemann zeta function at every x other than 1, its values at the non-positive integers exact."
+     "summary": "Hurwitz zeta function `zeta(x, q) = sum_{k>=0} (q + k)**-x`, correctly rounded (like `scipy.special.zeta`)."
     }
    ],
    "provider": "float/special",
@@ -35189,7 +35189,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The value.",
+        "description": "Initial native integer (defaults to `0`).",
         "name": "value",
         "type": "Int",
         "variadic": false
@@ -35842,7 +35842,7 @@
      "raises": true,
      "raises_doc": "Only on a checked size error.",
      "returns": {
-      "doc": "The value.",
+      "doc": "An equal copy of `value`.",
       "type": "Integer"
      },
      "signature": "def ceil(value: Integer) raises -> Integer",
@@ -36235,7 +36235,7 @@
      "raises": true,
      "raises_doc": "Only on a checked size error.",
      "returns": {
-      "doc": "The value.",
+      "doc": "An equal copy of `value`.",
       "type": "Integer"
      },
      "signature": "def floor(value: Integer) raises -> Integer",
@@ -36706,7 +36706,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Integer base to exponentiate modulo `modulus`.",
        "name": "base",
        "type": "Integer",
        "variadic": false
@@ -36859,7 +36859,7 @@
      "raises": true,
      "raises_doc": "Only on a checked size error.",
      "returns": {
-      "doc": "The value.",
+      "doc": "An equal copy of `value`.",
       "type": "Integer"
      },
      "signature": "def round(value: Integer) raises -> Integer",
@@ -36993,7 +36993,7 @@
      "raises": true,
      "raises_doc": "Only on a checked size error.",
      "returns": {
-      "doc": "The value.",
+      "doc": "An equal copy of `value`.",
       "type": "Integer"
      },
      "signature": "def trunc(value: Integer) raises -> Integer",
@@ -37014,7 +37014,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The value.",
+        "description": "Initial native integer (defaults to `0`).",
         "name": "value",
         "type": "Int",
         "variadic": false
@@ -37138,7 +37138,7 @@
       "args": [
        {
         "convention": "var",
-        "description": "The numerator.",
+        "description": "Integer numerator of the fraction.",
         "name": "numerator",
         "type": "Integer",
         "variadic": false
@@ -37937,7 +37937,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The base.",
+       "description": "Rational (or exact integer) base value.",
        "name": "base",
        "type": "Rational",
        "variadic": false

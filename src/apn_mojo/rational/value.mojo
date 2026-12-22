@@ -82,7 +82,7 @@ struct Rational(
         """A Rational from a native `Int`; `Rational()` is zero.
 
         Args:
-            value: The value.
+            value: Initial native integer (defaults to `0`).
         """
         self._numerator = Integer(value)
         self._denominator = Integer(1)
@@ -141,7 +141,7 @@ struct Rational(
         """The fraction `numerator / denominator`, reduced.
 
         Args:
-            numerator: The numerator.
+            numerator: Integer numerator of the fraction.
             denominator: The denominator, nonzero.
 
         Raises:
@@ -969,7 +969,7 @@ def pow_rational(base: Rational, exponent: Integer) raises -> Rational:
     `0 ** 0`, gives one. Integer and native bases widen exactly.
 
     Args:
-        base: The base.
+        base: Rational (or exact integer) base value.
         exponent: The exponent, of any size.
 
     Returns:

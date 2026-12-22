@@ -1737,9 +1737,7 @@ def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & Implici
 
 
 def add[A: _MathInput & ImplicitlyCopyable & Deinitable, B: _MathInput & ImplicitlyCopyable & Deinitable, C: ImplicitlyCopyable, //](left: A, right: B, *, context: C) raises -> _Result[_WithContext[_Arithmetic[A, B, Integer], C], A, B]:
-    """`left + right` elementwise, each sum rounded once with `context`: an
-    ArithmeticContext gives Floats (Complex for complex values), a
-    ComplexContext Complex numbers, a BallContext balls."""
+    """`left + right` elementwise, rounding each sum once using `context` (Float, Complex, or Ball)."""
     comptime assert not ((_Sparse[A] or _Sparse[B]) and (_Batched[A] or _Batched[B])), (
         "add cannot mix SparseBatch and Batch operands. "
         "For small inputs, convert explicitly with to_dense(max_elements=...)."

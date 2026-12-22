@@ -458,8 +458,8 @@ def pow(base: _FloatArgument, exponent: _FloatArgument, *, context: Optional[Ari
     `pow(16, 0.75) = 8`.
 
     Args:
-        base: The base.
-        exponent: The exponent.
+        base: Real base operand (Float, Integer, Rational, or native number).
+        exponent: Real exponent operand (Float, Integer, Rational, or native number).
         context: The output format, rounding mode, traps and budget; by
             default the merged operand formats, rounded to nearest-even.
 

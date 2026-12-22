@@ -59,10 +59,20 @@ def package_page(package, page):
         return relative(page, f'downloads/src/apn_mojo/{provider}.mojo')
     text = package_markdown(package, data('api.json'), page_of, source_of)
     if package == TOP:
-        rows = '\n'.join(f'| [`{name}`]({page_of(owner, name)}) | `apn_mojo.{owner}` |'
-                         for name, owner in sorted(top_level_reexports().items()))
-        text += ('\n\n## Re-exports\n\nThese names are declared in a family package and imported here too.\n\n'
-                 '| Name | Declared in |\n|---|---|\n' + rows + '\n')
+        by_owner = {}
+        for name, owner in sorted(top_level_reexports().items()):
+            by_owner.setdefault(owner, []).append(f'[`{name}`]({page_of(owner, name)})')
+        owner_order = ('integer', 'rational', 'float', 'complex', 'exact_complex',
+                       'ball', 'complex_ball', 'batch', 'common')
+        rows = []
+        for owner in owner_order:
+            if owner in by_owner:
+                link = relative(page, REFERENCE[owner])
+                rows.append(f'| [`apn_mojo.{owner}`]({link}) | {", ".join(by_owner[owner])} |')
+        text += ('\n\n## Re-exported from family packages { #api-reexports }\n\n'
+                 'You can import these directly from `apn_mojo` without spelling out the subpackage. '
+                 'When passing a function to `vmap` or `lift`, import the single-family version from its subpackage.\n\n'
+                 '| Package | Re-exported names |\n|---|---|\n' + '\n'.join(rows) + '\n')
     return text
 
 

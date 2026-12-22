@@ -1,37 +1,45 @@
 # apn_mojo.exact_complex
 
-Use `ExactComplex` when a calculation needs both exact fractions and `i`.
-It stores two Rational parts, so arithmetic on Gaussian rationals stays
-exact. Converting to `Complex` rounds each part to a Float.
+Exact Gaussian rationals ($a + bi$ where $a, b \in \mathbb{Q}$). Use
+`ExactComplex` when complex fractions need to stay completely exact, then call
+`to_complex(context=...)` when you are ready to round or call elementary
+functions.
 
-The [complex tutorial](../tutorial/complex.md#keep-complex-fractions-exact)
-includes a runnable example of exact arithmetic, optional square roots,
-JSON, and conversion. `ExactComplex` is currently scalar-only: it is not
-a `Batch` element type or a supported `vmap` result.
+See the
+[exact complex tutorial](../tutorial/complex.md#keep-complex-fractions-exact)
+for a runnable walkthrough. `ExactComplex` is scalar-only (not a `Batch` element
+type).
 
-<!-- api: exact_complex -->
+```text
+from apn_mojo import ExactComplex
+from apn_mojo import exact_complex
+```
 
-## Arithmetic and powers
+## Quick lookup
 
-`+`, `-`, `*` and `/` are exact on ExactComplex values, and on exact Rational,
-Integer or literal operands on either side; division by zero raises. There is
-no implicit conversion into `ExactComplex`, so write `ExactComplex(1, 2)`.
-`pow_int(z, n)` takes an exponent of any sign: `pow_int(z, 0)` is 1, even for
-`z = 0`, and a negative exponent takes the reciprocal.
+| What you want to do | Use |
+|---|---|
+| **Create & convert Gaussian rationals** | [`ExactComplex`](#ExactComplex) (`real`, `imag`, `to_complex`, `to_string`, `to_json`) |
+| **Exact arithmetic & signed integer powers** | `+`, `-`, `*`, `/`, [`add`](#add), [`subtract`](#subtract), [`multiply`](#multiply), [`divide`](#divide), [`reciprocal`](#reciprocal), [`pow_int`](#pow_int) |
+| **Exact rational square root** | [`sqrt_exact`](#sqrt_exact) |
+| **Conjugate, squared norm & hash** | [`conjugate`](#conjugate), [`norm_sqr`](#norm_sqr), [`stable_hash`](#stable_hash) |
 
-## Square roots
+## Arithmetic, powers & square roots
 
-`sqrt_exact(z)` returns the principal square root when its parts are
-rational, and None otherwise: `sqrt_exact(2i)` is `1 + i`,
-`sqrt_exact(3 + 4i)` is `2 + i` and `sqrt_exact(-4)` is `2i`, while
-`sqrt_exact(-2)` and `sqrt_exact(i)` are None. The principal root has a
-nonnegative real part, and a nonnegative imaginary part when its real part is
-0; either both parts of the root are rational or neither is.
+- `+`, `-`, `*`, and `/` stay exact with `ExactComplex`, `Rational`, `Integer`,
+  or integer literals on either side; division by zero raises. Construct
+  explicitly with `ExactComplex(1, 2)` (there is no implicit conversion).
+- `pow_int(z, n)` accepts any integer exponent (`pow_int(0, 0)` is `1`; negative
+  exponents take the reciprocal).
+- `sqrt_exact(z)` returns the principal square root (`Re >= 0`, and `Im >= 0`
+  when `Re == 0`) if and only if both parts are rational, and `None` otherwise:
+  `sqrt_exact(3 + 4i)` is `2 + i`, while `sqrt_exact(i)` is `None`.
 
 ## Text, JSON and hashing
 
-The text form, such as `ExactComplex(1/2, 3)`, can be read back by the constructor.
-JSON is a version-1 record with two canonical Rational records, `real` and
-`imag`. Equal values have equal hashes, so you can use an ExactComplex as a
-`Dict` key. `stable_hash` gives the APNH-64 hash, tag 5, which never changes
-between releases. `to_complex` rounds each part once to a `Complex`.
+The text form (for example, `"ExactComplex(1/2, 3)"`) round-trips through the
+constructor. JSON uses a version-1 record containing two canonical `Rational`
+records (`real` and `imag`). `ExactComplex` is `Hashable` for `Dict` keys, and
+`stable_hash` returns its APNH-64 hash (tag 5).
+
+<!-- api: exact_complex -->

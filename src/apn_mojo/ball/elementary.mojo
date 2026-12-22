@@ -397,8 +397,8 @@ def pow(base: _BallArgument, exponent: _BallArgument, *, context: Optional[BallC
     be certainly above 0, and the result is `exp(exponent log base)`.
 
     Args:
-        base: The base.
-        exponent: The exponent.
+        base: Real ball or exact base value.
+        exponent: Real ball or exact exponent value.
         context: The result precision; by default the larger operand
             precision.
 

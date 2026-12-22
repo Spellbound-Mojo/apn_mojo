@@ -1,139 +1,118 @@
 # Vectorization with vmap and lift
 
-Write a calculation for one value, then apply it to many values with `vmap`.
-Use `lift` when a function combines two values and you want a reduction,
-running accumulation, outer product, or broadcasting call. Both reuse the
-scalar function's arithmetic and error handling.
+Write a calculation once for a single value (or a single row), then scale it
+across whole arrays with `vmap`. When you have a binary function and want
+reductions, running scans, outer products, or broadcasting calls, wrap it with
+`lift`. Both keep your scalar function's exactness, rounding, and error checks.
 
-## Choose the interface for the task
+## Pick the right tool
 
-| Task | Start with |
+| What you want to do | Use |
 |---|---|
-| Apply a built-in function, such as `exp`, to a batch | `batch.exp(values)` |
-| Apply your own function independently to elements, rows, or columns | `vmap[f](...)` |
-| Combine values with a binary function or evaluate all pairs | `lift[f](...)` |
-| Compute a standard total, product, or dot product | `batch.sum`, `batch.prod`, or `batch.dot` |
+| Run a built-in math function like `exp` on a batch | `exp(values)` or `batch.exp(values)` |
+| Run your own scalar or slice function across an axis | `vmap[f](...)` |
+| Turn a binary function into reduce, accumulate, outer, or broadcast | `lift[f](...)` |
+| Compute standard sums, products, or dot products | `sum`, `prod`, `dot`, `vdot` |
 
-Here vectorization means applying a scalar or slice calculation across
-arrays. Eligible work may use CPU threads; arbitrary-precision numbers do
-not become native SIMD lanes. The scalar numerical guarantees still apply.
+Here "vectorization" means lifting a scalar or slice calculation across array
+axes (and scaling long work across CPU threads)—arbitrary-precision numbers
+don't get packed into fixed-width hardware SIMD lanes.
 
-## Start with one scalar calculation
+## Start with one scalar function
 
-This example computes squared distances from a center. The same function
-handles one position, a vector of positions, or every position-center pair.
-There is no separate batch implementation of the formula.
+This example defines `squared_distance` once, then reuses it on a single value,
+a vector of positions, and every position–center pair:
 
 <!-- example: docs/examples/vectorization.mojo -->
 
-In `vmap[squared_distance](in_axes=(0, None))`, brackets select the function
-at compile time. The first call configures its mapping; the next supplies
-the data. Axis `0` visits the positions, while `None` shares the center
-across every call. A shared argument can also be a whole batch.
+In `vmap[squared_distance](in_axes=(0, None))`, brackets pass the function at
+compile time; the first call sets up the mapping, and the second passes data.
+Axis `0` maps over `positions`, while `None` shares `center` across every call
+(you can share whole batches with `None` too).
 
-Pass changing settings as explicit arguments rather than capturing local
-variables in a closure. For native variables, construct the intended APN
-type, such as `Integer(center)`. Arbitrary-width integer literals can be
-passed directly and remain exact.
+Pass runtime settings as arguments instead of capturing local variables in a
+closure. Wrap native variables like `Int` in the library type you want (such as
+`Integer(center)`); integer literals stay exact automatically.
 
-For library functions, select a family declaration such as `integer.add`
-or `float.sqrt`. Root functions such as `apn_mojo.add` are overloaded
-dispatchers and cannot serve as one compile-time function value. A mapped
-`context=` is forwarded to the scalar function when its signature accepts it.
+When passing a library function to `vmap` or `lift`, pick its single-family
+version—like `integer.add` or `float.sqrt`—not the overloaded root `apn_mojo.add`.
 
 ## Map rows or columns
 
-Mapping an axis removes that axis from each input seen by the function.
-For a `[2, 3]` matrix, `in_axes=0` passes two rows of shape `[3]`, and
-`in_axes=1` passes three columns of shape `[2]`. That is why `row_total`
-accepts a `Batch[Integer]`, even though each call returns one Integer.
+Mapping removes the mapped axis from what your function receives: for a `[2, 3]`
+matrix, `in_axes=0` passes two rows of shape `[3]`, while `in_axes=1` passes
+three columns of shape `[2]`. That's why `row_total` takes a `Batch[Integer]`
+and returns a scalar `Integer`.
 
-A function taking a scalar Integer cannot consume a whole row. Nest mappings
-to reach individual entries of a higher-rank batch; the
-[composition example](../reference/batch.md#composing-mappings) shows how.
-For built-in elementwise work across any rank, `batch.*` already handles it.
+To reach individual elements of a higher-rank batch with a scalar function, nest
+mappings (see [Composing mappings](../reference/batch.md#composing-mappings)).
+For built-in elementwise math at any rank, `batch.*` handles it directly.
 
-`out_axes` chooses where the new mapped axis goes in the output. A Bool
-result becomes a `Mask`; a tuple produces a corresponding tuple of outputs.
-Batch results must have a consistent shape. Empty mappings with batch
-results need `out_shape` when no call can establish that shape. See
-[rows, columns, and tensor results](../reference/batch.md#rows-columns-and-tensor-results)
-for a runnable example of these options.
+`out_axes` chooses where the mapped axis lands in the output. Returning `Bool`
+produces a `Mask`, and returning a flat tuple produces a tuple of batches. For
+empty inputs whose callback returns a batch, pass `out_shape=` so the result
+shape is known (see
+[Rows, columns and tensor results](../reference/batch.md#rows-columns-and-tensor-results)).
 
 ## Combine values with lift
 
-The lifted addition in the example supports these calls:
+Wrapping a binary function with `var op = lift[f](...)` gives you four tools:
 
-| Operation | Meaning |
+| Call | What it does |
 |---|---|
-| `reduce(values, axis=None)` | Combine every element into one scalar |
-| `reduce(values, axis=0)` | Combine along one axis; this is the default axis |
-| `accumulate(values, axis=0)` | Return every running prefix along an axis |
-| `outer(a, b)` | Evaluate every pair, with shape `a.shape() + b.shape()` |
-| A direct call on two arguments | Apply the binary function over broadcast-compatible shapes |
+| `op.reduce(values, axis=None)` | Fold every element into one scalar |
+| `op.reduce(values, axis=0)` | Fold along axis `0` (default) or a list of axes |
+| `op.accumulate(values, axis=0)` | Running prefixes along one axis |
+| `op.outer(a, b)` | All pairs, with shape `a.shape() + b.shape()` |
+| `op(a, b)` | Elementwise broadcast call across compatible shapes |
 
-Use `keepdims=True` to retain reduced dimensions with size one. An empty
-reduction needs an `identity` configured on the lifted function or an
-`initial` value supplied to the reduction. For nonempty input, `initial`
-is combined before the selected elements.
+Pass `keepdims=True` to keep reduced axes as size `1`. Empty reductions need
+either `identity=` on `lift` or `initial=` on `reduce`.
 
-`associative=True` promises that regrouping the function's calls leaves
-the result unchanged. Exact integer addition satisfies this promise, so
-long reductions can combine partial totals in parallel. It does not require
-commutativity: operand order is preserved. Leave the default `False` for
-subtraction and other order-sensitive functions. A fold combines values of
-one result family; outer products and broadcasting also accept supported
-functions with different input and result types.
+Set `associative=True` when `f(f(a, b), c) == f(a, f(b, c))` holds (like exact
+integer addition) so long reductions can split chunks across threads while
+keeping operand order intact. Leave `associative=False` for subtraction and
+other order-sensitive operations.
 
 ## Keep the shape rules separate
 
-`vmap` pairs entries along mapped axes, whose extents must match. It does
-not repeat a one-element vector to match a longer mapped axis. Pass a scalar
-to share one value instead. Arithmetic operators, elementwise `batch.*`
-functions and lifted binary calls align trailing dimensions and allow
-size-one dimensions. For example, `values + singleton` and
-`batch.add(values, singleton)` produce the same result.
+`vmap` pairs elements along mapped axes, so mapped axes must have equal lengths
+(a length-1 vector does *not* broadcast in `vmap`—pass a scalar instead). By
+contrast, operators (`+`, `*`), elementwise `batch.*` calls, and direct `lift`
+calls broadcast trailing dimensions of size `1`:
 
 <!-- example: docs/examples/batch_broadcasting.mojo -->
 
-Masks used for selection must match the selected shape. `batch.where`
-broadcasts its two value arguments to the mask's shape; the mask itself
-does not broadcast.
+Selection masks must match the selected shape; `batch.where` broadcasts `a` and
+`b` to the mask's shape, not the mask itself.
 
 ## Choose how a fold rounds
 
-Integer and Rational folds remain exact. Float and Complex reductions and
-accumulations keep intermediate values exact by default, then round each
-returned total or prefix once. `context=` controls that final rounding.
-This is useful for sums and products, but an intermediate such as `1/3`
-cannot be held exactly in a finite binary representation and raises.
+`Integer` and `Rational` folds stay exact. `Float` and `Complex` `reduce` and
+`accumulate` keep intermediate values exact by default and round each returned
+result once using `context=` (great for sums and products; intermediates like
+`1/3` that aren't finite binary fractions raise instead of silently rounding).
 
-Family functions can also take mixed exact inputs. In this example, the
-Rational inputs `1/3` and `2/3` reach the first addition exactly, so their
-sum is `1` before it is rounded to a Float. Ball accumulation instead carries
-an enclosure from one step to the next.
+Mixed exact inputs stay exact until your callback runs—so adding `Rational`
+`1/3` and `2/3` yields exact `1` before the final rounding:
 
 <!-- example: docs/examples/lift_inputs.mojo -->
 
-Use `lift[f](exact=False)` when rounding after each step is the calculation
-you intend. A rounded addition is generally not associative, so do not
-promise associativity for that mode. Ball folds carry an enclosure through
-each call and receive `BallContext`; `exact` does not change their behavior.
+Pass `lift[f](exact=False)` if you want rounding at every step (and leave
+`associative=False`, since per-step rounding depends on grouping). `Ball` folds
+always step through enclosures with `BallContext`. See the
+[lifting reference](../reference/apn_mojo.md#lifting-binary-functions) for
+in-place accumulators and full options.
 
-The [lifting reference](../reference/apn_mojo.md#lifting-binary-functions)
-includes a runnable comparison of exact and stepwise rounding, as well as
-empty reductions and in-place accumulators.
+## Keep mapped functions pure
 
-## Write functions that can run independently
+Mapped functions must be pure—no printing, shared mutation, or random state—so
+parallel execution matches sequential execution. If an element fails, the
+executor discards partial output and reports the lowest failing logical index
+(it may rerun that failing element to format its error).
 
-Mapped functions must be pure: avoid printing, shared mutation, random state,
-and other effects whose outcome depends on call order. A failed element may
-be called again to obtain its error message. The library discards partial
-output and reports the lowest failing logical index.
+See [Threads](../reference/batch.md#threads) and
+[Pinned-compiler limits](../reference/batch.md#pinned-compiler-limits) for
+parallelism and argument limits.
 
-Eligible long mappings can use the worker pool; short runs and some
-signatures stay on the calling thread. Set the thread limit as shown in
-[thread controls](../reference/batch.md#threads). Parallel execution does
-not relax numerical guarantees or the associativity promise. The
-[mapping reference](../reference/batch.md#pinned-compiler-limits) lists
-signature limits and supported result types.
+Next: [Errors and recovery](errors.md).

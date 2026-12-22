@@ -51,7 +51,11 @@ nav:
   - Welcome: index.md
   - Get started:
       - Installation: start/installation.md
-  - Tutorial:
+      - Quick reference: guides/quick-reference.md
+      - Support and limitations: guides/status.md
+      - Troubleshooting: guides/troubleshooting.md
+  - Tutorials:
+      - Overview & learning paths: tutorial/index.md
       - 1. Integer values: tutorial/integers.md
       - 2. Exact fractions: tutorial/rationals.md
       - 3. Floats of any precision: tutorial/floats.md
@@ -61,8 +65,25 @@ nav:
       - 7. Vectorization with vmap and lift: tutorial/vectorization.md
       - 8. Errors and recovery: tutorial/errors.md
       - 9. Text and JSON: tutorial/conversion.md
+  - Guides:
+      - Precision and accuracy: guides/precision.md
+      - Exact combinatorics: guides/combinatorics.md
+      - Counters and weighted totals: guides/totals.md
+      - Try and review the API: guides/review.md
   - Examples:
       - Example gallery: examples/index.md
+  - API reference:
+      - How to read the reference: reference/index.md
+      - apn_mojo: reference/apn_mojo.md
+      - apn_mojo.integer: reference/integer.md
+      - apn_mojo.rational: reference/rational.md
+      - apn_mojo.float: reference/float.md
+      - apn_mojo.complex: reference/complex.md
+      - apn_mojo.exact_complex: reference/exact_complex.md
+      - apn_mojo.ball: reference/ball.md
+      - apn_mojo.complex_ball: reference/complex_ball.md
+      - apn_mojo.batch: reference/batch.md
+      - apn_mojo.common: reference/conversion.md
   - Architecture:
       - Overview: architecture/overview.md
       - Design principles: architecture/principles.md
@@ -78,25 +99,6 @@ nav:
       - Conversion and interchange: architecture/conversion.md
       - Benchmark results: architecture/benchmark-results.md
       - Verification: architecture/verification.md
-  - API reference:
-      - How to read the reference: reference/index.md
-      - apn_mojo: reference/apn_mojo.md
-      - apn_mojo.integer: reference/integer.md
-      - apn_mojo.rational: reference/rational.md
-      - apn_mojo.float: reference/float.md
-      - apn_mojo.complex: reference/complex.md
-      - apn_mojo.exact_complex: reference/exact_complex.md
-      - apn_mojo.ball: reference/ball.md
-      - apn_mojo.complex_ball: reference/complex_ball.md
-      - apn_mojo.batch: reference/batch.md
-      - apn_mojo.common: reference/conversion.md
-  - Guides:
-      - Precision and accuracy: guides/precision.md
-      - Exact combinatorics: guides/combinatorics.md
-      - Counters and weighted totals: guides/totals.md
-      - Try and review the API: guides/review.md
-      - Support and limitations: guides/status.md
-      - Troubleshooting: guides/troubleshooting.md
   - Contributing:
       - Development: contributing/development.md
       - Benchmarks: contributing/benchmarks.md

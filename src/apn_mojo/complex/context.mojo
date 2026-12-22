@@ -21,7 +21,7 @@ struct ComplexContext(ImplicitlyCopyable, Writable):
         """The same context for both components.
 
         Args:
-            context: The context.
+            context: Shared `ArithmeticContext` applied to both real and imaginary parts.
         """
         self._real = context
         self._imag = context

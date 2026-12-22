@@ -162,7 +162,7 @@ struct Ball(ImplicitlyCopyable, Writable, _BatchElement):
         unbounded and `[nan +/- inf]` indeterminate.
 
         Args:
-            text: The text.
+            text: Exact number text or ball text such as `"[3 +/- 0.125]"`.
             precision: The midpoint precision, in bits; 128 by default.
 
         Raises:

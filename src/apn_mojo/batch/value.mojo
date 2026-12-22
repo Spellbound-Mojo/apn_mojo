@@ -2218,7 +2218,7 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
         """A vector of the values; a batch of the same family shares its values.
 
         Args:
-            values: The values.
+            values: Elements of the new 1-D vector in order.
 
         Raises:
             Only on a checked size error.

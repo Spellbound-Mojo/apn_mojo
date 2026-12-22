@@ -1,81 +1,80 @@
 # apn_mojo.complex
 
-`Complex` lets you configure its real and imaginary Floats separately and
-rounds each arithmetic result once per component. See the
-[Complex tutorial](../tutorial/complex.md) for examples,
-[Batch](batch.md#complex-batches) for arrays, and
-[reductions](apn_mojo.md) for totals and dot products.
+Complex floating-point arithmetic where real and imaginary `Float` parts can
+have independent precisions and rounding modes, and each arithmetic result
+rounds once per component.
 
-<!-- api: complex -->
+Start with the [Complex tutorial](../tutorial/complex.md), see
+[Complex batches](batch.md#complex-batches) for arrays, or
+[Complex reductions](apn_mojo.md#complex-sum) for `sum`, `dot`, and `vdot`. For
+exact Gaussian rationals, see [`apn_mojo.exact_complex`](exact_complex.md).
+
+```text
+from apn_mojo import Complex, ComplexContext, ArithmeticContext, FloatFormat
+from apn_mojo import complex  # single-family functions for vmap / lift
+```
+
+## Quick lookup
+
+| What you want to do | Use |
+|---|---|
+| **Create values & configure component precision** | [`Complex`](#Complex), [`ComplexContext`](#ComplexContext) |
+| **Magnitude, argument & components** | [`abs`](#abs), [`norm_sqr`](#norm_sqr), [`angle`](#angle), [`conjugate`](#conjugate), [`real`](#real), [`imag`](#imag) |
+| **Arithmetic & powers** | [`add`](#add), [`subtract`](#subtract), [`multiply`](#multiply), [`divide`](#divide), [`reciprocal`](#reciprocal), [`sqrt`](#sqrt), [`pow`](#pow), [`pow_int`](#pow_int) |
+| **Complex elementary functions** | [`exp`](#exp), [`log`](#log), [`sin`](#sin), [`cos`](#cos), [`tan`](#tan), [`sinh`](#sinh), [`cosh`](#cosh), [`tanh`](#tanh) ([full table](#api-elementary-functions)) |
 
 ## Formats and contexts
 
-Float components retain their formats when no context overrides them.
-An exact component adopts its partner's format; two exact components default
-to 128 bits. Typed native floats contribute their own precision. Exponent
-bounds must agree. Operators merge precision separately for the two parts.
-
-An `ArithmeticContext` applies the same settings to both components.
-A `ComplexContext` selects them separately, with shared exponent bounds.
-Parsing validates both component inputs before rounding either one.
-
-Components accept integers, rationals, Floats, integer literals, native
-integers up to 64 bits, and typed native floats. Decimal text or a `Rational`
-preserves the exact source until the component's final rounding; the resulting
-binary Float can still be an approximation.
+- Without a context, `Float` components keep their formats, an exact component
+  adopts its partner's format, and two exact components default to 128 bits.
+  Typed native floats contribute their significand precision. Exponent bounds
+  must match across components.
+- Pass an `ArithmeticContext` to apply the same settings to both components, or
+  a `ComplexContext` to control real and imaginary settings separately (with
+  shared exponent bounds).
+- Components accept integers, rationals, `Float` values, integer literals,
+  native integers (up to 64 bits), and typed native floats. Decimal text or
+  `Rational` keeps full accuracy until the final component rounding.
 
 ## Rules and special values
 
-Real operands affect only the parts that the operation calls for. Adding a
-real positive zero to `(1, -0)` preserves the imaginary negative zero;
-adding a complex `(+0, +0)` can change it. For nonfinite values, arithmetic
-follows the MPC rules described in
-[Complex architecture](../architecture/complex.md#special-values).
-
-`abs` returns the magnitude, as NumPy's does, and `norm_sqr` returns its
-square. Both return a Float and use the larger component precision unless
-you supply a context. The family also provides `angle`, `conjugate`, `real`,
-and `imag`. `sqrt` returns the principal square root, respecting the imaginary
-zero's sign on a branch cut. Integer powers accept exponents of either sign
-and arbitrary width. A part of a power that is exactly zero takes MPC's sign
-for a base on an axis, such as `(3i)**-2`, and for an inexact power of a
-diagonal base; an exact power of a diagonal base, such as `(1 + i)**12`,
-follows the exponent's phase, which can differ from MPC's sign there.
-
-Equality compares stored values across formats. Zero signs compare equal,
-a NaN component makes equality false, and comparison with a real value
-requires a zero imaginary part. Typed native values belong on the right.
-For representation-based dictionary keys, use `ComplexKey`.
+- Real operands affect only the part they mathematically touch: adding real
+  `+0.0` to `(1, -0.0)` preserves the imaginary `-0.0`, while adding complex
+  `(+0.0, +0.0)` can change it. Nonfinite arithmetic follows MPC rules (see
+  [Complex architecture](../architecture/complex.md#special-values)).
+- `abs` returns the magnitude and `norm_sqr` returns its square, both as a
+  `Float` using the wider component precision unless you pass a context.
+- `sqrt` returns the principal square root, respecting the imaginary zero's sign
+  on a branch cut. `pow_int` accepts integer exponents of any sign and size.
+- Equality compares exact stored values across formats (`-0.0 == +0.0`, `NaN`
+  compares unequal to everything, and real comparison requires a zero imaginary
+  part). Put the `Complex` on the left when comparing with a native value. Use
+  [`ComplexKey`](conversion.md#ComplexKey) for representation-based `Dict` keys.
 
 ## Elementary functions
 
 `exp`, `log`, `sqrt`, `pow`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`,
-`asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` round each part correctly
-in its own mode: each part is the exact part rounded once, as MPC gives it,
-and `angle` returns the argument as a correctly rounded Float. Special values
-follow C99 Annex G, and a part that is zero for every argument of its kind,
-such as the imaginary part of `exp(x + 0i)`, is an exact zero with the sign
-the annex gives.
+`asin`, `acos`, `atan`, `asinh`, `acosh`, and `atanh` round each part correctly
+in its own mode (matching MPC), and `angle` returns a correctly rounded `Float`.
+Special values follow C99 Annex G.
 
-On a branch cut the sign of a zero part selects the side: `log(-1 + 0i)` is
-`pi i` and `log(-1 - 0i)` is `-pi i`; without a signed zero, a point on a cut
-takes the counter-clockwise continuous value. `pow(z, w)` is
-`exp(w log z)`, and exact when it can be: `pow(-4, 1/4)` is `1 + i`.
-
-Like the Float functions, these functions certify their rounding within the
-context's `max_precision` and raise if that budget is insufficient. See
-[Correct rounding](../architecture/certified.md).
+On a branch cut, the sign of a zero part chooses the side: `log(-1 + 0i)` is
+$\pi i$ and `log(-1 - 0i)` is $-\pi i$ (unsigned zero uses counter-clockwise
+continuity). `pow(z, w)` evaluates $\exp(w \log z)$ and stays exact where
+possible (`pow(-4, 1/4)` is `1 + i`). Like `Float` functions, calls raise if
+certification exceeds `context.max_precision`.
 
 ## Text and JSON
 
-Accepted text includes `3`, `4j`, `-j`, `3+4j`, `3-4i`, `3+j`, `(3+4j)`,
-`(3,4)`, and `Complex(3, 4)`. Components follow Float grammar rules;
-`1e+2-3e-1j`, for example, describes `100 - 0.3j` before rounding.
-Suffixes are lowercase `i` or `j`.
+Accepted input forms include `"3"`, `"4j"`, `"-j"`, `"3+4j"`, `"3-4i"`,
+`"3+j"`, `"(3+4j)"`, `"(3,4)"`, and `"Complex(3, 4)"` (lowercase `i` or `j`
+suffixes; each component follows `Float` text rules).
 
 <!-- example: docs/examples/complex_interchange.mojo -->
 
-`to_string()` writes each component as a Float does, by default the shortest
-decimal; `to_string(16)` writes them exactly, without format metadata. JSON
-preserves the two values and formats. A Complex value counts as one logical
-value under `ConversionLimits`; one budget covers both components.
+`to_string()` writes shortest decimal components; `to_string(16)` writes exact
+hexadecimal components without format metadata. JSON preserves both values and
+formats. Under `ConversionLimits`, a `Complex` counts as one logical value
+with a shared budget for both parts.
+
+<!-- api: complex -->

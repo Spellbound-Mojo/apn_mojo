@@ -1,122 +1,110 @@
 # Floats of any precision
 
-With [`Float`](../reference/float.md), you choose how many bits of precision
-your calculation needs. Each arithmetic operation returns the exact
-mathematical result rounded once to its destination format. That guarantee
-applies to each operation; a longer calculation can still accumulate rounding
-error.
+With [`Float`](../reference/float.md), you pick how many bits of significand
+precision your calculation needs. Every operation computes the exact
+mathematical result and rounds it once to the target format. (Individual
+operations round once, though a multi-step formula can still accumulate rounding
+error across steps.)
 
 ## Choose a format
 
-Start with a `FloatFormat` to set the significand precision and exponent
-bounds. An `ArithmeticContext` adds a rounding mode and traps for conditions
-such as division by zero. The `Float` remembers its format, while rounding
-modes and traps apply to the call that uses them.
+Use `FloatFormat` to set the significand bits and exponent bounds, and wrap it
+in an `ArithmeticContext` when you also want a specific rounding mode or error
+traps (like trapping division by zero). Each `Float` carries its own format;
+rounding modes and traps apply per call.
 
 <!-- example: docs/examples/float_values.mojo -->
 
-Floats print the shortest decimal that reads back as the same value in their
-format. In the example, the stored value is `0.3`: in a 3-bit format no
-shorter decimal reads back as `5 * 2**-4`, the nearest approximation to one
-third, and `to_string(16)` shows that exact value as `0x5p-4`.
-Increasing precision preserves that stored value when it fits the new exponent
-range; it does not make the original approximation more accurate.
+Printing writes the shortest decimal that reads back to the exact same `Float`
+in its format. In the 3-bit example above, `0.3` is the shortest decimal that
+rounds back to $5 \cdot 2^{-4}$, and `to_string(16)` prints that exact binary
+value as `0x5p-4`. Widening a `Float`'s precision later preserves its stored
+value—it can't recover digits that were already rounded away.
 
-Comparisons with integers and fractions use the exact stored value. Positive
-and negative zero compare equal, and `NaN` compares unequal to every value,
-including itself.
+Comparisons with integers and rationals compare exact stored values. `-0.0` and
+`+0.0` compare equal, and `NaN` compares unequal to everything, including
+itself.
 
 ## Arithmetic rounds once
 
-Operators derive a result format from their operands and use nearest-even
-rounding without condition traps. Named functions such as `add`, `subtract`,
-`multiply`, and `divide` accept `context=` for an explicit destination format,
-rounding mode, or traps. Compound assignments keep the destination's format.
+Operators (`+`, `-`, `*`, `/`) infer the output format from their operands and
+use nearest-even rounding with no traps. Named functions (`add`, `subtract`,
+`multiply`, `divide`) take `context=` when you want to override the format,
+rounding mode, or traps. Compound updates (`+=`, etc.) keep the destination's
+format.
 
 <!-- example: docs/examples/float_arithmetic.mojo -->
 
-Exact integer and rational operands keep their full value until the final
-rounding. A typed native float contributes the binary approximation it already
-holds. Dividing a finite nonzero value by zero returns a signed infinity by
-default; `trap_divide_by_zero=True` makes the call raise. `0 / 0` is an invalid
-operation and returns `NaN` unless the invalid condition is trapped.
+Exact `Integer` and `Rational` operands stay exact until the final rounding,
+while typed native floats bring whatever binary approximation they already hold.
+Dividing a finite nonzero value by zero returns a signed infinity unless you set
+`trap_divide_by_zero=True`; `0 / 0` returns `NaN` unless `trap_invalid=True`.
 
-Adding an `Integer` and a `Rational` without a context returns an exact
-`Rational`. Passing an arithmetic context to the top-level `add` instead asks
-for a `Float` rounded to that format.
+Calling root `add` on an `Integer` and `Rational` returns an exact `Rational` by
+default, or a rounded `Float` if you pass an `ArithmeticContext`.
 
 ## Functions
 
-`sqrt`, `square`, `pow_int`, `ldexp`, and `fma` follow the same rounding rule.
-`fma(a, b, c)` computes `a * b + c` with no rounding between the product and
-the sum. This can preserve a small residual that separate multiplication and
-addition would lose; the final result still rounds if necessary.
+`sqrt`, `square`, `pow_int`, `ldexp`, and `fma` follow the same single-rounding
+rule. `fma(a, b, c)` computes `a * b + c` without rounding the product first,
+preserving small residuals that separate multiply and add would wipe out.
 
 <!-- example: docs/examples/float_functions.mojo -->
 
-`floor`, `ceil`, and `trunc` return an `Integer` after the requested rounding.
-`to_integer_exact()` raises if a finite value is not integral. For native
-floating-point output, `to_native[dtype]()` rounds directly to the requested
-type, while `to_native_exact[dtype]()` requires an exact conversion.
+`floor`, `ceil`, `trunc`, and `round` return an `Integer`, and
+`to_integer_exact()` raises if a finite float isn't a whole number. For native
+output, `to_native[dtype]()` rounds directly to `Float16`/`BFloat16`/`Float32`/`Float64`
+(subnormals included), while `to_native_exact[dtype]()` raises if rounding would
+be needed.
 
-Use `sum` and `dot` for batch totals that round only once. To carry interval
-bounds through a calculation, use [`Ball`](balls.md). The
-[precision guide](../guides/precision.md) shows how to choose working bits,
-avoid cancellation, and certify the digits you print.
+Use `sum` and `dot` for batch totals that round only once, or [`Ball`](balls.md)
+when you need guaranteed error bounds. See
+[Precision and accuracy](../guides/precision.md) to pick bit widths and certify
+printed digits.
 
 ## Constants and elementary functions
 
-`pi`, `euler_e`, `ln2`, and the other constants use the requested context.
-So do exponentials, logarithms, trigonometric and hyperbolic functions, and
-their inverses. Trigonometric arguments are in radians. Exact Integer and
-Rational arguments retain their value until the function's final rounding.
+Constants (`pi`, `euler_e`, `ln2`, `log2_10`, `euler_gamma`, `catalan`) and all
+elementary functions (exponentials, logarithms, trig, hyperbolic, and inverses;
+radians for trig) round once to the requested context. Exact `Integer` and
+`Rational` inputs stay exact until that single rounding.
 
 <!-- example: docs/examples/float_elementary.mojo -->
 
-Use `sin_cos` when you need both results. For a small increment, `log1p(x)`
-computes `log(1 + x)` without rounding away `x` in an intermediate addition;
-`expm1(x)` similarly avoids the cancellation in `exp(x) - 1`. Each returned
-value is correctly rounded, even when the example prints fewer digits.
+Call `sin_cos` when you need both values, and use `log1p(x)` or `expm1(x)` for
+small `x` to avoid cancellation in `1 + x` or `exp(x) - 1`.
 
 ## Special functions
 
-The library includes gamma and beta functions, error functions, normal
-probabilities and quantiles, zeta, Lambert W, and hypergeometric functions.
-Names follow `scipy.special`; the [reference](../reference/float.md#special-functions)
-states their domains, branches, normalizations, and special values.
+APN Mojo includes gamma and beta functions, error functions, normal CDF and
+quantiles, zeta, Lambert W, incomplete gamma/beta, and hypergeometric functions,
+using `scipy.special` names. See the
+[Float reference](../reference/float.md#special-functions) for domains, branches,
+and normalizations.
 
 <!-- example: docs/examples/special_functions.mojo -->
 
-Here `ndtr` is the standard normal cumulative probability, and `ndtri`
-finds its quantile. `gammaincc(a, x)` gives the regularized upper incomplete
-gamma function, also the upper-tail probability for a gamma distribution
-with shape `a` and scale 1. Use it directly instead of subtracting
-`gammainc(a, x)` from 1 when a small upper tail matters. Likewise,
-`log_ndtr` computes a log probability without first rounding the probability.
-
-The real-valued functions also have [Ball versions](../reference/ball.md#special-functions)
-for enclosing uncertain inputs. Complex elementary functions are covered in
-the [next tutorial](complex.md#elementary-functions); special-function
-availability differs by family.
+In this example, `ndtr` is the standard normal CDF and `ndtri` is its quantile.
+`gammaincc(a, x)` computes the upper tail directly without subtracting
+`gammainc(a, x)` from `1`, and `log_ndtr` keeps relative accuracy deep in the
+tails. Every real special function also has a
+[Ball version](../reference/ball.md#special-functions) for interval bounds.
 
 ## Text input and formatting
 
-How you supply a number affects the result. `Float("19.95")` parses the
-decimal value and rounds it once to the chosen binary format.
-`Float(Float64(19.95))` starts from the approximation already stored in the
-native float. In either case, a non-binary fraction still needs rounding to
-fit a finite binary format.
+How you construct a `Float` matters: `Float("19.95")` parses the decimal text
+and rounds once directly to your format, whereas `Float(Float64(19.95))` imports
+the 53-bit binary approximation already stored in `Float64`.
 
-Printing and `to_string()` write positional decimals, like `0.00001` and
-`3.0`, from 1e-6 up to 1e21, and scientific notation beyond, as JavaScript
-does; `notation="positional"` or `notation="scientific"` forces one.
-`to_string(digits=n)` writes `n` significant digits with the requested
-rounding mode. `notation="hexadecimal"`, or `to_string(16)`, writes the exact
-value, which suits tests and benchmarks. Neither form keeps the format; use
-JSON when you also need to save precision and exponent bounds.
+Printing and `to_string()` use positional notation (`0.00001`, `3.0`) from
+`1e-6` up to `1e21` and scientific notation outside that range. Pass
+`notation="positional"` or `"scientific"` to force one, `digits=n` for `n`
+significant digits, or `notation="hexadecimal"` (`to_string(16)`) for exact
+lossless hex. Use JSON whenever you also need to save precision and exponent
+bounds.
 
 <!-- example: docs/examples/float_text.mojo -->
 
-The [Float reference](../reference/float.md) also covers neighboring values,
-shortest decimal output, representation comparisons, and keys for caching.
-Continue with [complex numbers](complex.md) for arithmetic on pairs of floats.
+Next: [Complex numbers](complex.md) — or see the
+[Float reference](../reference/float.md) for neighbor spacing, shortest
+decimals, and representation keys.
