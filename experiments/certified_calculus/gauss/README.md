@@ -21,6 +21,8 @@ The [policy comparison](POLICIES.md) tests whether a second proof can
 save nodes and when a sharper remainder should affect order selection.
 The [promotion study](PROMOTION.md) measures when those nodes can use
 the smaller certified grid without changing arithmetic precision.
+The [node profile](NODES.md) compares scalar evaluation with `vmap`
+at one, two and four workers.
 
 ## What a caller must prove
 

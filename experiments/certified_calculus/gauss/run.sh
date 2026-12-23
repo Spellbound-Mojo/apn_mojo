@@ -24,9 +24,15 @@ check_gauss() {
     "$out/${name}_asan"
 }
 case "$mode" in
-    promotion)
+    nodes|promotion)
         table_dir="$out/triple"
         python3 "$here/table.py" "$table_dir/_gauss_table.mojo" --max-order 40 --wide-bits 192 --wide-bits 256
+        if [[ $mode == nodes ]]; then
+            build_gauss node_profile triple/node_profile -O3
+            PYTHONPATH="$common" python3 "$here/node_profile.py" "$table_dir/node_profile" \
+                "$out/node_times.csv" --cpus "$cpu" "${3:?Pass three more CPUs}" "${4:?}" "${5:?}"
+            exit 0
+        fi
         check_gauss panel_checks triple/checks
         build_gauss limits triple/limits -O3
         build_gauss panels triple/panels -O3
@@ -59,7 +65,7 @@ case "$mode" in
         table_dir="$out/dual"
         table_flags=(--max-order 40 --wide-bits 192)
         ;;
-    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids, policies or promotion" >&2; exit 1 ;;
+    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids, policies, promotion or nodes" >&2; exit 1 ;;
 esac
 python3 "$here/table.py" "$table_dir/_gauss_table.mojo" "${table_flags[@]}"
 check_gauss "$checks" "$checks"
