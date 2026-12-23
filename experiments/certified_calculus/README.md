@@ -6,6 +6,8 @@ and [adaptive integration](../../src/apn_mojo/calculus/integration.mojo).
 [The probe](probe.mojo) calls both public solvers in `apn_mojo.calculus`.
 The [matched-accuracy benchmarks](BENCHMARKS.md) compare runtime, calls
 and memory for bisection, opt-in interval Newton and both integration rules.
+The [Gauss API review](gauss/API_REVIEW.md) evaluates adding an optional
+analytic bound to the same integrator.
 
 ## Shared contract
 

@@ -24,9 +24,13 @@ check_gauss() {
     "$out/${name}_asan"
 }
 case "$mode" in
-    nodes|batch|promotion)
+    nodes|batch|promotion|review)
         table_dir="$out/triple"
         python3 "$here/table.py" "$table_dir/_gauss_table.mojo" --max-order 40 --wide-bits 192 --wide-bits 256
+        if [[ $mode == review ]]; then
+            check_gauss review triple/review
+            exit 0
+        fi
         if [[ $mode == nodes ]]; then
             build_gauss node_profile triple/node_profile -O3
             PYTHONPATH="$common" python3 "$here/node_profile.py" "$table_dir/node_profile" \
@@ -71,7 +75,7 @@ case "$mode" in
         table_dir="$out/dual"
         table_flags=(--max-order 40 --wide-bits 192)
         ;;
-    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids, policies, promotion, nodes or batch" >&2; exit 1 ;;
+    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids, policies, promotion, nodes, batch or review" >&2; exit 1 ;;
 esac
 python3 "$here/table.py" "$table_dir/_gauss_table.mojo" "${table_flags[@]}"
 check_gauss "$checks" "$checks"

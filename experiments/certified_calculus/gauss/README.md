@@ -1,5 +1,8 @@
 # Certified Gauss–Legendre integration on a single panel
 
+The [public API review](API_REVIEW.md) covers the later adaptive rule,
+the proposed analytic callback and the open issues before promotion.
+
 **Keep this opt-in.** With a cheap bound on an analytic extension,
 one Gauss panel can replace thousands of Simpson panels at high
 accuracy. Simpson won all three 12-bit comparisons. The
