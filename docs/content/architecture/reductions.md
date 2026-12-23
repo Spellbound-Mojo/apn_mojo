@@ -10,6 +10,9 @@ covers their use.
 
 | Reduction | Families | Result |
 |---|---|---|
+| `mean`, `variance`, `mean_variance` | Integer, Rational, Float, Complex | Exact rational statistics or one final rounding per result component |
+| `stddev`, `rms`, `norm` | Integer, Rational, Float, Complex | One real Float per lane, rounded at the square root |
+| `logsumexp` | Integer, Rational, Float | Correctly rounded natural log of the sum of exponentials |
 | `sum`, `prod`, `dot` | Integer, Rational | Exact |
 | `min`, `max`, `argmin`, `argmax` | Integer, Rational, Float; `min` and `max` also Ball | The first extreme by exact comparison, a Float NaN propagating; for Ball, the ball of the extreme over all points |
 | `sum`, `dot` | Float, Complex (and exact partners in `dot`) | The exact total rounded once, per component for Complex |
@@ -24,7 +27,7 @@ batches support built-in `min` and `max`. Use `lift` for a custom Ball fold.
 
 ## One driver
 
-`batch/_lanes.mojo` runs lifted folds, built-in sums, exact products,
+`batch/_lanes.mojo` runs lifted folds, built-in sums, statistics, exact products,
 extrema and dot products. A `_LanePlan` separates the reduced axes from
 the kept axes. Each position on the kept axes selects one lane. Within
 that lane, the reduced axes advance in logical row-major order. When
@@ -134,6 +137,75 @@ For a sparse batch `x`, `x[mask]` merges the two sorted exception lists. With a 
 mask fill the output position is the number of preceding flips. With a
 true fill it is the input position minus that number. No dense mask or
 index vector is required.
+
+## Statistical reductions
+
+For each lane, accumulate its count $n$, sum $S$ and, when variance is
+requested, sum of squared magnitudes $Q$. A sparse run of $k$ copies of
+$x$ contributes $k$, $kx$ and $k|x|^2$. Partial results merge by addition,
+so the same kernel handles individual lanes and parallel chunks of a
+long lane. The two outputs are
+
+$$
+\mu = S/n, \qquad
+v = \frac{nQ-|S|^2}{n(n-\mathrm{ddof})}.
+$$
+
+Subtracting large rounded terms in this formula can lose the entire
+variance. APN keeps both terms exact. For `Float` and `Complex`, the
+accumulator groups nearby occupied digits into scaled integers. A run
+of ones from a borrow across an exponent gap becomes the difference of
+two powers of two. Squaring the sum then uses the products of these
+blocks, including both copies of each cross term. Work for that square
+is quadratic in the number of blocks and independent of the widths of
+the empty gaps. The denominator uses arbitrary-precision arithmetic so
+the product of the two counts can exceed a machine word.
+
+Only the final quotients round. A variance-only call never rounds a
+mean, so an inexact mean cannot trigger a trap in that call. The paired
+call finishes the mean first, then the variance. Sparse outputs share
+the lane plan and prune against their own fills.
+
+The same folds compute standard deviation from the exact variance
+numerator and denominator. RMS and the Euclidean norm accumulate only
+$Q$, so they skip the component sums and the final subtraction. Each
+root uses the scalar square-root routine on the exact ratio.
+
+For floating-point inputs, the root shares its sparse numerator handling
+with complex absolute value. At output precision $p$, squaring a rounding
+midpoint requires at most $2p+2$ significant bits. For a denominator of
+$d$ bits, retaining $2p+d+4$ leading numerator bits leaves the squared
+boundaries on even integers at the cutoff. Setting the low bit for a
+nonzero discarded suffix preserves ties and the side of each boundary.
+When the root is outside the exponent range, $d+4$ bits suffice for the
+range and underflow midpoint decisions. No intermediate square rounds
+or raises a floating-point trap.
+
+## Summing log weights
+
+The first pass selects the largest finite log weight $m$ and the
+runner-up, counting duplicates. It also checks formats, classifies
+nonfinite values and counts implicit positions. A single finite weight
+survives unchanged apart from output conversion. For two or more, remove
+one occurrence of the maximum at index $j$ and evaluate
+
+$$
+m + \operatorname{log1p}\left(\sum_{i \ne j} \exp(x_i-m)\right).
+$$
+
+The implicit one in `log1p` is the contribution of $x_j$. Keeping it
+separate preserves small corrections. If the runner-up is at least $g$
+below $m$, the positive correction is less than $(n-1)\exp(-g)$ for
+$n$ finite weights. This bound can decide rounding directly when the
+maximum lies on a rounding boundary.
+
+Otherwise, the [certified rounding](../reference/apn_mojo.md#working-with-log-weights)
+loop encloses the shifted sum, logarithm and final addition. It repeats
+at higher precision until both endpoints round to the same value and
+status or the precision budget is exhausted. The lane driver schedules
+independent lanes in parallel. Each pass scans a lane in logical order
+and evaluates its sparse fill at most once, multiplying by the total
+number of implicit positions.
 
 ## Round-once sums
 

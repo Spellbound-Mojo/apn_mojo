@@ -71,6 +71,12 @@ a `SparseBatch` (rows with no exceptions all share a single computed fill
 total). Use `x[mask]` with an equal-shape `SparseMask` to select a flat sparse
 vector—for instance, `sum(x[x.is_finite()])`.
 
+For [statistics](../reference/apn_mojo.md#mean-and-variance), use `mean`,
+`variance`, or `mean_variance`. A constant row of threes has mean three
+and variance zero. A row containing two and four has the same mean and
+population variance one. With a fill of three, `mean_variance(x, axis=1)`
+stores an exception for that second row only in the variance output.
+
 `dot`, `cumsum`, `cumprod`, and `lift` require dense batches.
 
 ## Snapshots and slicing

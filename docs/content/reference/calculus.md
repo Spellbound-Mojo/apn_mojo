@@ -1,0 +1,118 @@
+# apn_mojo.calculus
+
+Use [`bracket_root`](#bracket_root) to enclose one real zero or
+[`integrate`](#integrate) to bound a definite integral. Both accept exact
+endpoints and a callback that encloses the function over a [ball](ball.md).
+
+```text
+from apn_mojo import Ball, BallContext, ball, calculus
+```
+
+## Quick lookup
+
+| What you want to do | Use |
+|---|---|
+| Find one root | [`bracket_root[f]`](#bracket_root) |
+| Check uniqueness on the input interval | [`bracket_root[f, derivative]`](#bracket_root) and `result.unique_on_input()` |
+| Try interval Newton steps | [`bracket_root[f, derivative]`](#bracket_root) with `newton=True` |
+| See whether a root exists | [`RootEvidence`](#RootEvidence) from `result.evidence()` |
+| Get the exact endpoints | [`RootResult`](#RootResult) and `result.bounds()` |
+| Check whether the width goal was reached | [`RootStop`](#RootStop) from `result.stop()` |
+| Integrate using function ranges | [`integrate[f]`](#integrate) |
+| Integrate a smooth function given its fourth derivative | [`integrate[f, fourth]`](#integrate) |
+| Get a complete integral or locate a missing panel | [`IntegralResult`](#IntegralResult) and `result.enclosure()` or `result.unresolved_panel()` |
+| Check the absolute accuracy goal | [`IntegralStop`](#IntegralStop) from `result.stop()` |
+| Inspect cost | `result.evaluations()` and `result.precision()` |
+
+## Enclose the positive square root of two
+
+On `[1, 2]`, the function `x² - 2` changes sign and its derivative `2x`
+is positive. First use bisection to find a bracket of width at most
+`2⁻¹²` with exact [rational](rational.md) endpoints. Then try interval
+Newton to reach `2⁻¹²⁸` within the same call budget.
+
+<!-- example: docs/examples/bracket_root.mojo -->
+
+## Interpret a root certificate
+
+| `result.evidence()` | What you can conclude |
+|---|---|
+| `point` | Both endpoints equal an exact root. |
+| `bracket` | At least one root lies between the endpoints. |
+| `excluded` | The function has no root on the input interval. |
+| `unresolved` | The search could establish neither existence nor absence. |
+
+Only `point` and `bracket` give you bounds. A bracket remains valid if
+the search stops at `evaluation_limit` or `precision_limit`. Check for
+`RootStop.goal_met` before relying on the requested width. If you need
+one root with a proof of uniqueness, check `unique_on_input()` too.
+By default the solver uses bisection and spends at most one remaining
+call checking the derivative over the **original** interval. A derivative
+enclosure that touches zero leaves uniqueness open.
+
+Equal endpoint signs can hide roots. For example, `x²` has a root at
+zero on `[-1, 1]` and gives `no_bracket`. Only a finite enclosure
+excluding zero proves absence.
+
+## Choose a refinement method
+
+Bisection works without a derivative. If a midpoint sign stays uncertain,
+the solver tries the quarter points. When both cuts preserve the same
+midpoint, it reuses the inconclusive result until the precision changes.
+This helps with roots like `1/3` that have no finite binary representation.
+
+Try `newton=True` for high accuracy when the derivative is cheap to
+enclose and has a strict sign throughout the input. Each interval Newton
+step uses a derivative enclosure and a function value at the midpoint.
+Both count toward `max_evaluations`. The solver checks proposed endpoints
+before returning a tighter bracket. If a derivative bound fails or a
+step makes too little progress, bisection resumes from the last proved
+bracket. A tight budget can run out before both signs are checked.
+
+## Bound a definite integral
+
+The integral of `exp(x)` from zero to one is `e - 1`. Its fourth
+derivative is also `exp(x)`, so you can use the same callback twice.
+Here `abs_bits=40` asks for an absolute error radius at most `2⁻⁴⁰`
+around the returned midpoint.
+
+<!-- example: docs/examples/integrate.mojo -->
+
+Choose the rule based on what you know about the integrand.
+
+| Call | What you must establish | How the solver bounds one panel |
+|---|---|---|
+| `integrate[f]` | The function is integrable on the closed interval. | Multiply the exact panel width by an enclosure of the function over the whole panel. |
+| `integrate[f, fourth]` | The function has four continuous derivatives. The second callback encloses the fourth derivative on every argument ball. | Apply Simpson's rule with a signed remainder. For full width `H`, subtract the fourth derivative enclosure times `H⁵/2880`. |
+
+The solver bisects uncovered panels first, then the panel with the
+largest error radius. Adjacent Simpson panels share samples at the same
+precision. If a required bound is nonfinite or too few calls remain,
+the solver tries the range rule. If refinement stalls near the working
+precision, it retries at higher precision while keeping the best bound
+already found. A wide range may need several subdivisions to shrink.
+
+Check `result.stop() == calculus.IntegralStop.goal_met` before relying
+on the requested accuracy. A budget limit can leave a wider, valid
+`enclosure()` of the **whole** integral. If no complete bound was found,
+`enclosure()` returns `None` and `unresolved_panel()` gives the exact
+endpoints of the leftmost gap. This can happen when an argument ball
+extends outside the domain, even for an integrable function.
+
+## Write a reliable callback
+
+- Use the same real function for every evaluation. Enclose
+  **every** value on the argument ball, including any rounding beyond
+  the exact endpoints. Use the supplied `context` for ball arithmetic.
+- Return `Ball.indeterminate()` if the argument leaves the domain.
+  In a root search, a nonfinite range over an interval of positive width gives
+  `domain_unresolved`. For equal endpoints the solver checks just that
+  point and retries an inconclusive value up to the budget.
+  This protects against treating the sign change of `1/x` across zero as
+  a root. You remain responsible for continuity.
+- Pass `max_evaluations` to bound the number of callback calls, including
+  retries. Use [`BallContext`](ball.md#BallContext) to set the starting
+  and maximum requested midpoint precision. Exceptions from the callback
+  propagate to the caller.
+
+<!-- api: calculus -->

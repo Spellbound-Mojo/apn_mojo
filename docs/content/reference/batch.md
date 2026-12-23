@@ -23,6 +23,7 @@ from apn_mojo import Batch, SparseBatch, Mask, SparseMask, vmap, batch
 | **Reduce & accumulate** | [`sum`](#sum), [`prod`](#prod), [`dot`](#dot), [`vdot`](#vdot), [`min`](#min), [`max`](#max), [`argmin`](#argmin), [`argmax`](#argmax), [`cumsum`](#cumsum), [`cumprod`](#cumprod) |
 | **Check shapes before calling** | [`shape_size`](#shape_size), [`broadcast_shape`](#broadcast_shape) |
 | **Probability and information** | [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
+| **Statistics** | [`mean`](#mean), [`variance`](#variance), [`mean_variance`](#mean_variance), [`stddev`](#stddev), [`rms`](#rms), [`norm`](#norm), [`logsumexp`](#logsumexp) |
 | **Elementwise math** | [NumPy-style functions](#numpy-style-functions) & [Function reference](#api-functions) |
 | **Export native arrays & control threads** | [Native values](#native-values), [Threads](#threads) |
 
@@ -130,12 +131,24 @@ See [Sparse views](../tutorial/batches.md#sparse-views) for examples.
 | Function (from `apn_mojo`) | Supported element families | Empty lane |
 |---|---|---|
 | `sum`, `sum_sequential`, `sum_tree` | `Integer`, `Rational`, `Float`, `Complex` | Zero |
+| `mean`, `variance`, `mean_variance`, `stddev`, `rms` | `Integer`, `Rational`, `Float`, `Complex` | Raises |
+| `norm` | `Integer`, `Rational`, `Float`, `Complex` | Positive zero |
+| `logsumexp` | `Integer`, `Rational`, `Float` | Negative infinity |
 | `prod` | `Integer`, `Rational` | One |
 | `min`, `max` | `Integer`, `Rational`, `Float`, `Ball` | Raises |
 | `argmin`, `argmax` | `Integer`, `Rational`, `Float` | Raises |
 
-Omitting `axis` returns a scalar; passing `axis=` returns a `SparseBatch`. An
-equal-shape `SparseMask` selects a flat sparse vector with `x[mask]`. `dot`,
+Each output is a scalar when you omit `axis` and a `SparseBatch` when you
+supply it. [`mean_variance`](#mean_variance) returns two outputs. Each
+uses its own fill and stores only the exceptions to that fill. A nonzero
+fill contributes once per implicit position. See the [statistical rules](apn_mojo.md#mean-and-variance)
+for result types, contexts and degrees of freedom.
+
+For [log weights](apn_mojo.md#working-with-log-weights), a fill of zero
+means each implicit weight is one. Use a fill of negative infinity for
+zero weight. `logsumexp` accounts for all implicit positions by count.
+
+An equal-shape `SparseMask` selects a flat sparse vector with `x[mask]`. `dot`,
 `cumsum`, `cumprod`, and `lift` require dense inputs. See
 [Reducing sparse batches](../tutorial/batches.md#reducing-sparse-batches).
 

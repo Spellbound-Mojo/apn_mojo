@@ -58,6 +58,17 @@ In-place updates like `values += adjustment` only modify the destination batch.
 integer or rational weights—returning a `Rational` whenever either batch is
 rational. Divide by a nonzero total weight to get an exact weighted mean.
 
+Give each portion equal weight with `mean_variance(portions, ddof=1)`.
+The three portions below have mean `11/20` and sample variance `13/400`.
+Weighting them by their counts changes the mean to `1/2`.
+
+The final three calls use the readings `[1, 1, 7, 7]`. Each reading is
+three units away from the mean of four, so the standard deviation is
+three. Their squares sum to 100. Taking the square root gives the norm
+of ten, while dividing by four before the square root gives the root
+mean square of five. Pass a context to choose the precision for these
+`Float` results.
+
 <!-- example: docs/examples/rational_reductions.mojo -->
 
 Vector dot products require equal lengths and sum pairwise products without

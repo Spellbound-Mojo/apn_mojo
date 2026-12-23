@@ -82,6 +82,7 @@ nav:
       - apn_mojo.exact_complex: reference/exact_complex.md
       - apn_mojo.ball: reference/ball.md
       - apn_mojo.complex_ball: reference/complex_ball.md
+      - apn_mojo.calculus: reference/calculus.md
       - apn_mojo.batch: reference/batch.md
       - apn_mojo.common: reference/conversion.md
   - Architecture:

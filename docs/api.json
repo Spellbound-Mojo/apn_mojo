@@ -24528,6 +24528,102 @@
    "provider": "batch/functions",
    "summary": ""
   },
+  "batch.logsumexp": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational or Float batch of log weights.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.\n    Required for Integer and Rational inputs.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "Negative infinity contributes zero. Empty inputs and all-negative-infinity\ninputs give negative infinity. NaNs propagate before positive infinity.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For a missing context on exact inputs, incompatible formats, a trapped\ncondition, an exhausted precision budget or a checked size error.",
+     "returns": {
+      "doc": "A real Float with the correctly rounded logarithm.",
+      "type": "Float"
+     },
+     "signature": "def logsumexp[T: _UnaryBatch](values: T, *, context: Optional[ArithmeticContext] = None,) raises -> Float",
+     "summary": "Compute the natural logarithm of the sum of exponentials, rounded once."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational or Float batch of log weights.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "An axis or list of distinct axes. Negative axes count from the end.",
+       "name": "axis",
+       "type": "_ReduceAxes",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Keep each reduced dimension at length one.",
+       "name": "keepdims",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The output format, rounding mode, traps and precision budget.\n    Required for Integer and Rational inputs.",
+       "name": "context",
+       "type": "Optional[ArithmeticContext]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid axes, missing context on exact inputs, incompatible formats,\na trapped condition, an exhausted precision budget or a checked size error.",
+     "returns": {
+      "doc": "A batch of Float results with the input storage kind. Empty lanes\ngive negative infinity. Sparse fills contribute by multiplicity.",
+      "type": "_Stored[T, Float]"
+     },
+     "signature": "def logsumexp[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: Optional[ArithmeticContext] = None,) raises -> _Stored[T, Float]",
+     "summary": "Compute the log of the sum of exponentials along the selected axes."
+    }
+   ],
+   "provider": "batch/statistics",
+   "summary": ""
+  },
   "batch.max": {
    "description": "",
    "kind": "function",
@@ -24718,6 +24814,212 @@
     }
    ],
    "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.mean": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The rounding context for Float or Complex inputs. Omit it for exact inputs.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For an empty input, invalid context, incompatible formats, trap or checked size error.",
+     "returns": {
+      "doc": "An exact Rational for Integer or Rational inputs, otherwise a Float or Complex.",
+      "type": "_Mean[T.Element]"
+     },
+     "signature": "def mean[T: _UnaryBatch](values: T, *, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> _Mean[T.Element]",
+     "summary": "Compute the arithmetic mean, rounding only the final quotient."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "An axis or list of distinct axes. Negative axes count from the end.",
+       "name": "axis",
+       "type": "_ReduceAxes",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Keep each reduced dimension at length one.",
+       "name": "keepdims",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The rounding context for Float or Complex inputs. Omit it for exact inputs.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid axes, empty lanes, invalid context, incompatible formats,\na trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A batch with the same storage kind and one scalar mean per lane.\nInteger and Rational inputs give exact Rational means.",
+      "type": "_Stored[T, _Mean[T.Element]]"
+     },
+     "signature": "def mean[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> _Stored[T, _Mean[T.Element]]",
+     "summary": "Compute one arithmetic mean per lane."
+    }
+   ],
+   "provider": "batch/statistics",
+   "summary": ""
+  },
+  "batch.mean_variance": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Degrees of freedom subtracted from the count for the variance only.",
+       "name": "ddof",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The rounding context for Float or Complex inputs. Omit it for exact inputs.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "Each result uses the exact accumulated values. The mean rounds first and\nthe variance never uses that rounded mean.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid degrees of freedom, empty lanes, invalid context, incompatible\nformats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "The mean and the real variance, in that order, with the same types as separate calls.",
+      "type": "Tuple[_Mean[T.Element], _Variance[T.Element]]"
+     },
+     "signature": "def mean_variance[T: _UnaryBatch](values: T, *, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> Tuple[_Mean[T.Element], _Variance[T.Element]]",
+     "summary": "Compute the mean and variance together in one traversal."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "An axis or list of distinct axes. Negative axes count from the end.",
+       "name": "axis",
+       "type": "_ReduceAxes",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Keep each reduced dimension at length one.",
+       "name": "keepdims",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Degrees of freedom subtracted from each lane length for the variance only.",
+       "name": "ddof",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The rounding context for Float or Complex inputs. Omit it for exact inputs.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid axes or degrees of freedom, empty lanes, invalid context,\nincompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "Mean and variance batches with the same shape and types as separate\ncalls. Sparse results keep independent fills.",
+      "type": "Tuple[_Stored[T, _Mean[T.Element]], _Stored[T, _Variance[T.Element]]]"
+     },
+     "signature": "def mean_variance[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> Tuple[_Stored[T, _Mean[T.Element]], _Stored[T, _Variance[T.Element]]]",
+     "summary": "Compute each lane's mean and variance in one traversal."
+    }
+   ],
+   "provider": "batch/statistics",
    "summary": ""
   },
   "batch.min": {
@@ -25110,6 +25412,102 @@
     }
    ],
    "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.norm": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Required for Integer and Rational inputs. Float and Complex\n    inputs use the merged format by default. A ComplexContext selects\n    its real component for the result.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "Take the square root of the sum of squared magnitudes. Empty lanes\ngive positive zero. Infinity takes precedence over NaN.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For missing context on exact inputs,\nincompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A real Float giving the Euclidean norm, rounded once.",
+      "type": "Float"
+     },
+     "signature": "def norm[T: _UnaryBatch](values: T, *, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> Float",
+     "summary": "Compute the Euclidean norm of all elements."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "An axis or list of distinct axes. Negative axes count from the end.",
+       "name": "axis",
+       "type": "_ReduceAxes",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Keep each reduced dimension at length one.",
+       "name": "keepdims",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Required for Integer and Rational inputs. Float and Complex\n    inputs use the merged format by default. A ComplexContext selects\n    its real component for the result.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "Take the square root of the sum of squared magnitudes. Empty lanes\ngive positive zero. Infinity takes precedence over NaN.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid axes, missing context on exact inputs,\nincompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A batch of real Float results with the input storage kind, rounded once per lane.",
+      "type": "_Stored[T, Float]"
+     },
+     "signature": "def norm[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> _Stored[T, Float]",
+     "summary": "Compute the Euclidean norm along the selected axes."
+    }
+   ],
+   "provider": "batch/statistics",
    "summary": ""
   },
   "batch.ones": {
@@ -25652,6 +26050,102 @@
     }
    ],
    "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.rms": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Required for Integer and Rational inputs. Float and Complex\n    inputs use the merged format by default. A ComplexContext selects\n    its real component for the result.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The square root uses the exact mean of squared magnitudes. An infinite\nobservation gives positive infinity even if a NaN is present.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For empty lanes, missing context on exact inputs,\nincompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A real Float giving the root mean square, rounded once.",
+      "type": "Float"
+     },
+     "signature": "def rms[T: _UnaryBatch](values: T, *, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> Float",
+     "summary": "Compute the root mean square of all elements."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "An axis or list of distinct axes. Negative axes count from the end.",
+       "name": "axis",
+       "type": "_ReduceAxes",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Keep each reduced dimension at length one.",
+       "name": "keepdims",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Required for Integer and Rational inputs. Float and Complex\n    inputs use the merged format by default. A ComplexContext selects\n    its real component for the result.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The square root uses the exact mean of squared magnitudes. An infinite\nobservation gives positive infinity even if a NaN is present.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid axes, empty lanes, missing context on exact inputs,\nincompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A batch of real Float results with the input storage kind, rounded once per lane.",
+      "type": "_Stored[T, Float]"
+     },
+     "signature": "def rms[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> _Stored[T, Float]",
+     "summary": "Compute the root mean square along the selected axes."
+    }
+   ],
+   "provider": "batch/statistics",
    "summary": ""
   },
   "batch.rootn": {
@@ -26483,6 +26977,116 @@
    "provider": "batch/joining",
    "summary": ""
   },
+  "batch.stddev": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative degrees of freedom to subtract. Use one for sample deviation.",
+       "name": "ddof",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Required for Integer and Rational inputs. Float and Complex\n    inputs use the merged format by default. A ComplexContext selects\n    its real component for the result.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The square root uses the exact variance, including for Complex inputs.\nAn infinite observation signals invalid and gives NaN.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid degrees of freedom, empty lanes, missing context on exact inputs,\nincompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A real Float giving the standard deviation, rounded once.",
+      "type": "Float"
+     },
+     "signature": "def stddev[T: _UnaryBatch](values: T, *, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> Float",
+     "summary": "Compute the standard deviation of all elements."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "An axis or list of distinct axes. Negative axes count from the end.",
+       "name": "axis",
+       "type": "_ReduceAxes",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Keep each reduced dimension at length one.",
+       "name": "keepdims",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative degrees of freedom to subtract. Use one for sample deviation.",
+       "name": "ddof",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Required for Integer and Rational inputs. Float and Complex\n    inputs use the merged format by default. A ComplexContext selects\n    its real component for the result.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "The square root uses the exact variance, including for Complex inputs.\nAn infinite observation signals invalid and gives NaN.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid axes, invalid degrees of freedom, empty lanes, missing context on exact inputs,\nincompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A batch of real Float results with the input storage kind, rounded once per lane.",
+      "type": "_Stored[T, Float]"
+     },
+     "signature": "def stddev[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> _Stored[T, Float]",
+     "summary": "Compute the standard deviation along the selected axes."
+    }
+   ],
+   "provider": "batch/statistics",
+   "summary": ""
+  },
   "batch.subtract": {
    "description": "",
    "kind": "function",
@@ -26845,6 +27449,116 @@
     }
    ],
    "provider": "batch/functions",
+   "summary": ""
+  },
+  "batch.variance": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative degrees of freedom to subtract. Use one for sample variance.",
+       "name": "ddof",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The Float rounding context or a Complex context whose real component\n    controls the result. Omit it for exact inputs.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "Complex distances use the squared magnitude. Only the final result is rounded.\nAn infinite input signals invalid and gives NaN. A NaN propagates.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For negative ddof, a count at most ddof, invalid context, incompatible\nformats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A Rational for exact inputs or a Float for Float and Complex inputs.",
+      "type": "_Variance[T.Element]"
+     },
+     "signature": "def variance[T: _UnaryBatch](values: T, *, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> _Variance[T.Element]",
+     "summary": "Divide the sum of squared distances from the exact mean by `n - ddof`."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "An Integer, Rational, Float or Complex batch.",
+       "name": "values",
+       "type": "T",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "An axis or list of distinct axes. Negative axes count from the end.",
+       "name": "axis",
+       "type": "_ReduceAxes",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Keep each reduced dimension at length one.",
+       "name": "keepdims",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative degrees of freedom subtracted from each lane length.",
+       "name": "ddof",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The Float rounding context or a Complex context whose real component\n    controls the result. Omit it for exact inputs.",
+       "name": "context",
+       "type": "_StatContext[T.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "The inferred dense or sparse batch type.",
+       "inferred": false,
+       "name": "T",
+       "type": "_UnaryBatch",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid axes, negative ddof, a lane length at most ddof, invalid\ncontext, incompatible formats, a trapped condition or a checked size error.",
+     "returns": {
+      "doc": "A batch with the same storage kind. Variances are Rational for exact\ninputs and Float for Float and Complex inputs.",
+      "type": "_Stored[T, _Variance[T.Element]]"
+     },
+     "signature": "def variance[T: _UnaryBatch](values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](),) raises -> _Stored[T, _Variance[T.Element]]",
+     "summary": "Compute the variance of each lane using its exact mean."
+    }
+   ],
+   "provider": "batch/statistics",
    "summary": ""
   },
   "batch.vdot": {
@@ -28403,6 +29117,601 @@
     }
    ],
    "provider": "batch/functions",
+   "summary": ""
+  },
+  "calculus.IntegralResult": {
+   "aliases": [],
+   "description": "A finite enclosure remains valid after a budget limit. Check `stop()`\nbefore relying on the requested accuracy.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "enclosure": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A finite ball enclosing the entire integral, or None if the\nsearch could not cover the whole interval.",
+       "type": "Optional[Ball]"
+      },
+      "signature": "def enclosure(self) -> Optional[Ball]",
+      "summary": "Get the tightest complete bound found."
+     }
+    ],
+    "evaluations": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The number of callback calls, including derivative bounds,\nfailed enclosures and retries. Reused samples cost no calls.",
+       "type": "Int"
+      },
+      "signature": "def evaluations(self) -> Int",
+      "summary": "Count the work spent on this integral."
+     }
+    ],
+    "precision": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The maximum midpoint precision passed to a callback in bits,\nor zero for an empty interval.",
+       "type": "Int"
+      },
+      "signature": "def precision(self) -> Int",
+      "summary": "Read the largest requested working precision."
+     }
+    ],
+    "stop": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "Whether the goal was met or which budget stopped refinement.",
+       "type": "IntegralStop"
+      },
+      "signature": "def stop(self) -> IntegralStop",
+      "summary": "Read the termination condition."
+     }
+    ],
+    "unresolved_panel": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The leftmost unresolved panel as exact endpoints, or None if\nthe result includes a complete enclosure.",
+       "type": "Optional[Tuple[Rational, Rational]]"
+      },
+      "signature": "def unresolved_panel(self) -> Optional[Tuple[Rational, Rational]]",
+      "summary": "Locate the first gap in the cover."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "calculus/integration",
+   "signature": "struct IntegralResult(ImplicitlyCopyable)",
+   "summary": "A bound on the whole integral or an interval still missing a bound.",
+   "traits": [
+    "Copyable",
+    "ImplicitlyCopyable"
+   ]
+  },
+  "calculus.IntegralStop": {
+   "aliases": [],
+   "cases": [
+    {
+     "description": "The complete enclosure meets the requested absolute radius.",
+     "name": "goal_met"
+    },
+    {
+     "description": "The budget has no callback calls left.",
+     "name": "evaluation_limit"
+    },
+    {
+     "description": "Refinement stalled and the next precision would exceed the cap.",
+     "name": "precision_limit"
+    }
+   ],
+   "description": "",
+   "fields": [],
+   "kind": "enum",
+   "methods": {},
+   "parameters": [],
+   "provider": "calculus/integration",
+   "signature": "enum IntegralStop",
+   "summary": "Why integration stopped.",
+   "traits": [
+    "Copyable",
+    "EnumLike",
+    "Equatable",
+    "Hashable",
+    "ImplicitlyCopyable",
+    "RegisterPassable",
+    "TrivialRegisterPassable"
+   ]
+  },
+  "calculus.RootEvidence": {
+   "aliases": [],
+   "cases": [
+    {
+     "description": "The function is exactly zero at the returned coordinate.",
+     "name": "point"
+    },
+    {
+     "description": "Strict opposite signs prove at least one root between the returned endpoints.",
+     "name": "bracket"
+    },
+    {
+     "description": "A finite range enclosure excludes zero everywhere on the input.",
+     "name": "excluded"
+    },
+    {
+     "description": "The search established neither existence nor absence.",
+     "name": "unresolved"
+    }
+   ],
+   "description": "",
+   "fields": [],
+   "kind": "enum",
+   "methods": {},
+   "parameters": [],
+   "provider": "calculus/roots",
+   "signature": "enum RootEvidence",
+   "summary": "What the solver proved about the original interval.",
+   "traits": [
+    "Copyable",
+    "EnumLike",
+    "Equatable",
+    "Hashable",
+    "ImplicitlyCopyable",
+    "RegisterPassable",
+    "TrivialRegisterPassable"
+   ]
+  },
+  "calculus.RootResult": {
+   "aliases": [],
+   "description": "Check `evidence()` before using `bounds()`. A search can establish\nexistence before it meets the width goal. Only `unique_on_input()`\ncertifies that the original interval contains exactly one root.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "bounds": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The closed bracket, equal endpoints for an exact root, or None\nwhen the result carries no existence proof.",
+       "type": "Optional[Tuple[Rational, Rational]]"
+      },
+      "signature": "def bounds(self) -> Optional[Tuple[Rational, Rational]]",
+      "summary": "Get the exact coordinates when a root was proved."
+     }
+    ],
+    "evaluations": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "All calls including the range guard, retries and any derivative call.",
+       "type": "Int"
+      },
+      "signature": "def evaluations(self) -> Int",
+      "summary": "Count callback invocations."
+     }
+    ],
+    "evidence": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A point, a bracket, exclusion or an unresolved search.",
+       "type": "RootEvidence"
+      },
+      "signature": "def evidence(self) -> RootEvidence",
+      "summary": "Classify the proof independently of the width goal."
+     }
+    ],
+    "precision": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The maximum midpoint precision passed to a callback, in bits.",
+       "type": "Int"
+      },
+      "signature": "def precision(self) -> Int",
+      "summary": "Read the largest requested working precision."
+     }
+    ],
+    "stop": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The reason refinement ended, including an exhausted budget.",
+       "type": "RootStop"
+      },
+      "signature": "def stop(self) -> RootStop",
+      "summary": "Read the termination condition."
+     }
+    ],
+    "unique_on_input": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True for a root on a singleton input or a root with a strict\nderivative sign over the input. False leaves uniqueness unproved.",
+       "type": "Bool"
+      },
+      "signature": "def unique_on_input(self) -> Bool",
+      "summary": "Check whether exactly one root was proved on the original interval."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "calculus/roots",
+   "signature": "struct RootResult(ImplicitlyCopyable)",
+   "summary": "A real root certificate, the stopping reason and the work used.",
+   "traits": [
+    "Copyable",
+    "ImplicitlyCopyable"
+   ]
+  },
+  "calculus.RootStop": {
+   "aliases": [],
+   "cases": [
+    {
+     "description": "An exact root or a bracket within the requested width was found.",
+     "name": "goal_met"
+    },
+    {
+     "description": "The range excludes zero.",
+     "name": "excluded"
+    },
+    {
+     "description": "The endpoints have the same strict sign. Interior roots remain possible.",
+     "name": "no_bracket"
+    },
+    {
+     "description": "The callback could not enclose the full input in a finite ball.",
+     "name": "domain_unresolved"
+    },
+    {
+     "description": "The next callback would exceed the evaluation budget.",
+     "name": "evaluation_limit"
+    },
+    {
+     "description": "An inconclusive sign would require more than the allowed precision.",
+     "name": "precision_limit"
+    }
+   ],
+   "description": "",
+   "fields": [],
+   "kind": "enum",
+   "methods": {},
+   "parameters": [],
+   "provider": "calculus/roots",
+   "signature": "enum RootStop",
+   "summary": "Why the root search stopped.",
+   "traits": [
+    "Copyable",
+    "EnumLike",
+    "Equatable",
+    "Hashable",
+    "ImplicitlyCopyable",
+    "RegisterPassable",
+    "TrivialRegisterPassable"
+   ]
+  },
+  "calculus.bracket_root": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Exact left endpoint, including an Integer or integer literal.",
+       "name": "a",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Exact right endpoint, at least `a`.",
+       "name": "b",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative absolute width goal in bits. A bracket\n    meets the goal at width at most `2**(-width_bits)`.",
+       "name": "width_bits",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Positive call limit shared by all evaluations.",
+       "name": "max_evaluations",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting precision and maximum precision. The default\n    starts at `max(32, width_bits + 16)` bits, capped by an explicit\n    limit. Retries double up to that limit or the default\n    `max(8*p, p + 4096)` for starting precision `p`.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The callback must enclose the same function everywhere on its input\nball, including any rounding beyond the endpoints. Return an indeterminate\nball when the domain cannot be enclosed. A finite range guard alone\ncannot establish continuity. Equal endpoint signs can miss an even root.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "A pure function taking a Ball and keyword `context: BallContext`\n    and returning a Ball.",
+       "inferred": false,
+       "name": "f",
+       "type": "_Evaluator",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid endpoints, goals or budgets, checked arithmetic failures\nor errors raised by the callback.",
+     "returns": {
+      "doc": "A RootResult retaining any proved bracket even if a limit was reached.",
+      "type": "RootResult"
+     },
+     "signature": "def bracket_root[f: _Evaluator](a: Rational, b: Rational, *, width_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None,) raises -> RootResult",
+     "summary": "Enclose one zero of a continuous real function by exact bisection."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Exact left endpoint.",
+       "name": "a",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Exact right endpoint, at least `a`.",
+       "name": "b",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative absolute width goal in bits.",
+       "name": "width_bits",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Positive limit shared by function and derivative calls.",
+       "name": "max_evaluations",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting and maximum precision as for the basic search.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Try interval Newton refinement using the supplied derivative.",
+       "name": "newton",
+       "type": "Bool",
+       "variadic": false
+      }
+     ],
+     "description": "By default, bisection runs first and at most one remaining call checks\nthe derivative. With `newton=True`, a strict derivative sign over the\ninput permits interval Newton steps. The solver retains signed endpoints\nand falls back to bisection if a step fails to contract or loses its\nderivative bound.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "A continuous real function enclosed by a Ball callback.",
+       "inferred": false,
+       "name": "f",
+       "type": "_Evaluator",
+       "variadic": false
+      },
+      {
+       "description": "A Ball callback enclosing the derivative everywhere on\n    the input. The function must be differentiable in the interior.",
+       "inferred": false,
+       "name": "derivative",
+       "type": "_Evaluator",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid arguments, checked arithmetic failures or callback errors.",
+     "returns": {
+      "doc": "A RootResult with uniqueness proved for a singleton root or when\nthe derivative has a strict sign on the input and a root exists.",
+      "type": "RootResult"
+     },
+     "signature": "def bracket_root[f: _Evaluator, derivative: _Evaluator](a: Rational, b: Rational, *, width_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, newton: Bool = False,) raises -> RootResult",
+     "summary": "Check uniqueness on the original interval and optionally use interval Newton."
+    }
+   ],
+   "provider": "calculus/roots",
+   "summary": ""
+  },
+  "calculus.integrate": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Exact left endpoint, including an Integer or integer literal.",
+       "name": "a",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Exact right endpoint, at least `a`. Equal endpoints give exact\n    zero without calling the function.",
+       "name": "b",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative goal in bits. Success requires an absolute\n    radius of at most `2**(-abs_bits)` on the whole integral.",
+       "name": "abs_bits",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Positive limit on all callback calls.",
+       "name": "max_evaluations",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting and maximum midpoint precision. The initial\n    default is `max(32, abs_bits + 16)` bits, capped by any explicit\n    limit. If refinement stalls, precision doubles up to that\n    limit or the default `max(8*p, p + 4096)` for starting bits `p`.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The function must be integrable on the closed interval. Each callback\nmust enclose its values everywhere on the argument ball. Return an\nindeterminate ball if the domain cannot be enclosed. The range rule\nmultiplies each panel's exact width by its function enclosure.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "A pure function taking a Ball and keyword `context: BallContext`\n    and returning a Ball.",
+       "inferred": false,
+       "name": "f",
+       "type": "_Evaluator",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid endpoints, goals or budgets, checked arithmetic failures\nor errors raised by the callback.",
+     "returns": {
+      "doc": "An IntegralResult with a complete bound or the first missing\ninterval, the stopping reason and the work used.",
+      "type": "IntegralResult"
+     },
+     "signature": "def integrate[f: _Evaluator](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None,) raises -> IntegralResult",
+     "summary": "Enclose a real integral by adaptively subdividing the interval."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Exact left endpoint.",
+       "name": "a",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Exact right endpoint, at least `a`.",
+       "name": "b",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative absolute radius goal in bits.",
+       "name": "abs_bits",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Positive limit counting both callbacks.",
+       "name": "max_evaluations",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting and maximum precision as for the range rule.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      }
+     ],
+     "description": "The function must have four continuous derivatives on the interval.\nThe solver reuses shared point samples at the same precision. It tries\nthe range rule if a required enclosure is nonfinite or too few calls\nremain for a full Simpson panel.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "A pure Ball callback enclosing the integrand.",
+       "inferred": false,
+       "name": "f",
+       "type": "_Evaluator",
+       "variadic": false
+      },
+      {
+       "description": "A Ball callback bounding the fourth derivative over the\n    entire argument ball, with the same signature as `f`.",
+       "inferred": false,
+       "name": "fourth",
+       "type": "_Evaluator",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid arguments, checked arithmetic failures or callback errors.",
+     "returns": {
+      "doc": "An IntegralResult retaining the best complete bound found.",
+      "type": "IntegralResult"
+     },
+     "signature": "def integrate[f: _Evaluator, fourth: _Evaluator](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None,) raises -> IntegralResult",
+     "summary": "Use Simpson's rule with a signed fourth-derivative remainder."
+    }
+   ],
+   "provider": "calculus/integration",
    "summary": ""
   },
   "common.BallKey": {
@@ -41033,6 +42342,10 @@
   "batch": {
    "description": "A `Batch[T]` holds Integers, Rationals, Floats, Complex numbers or balls with\nvalue semantics: selections share values, and updates publish new storage, so\nno batch sees another's later update. Long operations and mappings run on a\nworker pool with the same results and errors as a sequential loop.\n\n`from apn_mojo import batch` gives the NumPy-style namespace: `batch.exp(xs)`,\n`batch.atan2(ys, xs)`, `batch.where(xs > 0, xs, zero)`, `batch.zeros[Float](n)`,\n`batch.cumsum(xs)`. The package root also accepts batches for elementwise math.\nDense batches broadcast together. Sparse batches broadcast with each other\nand scalars, preserving sparse storage. Predicates on sparse inputs produce\na SparseMask. Combining dense and sparse batches requires explicit conversion.",
    "summary": "Batches of any rank, Boolean masks, `vmap`, and NumPy-style functions of batches."
+  },
+  "calculus": {
+   "description": "",
+   "summary": "Certified real calculus with exact interval endpoints and ball evaluations."
   },
   "common": {
    "description": "Text and JSON conversion is exact unless a context asks for rounding. Parsers,\n`to_string`, `to_json` and `from_json` accept an optional `limits=` that bounds\none call.",

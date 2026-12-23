@@ -28,7 +28,8 @@ if _stray := _appledouble_files(ROOT):
     raise SystemExit(f'{len(_stray)} macOS AppleDouble files (for example {_stray[0].relative_to(ROOT)}) '
                      "would be read as project files; remove them with: find . -name '._*' -not -path './.pixi/*' -delete")
 TOP = 'apn_mojo'
-PUBLIC_PACKAGES = (TOP, 'integer', 'rational', 'float', 'complex', 'exact_complex', 'ball', 'complex_ball', 'batch', 'common')
+PUBLIC_PACKAGES = (TOP, 'integer', 'rational', 'float', 'complex', 'exact_complex',
+                   'ball', 'complex_ball', 'calculus', 'batch', 'common')
 _IMPORT = re.compile(r'^from (\.[\w.]*) import (\([^)]*\)|[^\n]*)', re.M)
 _DECLARATION = r'^(?:def|struct|enum|trait|comptime) `?{}\b'
 

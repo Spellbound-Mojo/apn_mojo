@@ -16,6 +16,7 @@ core types and task-grouped function tables.
 | [`apn_mojo.exact_complex`](exact_complex.md) | `ExactComplex` (Gaussian rationals), exact arithmetic, and rational square roots |
 | [`apn_mojo.ball`](ball.md) | `Ball`, `BallContext`, `BallOrder`, interval enclosures, set operations, and significance helpers |
 | [`apn_mojo.complex_ball`](complex_ball.md) | `ComplexBall` rectangular enclosures, branch cuts, and certified conversion |
+| [`apn_mojo.calculus`](calculus.md) | Certified real roots and integrals, exact brackets, uniqueness and evaluation limits |
 | [`apn_mojo.batch`](batch.md) | `Batch`, `SparseBatch`, `Mask`, `SparseMask`, `vmap`, `sparse_map`, and NumPy-style array functions |
 | [`apn_mojo.common`](conversion.md) | `ConversionLimits`, typed `ConversionError` and `ShapeError`, and representation keys (`FloatKey`, `ComplexKey`, `BallKey`) |
 

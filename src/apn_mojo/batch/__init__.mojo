@@ -107,3 +107,4 @@ from .functions import (
 from .creation import zeros, ones, full, arange, linspace
 from .joining import concatenate, stack
 from .reductions import sum, prod, min, max, argmin, argmax, dot, vdot, cumsum, cumprod
+from .statistics import mean, variance, mean_variance, stddev, rms, norm, logsumexp

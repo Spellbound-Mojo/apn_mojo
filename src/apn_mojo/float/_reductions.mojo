@@ -41,7 +41,7 @@ struct _SumFlags(ImplicitlyCopyable):
 
 def _finish_float_sum(
     flags: _SumFlags, context: Optional[ArithmeticContext], default: FloatFormat,
-    total: _ExactAccumulator,
+    total: _ExactAccumulator, *, denominator: Integer = 1,
 ) raises -> _RoundedBinary:
     """Round an exact Float total once: special classes first, then the sign
     of an exact zero, then the magnitude."""
@@ -59,7 +59,7 @@ def _finish_float_sum(
     ) if flags.finite or (
         flags.negative_zero and flags.positive_zero
     ) else flags.negative_zero
-    return total.magnitude(zero_sign).rounded(target, False)
+    return total.magnitude(zero_sign).rounded(target, False, denominator=denominator)
 
 
 @fieldwise_init

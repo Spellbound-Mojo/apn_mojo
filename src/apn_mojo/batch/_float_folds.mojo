@@ -25,9 +25,9 @@ struct _SumState(ImplicitlyCopyable):
     var total: ArcPointer[_ExactAccumulator]
 
 
-def _sum_into(
+def _observe(
     value: Float, k: Int, context: Optional[ArithmeticContext],
-    mut flags: _SumFlags, mut total: _ExactAccumulator, count: Int,
+    mut flags: _SumFlags, operation: StaticString = "Float sum",
 ) raises:
     if context:
         # A context sets the output format; the merge would return it.
@@ -36,7 +36,7 @@ def _sum_into(
         try:
             flags.format = _merge_float_formats(flags.format, value.format(), context=context)
         except error:
-            raise Error(String("Float sum element ", k, ": ", error))
+            raise Error(String(operation, " element ", k, ": ", error))
     var kind = value._kind
     var negative = value.signbit()
     flags.nan |= kind == 3
@@ -45,7 +45,15 @@ def _sum_into(
     flags.positive_zero |= kind == 0 and not negative
     flags.negative_zero |= kind == 0 and negative
     flags.finite |= kind == 1
-    if kind == 1:
+
+
+def _sum_into(
+    value: Float, k: Int, context: Optional[ArithmeticContext],
+    mut flags: _SumFlags, mut total: _ExactAccumulator, count: Int,
+) raises:
+    _observe(value, k, context, flags)
+    if value._kind == 1:
+        var negative = value.signbit()
         var scale = Int128(value._exponent) - Int128(value.precision())
         # Scale the exact significand, never a rounded Float. Format and
         # value-class flags above are idempotent for identical inputs.

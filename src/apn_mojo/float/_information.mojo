@@ -165,24 +165,44 @@ def _logistic_tail(
 def _log_sum_tail(
     x: _FloatArgument, y: _FloatArgument, target: ArithmeticContext,
 ) raises -> Optional[_RoundedBinary]:
-    # Only the larger input has to be dyadic. Round the other upward
-    # before subtracting so the gap is a lower bound even for a Rational.
+    # Only the larger input has to be dyadic.
     var left = _exact_float(x)
+    if left and left.value()._compare_input(y.value) >= 0:
+        return _log_sum_correction(left.value(), y, target)
     var right = _exact_float(y)
-    var base: Float
-    var other: Float
-    if left and left.value()._compare_input(y.value) > 0:
-        base = left.value()
-        other = right.value() if right else Float(_rounded=Float._rounded_input(y.value, _directed(64, True)))
-    elif right and right.value()._compare_input(x.value) > 0:
-        base = right.value()
-        other = left.value() if left else Float(_rounded=Float._rounded_input(x.value, _directed(64, True)))
-    else:
-        return None
+    if right and right.value()._compare_input(x.value) > 0:
+        return _log_sum_correction(right.value(), x, target)
+    return None
+
+
+def _log_sum_correction(
+    base: Float, other: _FloatArgument, target: ArithmeticContext, extra_bits: Int = 0,
+) raises -> Optional[_RoundedBinary]:
+    """Bound the positive increment from at most 2**extra_bits terms <= other <= base."""
+    if not base.is_zero():
+        # Even a tie contributes less than log(2**63) < 64 in total.
+        var near = _round_near(base, True, 0 if not extra_bits else 6, target)
+        if near:
+            return near.take()
+    # Round the difference downward. Rounding either input first can
+    # erase the gap when both have a large common offset.
     var gap = Float(_rounded=_float_operation(base, other, 1, _directed(64, False)))
     if gap.is_zero() or gap._negative or gap._exponent <= 0:
         return None
-    return _round_near(base, True, -_scaled_down(gap, 14426, 10000), target)
+    # log(1 + t) < t for t > 0. The downward gap and 1.4426 < log2(e)
+    # give an upper bound even when the small exponentials underflow.
+    var tiny = extra_bits - _scaled_down(gap, 14426, 10000)
+    if base.is_zero():
+        var limit = Int128(target.format().emin()) - 2
+        if Int128(tiny) <= limit:
+            return _underflow(False, target)
+        # _scaled_down saturates at 2**62. Compare against ln(2) directly
+        # for the wide default exponent range.
+        var bound = limit - Int128(extra_bits)
+        if gap._exponent >= 62 and bound >= Int128(Int.min) and _below(-gap, _times_ln2(Int(bound), True)):
+            return _underflow(False, target)
+        return None
+    return _round_near(base, True, tiny, target)
 
 
 def _information_rounded(

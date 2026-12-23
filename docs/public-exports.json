@@ -9,6 +9,7 @@
     "exact_complex",
     "ball",
     "complex_ball",
+    "calculus",
     "batch",
     "common"
   ],
@@ -4627,6 +4628,20 @@
       ],
       "provider": "batch/functions"
     },
+    "batch.logsumexp": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def logsumexp[T: _UnaryBatch]( values: T, *, context: Optional[ArithmeticContext] = None, ) raises -> Float:",
+          "sha256": "d6dc98e03fc005f24116e6251319e889019a3b9294fa9c8b00b38a7641ce5316"
+        },
+        {
+          "signature": "def logsumexp[T: _UnaryBatch]( values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: Optional[ArithmeticContext] = None, ) raises -> _Stored[T, Float]:",
+          "sha256": "12c00cda5314a0792a066fb21cedc48a71e2e8203eb62ba89e852f9fa71700b2"
+        }
+      ],
+      "provider": "batch/statistics"
+    },
     "batch.max": {
       "kind": "function",
       "overloads": [
@@ -4654,6 +4669,34 @@
         }
       ],
       "provider": "batch/functions"
+    },
+    "batch.mean": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def mean[T: _UnaryBatch]( values: T, *, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> _Mean[T.Element]:",
+          "sha256": "80a936ec89618d1f980778683a1e470a051ab63e1ba697683e5cb303ea33d1f8"
+        },
+        {
+          "signature": "def mean[T: _UnaryBatch]( values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> _Stored[T, _Mean[T.Element]]:",
+          "sha256": "aa0b3b4993f704b32be2fd3220c6ea5f3f4304ac783aaa931216e30a771dab99"
+        }
+      ],
+      "provider": "batch/statistics"
+    },
+    "batch.mean_variance": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def mean_variance[T: _UnaryBatch]( values: T, *, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> Tuple[_Mean[T.Element], _Variance[T.Element]]:",
+          "sha256": "edb690c6fbe4a75d112e25269cfed9963e7adc466581881a950f1e37335a3685"
+        },
+        {
+          "signature": "def mean_variance[T: _UnaryBatch]( values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> Tuple[_Stored[T, _Mean[T.Element]], _Stored[T, _Variance[T.Element]]]:",
+          "sha256": "14c52e5b7780143fa62e16938f67a515a0f436a564175dd61a70597b1b062498"
+        }
+      ],
+      "provider": "batch/statistics"
     },
     "batch.min": {
       "kind": "function",
@@ -4716,6 +4759,20 @@
         }
       ],
       "provider": "batch/functions"
+    },
+    "batch.norm": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def norm[T: _UnaryBatch]( values: T, *, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> Float:",
+          "sha256": "feafa8f241101aff4fcce46ee86b1a14c27d463dd56839b39212208a3a9b6271"
+        },
+        {
+          "signature": "def norm[T: _UnaryBatch]( values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> _Stored[T, Float]:",
+          "sha256": "a95d42c39f29611391bf9d572e6a0d30867742787d8238cc517ffd5ce2cf9083"
+        }
+      ],
+      "provider": "batch/statistics"
     },
     "batch.ones": {
       "kind": "function",
@@ -4814,6 +4871,20 @@
         }
       ],
       "provider": "batch/functions"
+    },
+    "batch.rms": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def rms[T: _UnaryBatch]( values: T, *, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> Float:",
+          "sha256": "7fa603cb9d8f45b39346cf23350cf6ac96f606997026bc7b4c16d57feab925dc"
+        },
+        {
+          "signature": "def rms[T: _UnaryBatch]( values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> _Stored[T, Float]:",
+          "sha256": "f74678e1ce96dae1e13ecfb01bdb1cbe1679684a27604b1e3e612e54ee71a188"
+        }
+      ],
+      "provider": "batch/statistics"
     },
     "batch.rootn": {
       "kind": "function",
@@ -4955,6 +5026,20 @@
       ],
       "provider": "batch/joining"
     },
+    "batch.stddev": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def stddev[T: _UnaryBatch]( values: T, *, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> Float:",
+          "sha256": "1ad0b6acaf1cac3c2de533c53f66316e1bd7e8b505af329ba05c8d7a35f68010"
+        },
+        {
+          "signature": "def stddev[T: _UnaryBatch]( values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> _Stored[T, Float]:",
+          "sha256": "e698dec31cd33401a5fe189e4b629b2ccca529eb921736701095e4f30508f637"
+        }
+      ],
+      "provider": "batch/statistics"
+    },
     "batch.subtract": {
       "kind": "function",
       "overloads": [
@@ -5016,6 +5101,20 @@
         }
       ],
       "provider": "batch/functions"
+    },
+    "batch.variance": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def variance[T: _UnaryBatch]( values: T, *, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> _Variance[T.Element]:",
+          "sha256": "63441c918521327bb2de413918267f261cbafa3789ed8d9f8db4631847357a6f"
+        },
+        {
+          "signature": "def variance[T: _UnaryBatch]( values: T, *, var axis: _ReduceAxes, keepdims: Bool = False, ddof: Int = 0, context: _StatContext[T.Element] = _StatContext[T.Element](), ) raises -> _Stored[T, _Variance[T.Element]]:",
+          "sha256": "9157263e9daec81afca67a35ba232df25d1ad319791e5f12f1c28542b0d42602"
+        }
+      ],
+      "provider": "batch/statistics"
     },
     "batch.vdot": {
       "kind": "function",
@@ -5150,6 +5249,158 @@
         }
       ],
       "provider": "batch/functions"
+    },
+    "calculus.IntegralResult": {
+      "kind": "type",
+      "declarations": [
+        "struct IntegralResult(ImplicitlyCopyable):"
+      ],
+      "methods": {
+        "enclosure": [
+          {
+            "signature": "def enclosure(self) -> Optional[Ball]:",
+            "sha256": "d4f49a7547f39c0b1cd6f0dfe16691e9bc2e533b331e5f1ed615944e1f12f04c"
+          }
+        ],
+        "unresolved_panel": [
+          {
+            "signature": "def unresolved_panel(self) -> Optional[Tuple[Rational, Rational]]:",
+            "sha256": "ec3f0f24f5bd43c7eb14a899232f44087723c861294b9a833cdff078487b87d8"
+          }
+        ],
+        "stop": [
+          {
+            "signature": "def stop(self) -> IntegralStop:",
+            "sha256": "7e64cd8e925251cd68c7bdbf4881f87b5577488eb35169d6d9046e71ced6982b"
+          }
+        ],
+        "evaluations": [
+          {
+            "signature": "def evaluations(self) -> Int:",
+            "sha256": "8f6c74aefdb4f38da4148d08d9bc07da34b856a348b0d08f29e586acb9d0eb8a"
+          }
+        ],
+        "precision": [
+          {
+            "signature": "def precision(self) -> Int:",
+            "sha256": "843d1f4506c172e450b9123f3123d1c978252c453a8ac6d4f61588a489cd61fd"
+          }
+        ]
+      },
+      "provider": "calculus/integration"
+    },
+    "calculus.IntegralStop": {
+      "kind": "type",
+      "declarations": [
+        "enum IntegralStop:"
+      ],
+      "cases": [
+        "goal_met",
+        "evaluation_limit",
+        "precision_limit"
+      ],
+      "provider": "calculus/integration"
+    },
+    "calculus.RootEvidence": {
+      "kind": "type",
+      "declarations": [
+        "enum RootEvidence:"
+      ],
+      "cases": [
+        "point",
+        "bracket",
+        "excluded",
+        "unresolved"
+      ],
+      "provider": "calculus/roots"
+    },
+    "calculus.RootResult": {
+      "kind": "type",
+      "declarations": [
+        "struct RootResult(ImplicitlyCopyable):"
+      ],
+      "methods": {
+        "evidence": [
+          {
+            "signature": "def evidence(self) -> RootEvidence:",
+            "sha256": "37a49f248d9b8ee8aae6194b7587b5d538fe19ccba2cc39cb4b3809900e645fe"
+          }
+        ],
+        "bounds": [
+          {
+            "signature": "def bounds(self) -> Optional[Tuple[Rational, Rational]]:",
+            "sha256": "3efc2da8f32ab043850040c3ad5fcf985f0abb776baa2061b97d8c63888859e3"
+          }
+        ],
+        "stop": [
+          {
+            "signature": "def stop(self) -> RootStop:",
+            "sha256": "21843e384f294c94d92d795f6a5e580905b4b75214f7df08baa7de5bd8f46c98"
+          }
+        ],
+        "unique_on_input": [
+          {
+            "signature": "def unique_on_input(self) -> Bool:",
+            "sha256": "e124a3d846e8f6f2a6fb39eaf61c23177b0736d61519b670d2d260be329065cf"
+          }
+        ],
+        "evaluations": [
+          {
+            "signature": "def evaluations(self) -> Int:",
+            "sha256": "8f6c74aefdb4f38da4148d08d9bc07da34b856a348b0d08f29e586acb9d0eb8a"
+          }
+        ],
+        "precision": [
+          {
+            "signature": "def precision(self) -> Int:",
+            "sha256": "843d1f4506c172e450b9123f3123d1c978252c453a8ac6d4f61588a489cd61fd"
+          }
+        ]
+      },
+      "provider": "calculus/roots"
+    },
+    "calculus.RootStop": {
+      "kind": "type",
+      "declarations": [
+        "enum RootStop:"
+      ],
+      "cases": [
+        "goal_met",
+        "excluded",
+        "no_bracket",
+        "domain_unresolved",
+        "evaluation_limit",
+        "precision_limit"
+      ],
+      "provider": "calculus/roots"
+    },
+    "calculus.bracket_root": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def bracket_root[f: _Evaluator]( a: Rational, b: Rational, *, width_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, ) raises -> RootResult:",
+          "sha256": "1a9fc6bd99e3738eca0ab86d1d9b615c8603a606867962550dac2f6ff5a6eb9c"
+        },
+        {
+          "signature": "def bracket_root[f: _Evaluator, derivative: _Evaluator]( a: Rational, b: Rational, *, width_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, newton: Bool = False, ) raises -> RootResult:",
+          "sha256": "e9c032eb14f8d34afe4b1412765f026f25c9ff8f8cdacaf0a5a9e9f05ac33174"
+        }
+      ],
+      "provider": "calculus/roots"
+    },
+    "calculus.integrate": {
+      "kind": "function",
+      "overloads": [
+        {
+          "signature": "def integrate[f: _Evaluator]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, ) raises -> IntegralResult:",
+          "sha256": "8a4893fdca4aa26e0ce8a55412a167251fd45b2aa3ac5380728d2666326c2018"
+        },
+        {
+          "signature": "def integrate[f: _Evaluator, fourth: _Evaluator]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, ) raises -> IntegralResult:",
+          "sha256": "3f251e7bc3003c82e3cc03e73f18ccdb71d3efe7e6ffbce7b65adcae9040b593"
+        }
+      ],
+      "provider": "calculus/integration"
     },
     "common.BallKey": {
       "kind": "type",

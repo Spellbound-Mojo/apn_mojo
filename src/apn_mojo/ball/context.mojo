@@ -67,3 +67,10 @@ struct BallContext(ImplicitlyCopyable, Writable):
         else:
             writer.write("None")
         writer.write(")")
+
+
+def _ball_budget(context: Optional[BallContext], w: Int) -> Int:
+    """The shared working precision limit for ball functions and solvers."""
+    if context and context.value().max_precision():
+        return context.value().max_precision().value()
+    return max(8 * w, w + 4096)

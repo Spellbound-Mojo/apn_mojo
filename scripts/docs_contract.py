@@ -48,7 +48,7 @@ def source_markdown(key, page):
 
 REFERENCE = {TOP: 'reference/apn_mojo.md', 'integer': 'reference/integer.md', 'rational': 'reference/rational.md',
              'float': 'reference/float.md', 'complex': 'reference/complex.md', 'exact_complex': 'reference/exact_complex.md', 'ball': 'reference/ball.md', 'complex_ball': 'reference/complex_ball.md',
-             'batch': 'reference/batch.md',
+             'calculus': 'reference/calculus.md', 'batch': 'reference/batch.md',
              'common': 'reference/conversion.md'}
 
 
@@ -62,10 +62,8 @@ def package_page(package, page):
         by_owner = {}
         for name, owner in sorted(top_level_reexports().items()):
             by_owner.setdefault(owner, []).append(f'[`{name}`]({page_of(owner, name)})')
-        owner_order = ('integer', 'rational', 'float', 'complex', 'exact_complex',
-                       'ball', 'complex_ball', 'batch', 'common')
         rows = []
-        for owner in owner_order:
+        for owner in PUBLIC_PACKAGES[1:]:
             if owner in by_owner:
                 link = relative(page, REFERENCE[owner])
                 rows.append(f'| [`apn_mojo.{owner}`]({link}) | {", ".join(by_owner[owner])} |')

@@ -1,6 +1,6 @@
 """Two-term exact products and sparse quotient rounding, without dense gaps."""
 
-from std.bit import count_leading_zeros, count_trailing_zeros
+from std.bit import count_trailing_zeros
 from ..integer.value import Integer
 from ..integer._limits import _MAX_RESULT_BITS
 from ..float._input import _FloatInput
@@ -103,13 +103,6 @@ struct _ExactPair(ImplicitlyCopyable):
         return magnitude.rounded(context, fail, denominator=self.denominator)
 
 
-def _magnitude_top(value: _SparseMagnitude) -> Int128:
-    var last = value.runs[len(value.runs) - 1]
-    return Int128(last.high) * 32 + Int128(
-        32 - Int(count_leading_zeros(last.digit))
-    )
-
-
 def _quotient_compare(
     numerator: _ExactPair,
     denominator: _ExactPair,
@@ -163,8 +156,8 @@ def _pair_quotient(
     var d_scaled = _ExactAccumulator()
     denominator.accumulate(d_scaled, numerator.denominator)
     var d = d_scaled.magnitude()
-    var nt = _magnitude_top(n)
-    var dt = _magnitude_top(d)
+    var nt = n.top()
+    var dt = d.top()
     var exponent = nt - dt
     exponent += Int128(
         _quotient_compare(

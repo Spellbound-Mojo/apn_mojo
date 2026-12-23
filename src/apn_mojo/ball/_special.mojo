@@ -40,14 +40,14 @@ from ..float.context import ArithmeticContext, FloatFormat, _exact_context
 from ..float._arithmetic import _float_operation, _FloatArgument
 from ..float._functions import _scale_float
 from ..float.context import RoundingMode
-from .context import BallContext
+from .context import BallContext, _ball_budget
 from ._radius import _Radius, _up_word, _up, _double_up
 from ..float._rounding import _RoundedBinary, _wide_rounding
 from ..float.status import NumericStatus
 from .value import Ball, _BallArgument, _FINITE, _INDETERMINATE, _UNBOUNDED
 from ._arithmetic import _sum, _product, _quotient, _scale2, _hull, _working, _rounded_ball, _ball_sum, _ball_product, _ball_quotient, _ball_scale2, _ball_product_word, _ball_quotient_word, _negate
 from ._constants import _pi, _euler_gamma
-from ._functions import _ball_function, _ball_budget, _monotone_by, _unit_ball
+from ._functions import _ball_function, _monotone_by, _unit_ball
 from ._kernels import _EXP, _LOG, _LOG1P, _SIN, _COS, _SQRT, _integral
 from ._trig import _kernel_sin_cos
 from ._certified import _Enclosure

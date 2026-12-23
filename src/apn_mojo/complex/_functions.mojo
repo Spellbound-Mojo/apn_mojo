@@ -1,7 +1,6 @@
 """Exact sparse magnitudes and certified principal complex square roots."""
 
 from ..integer.value import Integer
-from ..common._sizes import _checked_sum
 from ..float.context import ArithmeticContext, FloatFormat, RoundingMode
 from ..float._input import _FloatInput
 from ..float._arithmetic import _FloatArgument, _float_special
@@ -11,14 +10,14 @@ from ..float._rounding import (
     _native_quotient, _short_magnitude,
 )
 from ..integer._square_root import _sqrt_rem_native
-from ..float._functions import _sqrt_float
+from ..float._functions import _sqrt_float, _sparse_sqrt
 from ..float.status import NumericStatus
 from ..integer.number_theory import isqrt
-from ..float._accumulator import _ExactAccumulator, _SparseMagnitude
+from ..float._accumulator import _ExactAccumulator
 from ._input import _ComplexArgument
 from ._format import _ComplexFormats
 from .context import ComplexContext, _ComplexContextArgument
-from ._finite import _ExactPair, _finite_product, _magnitude_top, _negated
+from ._finite import _ExactPair, _finite_product, _negated
 
 
 def _squared_magnitude(a: _FloatInput, b: _FloatInput) raises -> _ExactPair:
@@ -34,33 +33,6 @@ def _positive_input(value: _RoundedBinary) -> _FloatInput:
         Int128(value.exponent) - Int128(value.format.precision()) if value.kind
         == 1 else 0,
     )
-
-
-def _sparse_sqrt(
-    value: _SparseMagnitude, context: ArithmeticContext
-) raises -> _RoundedBinary:
-    if not len(value.runs):
-        return _float_special(0, False, 0, context, False)
-    var top = _magnitude_top(value)
-    var exponent = (top + 1) // 2 if top >= 0 else -((-top) // 2)
-    var bits = 4
-    if (
-        Int128(context.format().emin())
-        <= exponent
-        <= Int128(context.format().emax())
-    ):
-        bits = _checked_sum(
-            _checked_sum(
-                context.format().precision(), context.format().precision()
-            ),
-            4,
-        )
-    # Squared rounding boundaries are even at this scale; sticky jamming keeps
-    # their exact side and equality, including perfect-square endpoints.
-    var source = _FloatInput(
-        1, False, value.prefix(top, bits), Integer(1), top - Int128(bits)
-    )
-    return _sqrt_float(_FloatArgument(source, None, 0), context)
 
 
 def _complex_real_function(

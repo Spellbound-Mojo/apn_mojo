@@ -55,6 +55,39 @@ struct _SparseMagnitude(Movable):
             return self.runs[low].digit
         return 0
 
+    def _blocks(self) raises -> List[Tuple[Integer, Int128]]:
+        """Short scaled integers whose sum is the absolute magnitude.
+
+        A borrow across a gap writes a run of all ones. Keep only its
+        two endpoints, 2**high - 2**low, so a large scale separation
+        never becomes an allocation. Pack nearby words for Integer products.
+        """
+        var terms = List[Tuple[Integer, Int128]]()
+        var words = List[UInt32]()
+        var base = 0
+        for run in self.runs:
+            if len(words) and (run.low - base > len(words) + 4 or run.low != run.high):
+                terms.append((Integer._from_words(words^, False), Int128(base) * 32))
+                words = List[UInt32]()
+            if run.low != run.high:
+                # Only a propagated borrow creates a repeated digit.
+                terms.append((Integer(-1), Int128(run.low) * 32))
+                terms.append((Integer(1), (Int128(run.high) + 1) * 32))
+                continue
+            if not len(words):
+                base = run.low
+            while len(words) < run.low - base:
+                words.append(0)
+            words.append(run.digit)
+        if len(words):
+            terms.append((Integer._from_words(words^, False), Int128(base) * 32))
+        return terms^
+
+    def top(self) -> Int128:
+        """Position above the highest bit of a nonzero magnitude."""
+        var last = self.runs[len(self.runs) - 1]
+        return Int128(last.high) * 32 + Int128(32 - Int(count_leading_zeros(last.digit)))
+
     def rounded(
         self,
         context: ArithmeticContext,
@@ -70,16 +103,29 @@ struct _SparseMagnitude(Movable):
                 negative_zero=self.negative,
                 fail=fail,
             )
-        var last = self.runs[len(self.runs) - 1]
-        var top = Int128(last.high) * 32 + Int128(
-            32 - Int(count_leading_zeros(last.digit))
-        )
+        var value, scale = self.rounding_input[False](context, denominator)
+        return _round_ratio(value, denominator, context, scale=scale, fail=fail)
+
+    def rounding_input[root: Bool](
+        self, context: ArithmeticContext, denominator: Integer,
+    ) raises -> Tuple[Integer, Int128]:
+        """A scaled numerator preserving all rounding decisions for a nonzero ratio.
+
+        A root rounds at the squares of the output boundaries. They need
+        twice the precision and a ratio exponent in [2*emin - 1, 2*emax].
+        """
+        var top = self.top()
         if context.format()._is_exact():
             # Exact working formats keep every occupied digit.
-            var span = Int(top - Int128(self.runs[0].low) * 32)
-            return _round_ratio(
-                self.prefix(top, span), denominator, context, scale=top - Int128(span), fail=fail
-            )
+            var span = top - Int128(self.runs[0].low) * 32
+            if span > Int128(Int.max):
+                raise Error("Exact magnitude exceeds addressable storage. Choose a finite precision.")
+            return (self.prefix(top, Int(span)), top - span)
+        var lower = Int128(context.format().emin())
+        var upper = Int128(context.format().emax())
+        comptime if root:
+            lower = 2 * lower - 1
+            upper = 2 * upper
         # A denominator widens the retained prefix so all final rounding
         # boundaries remain even integers at the extraction scale.
         var extra = (
@@ -88,8 +134,7 @@ struct _SparseMagnitude(Movable):
         var low_exponent = top - Int128(extra)
         var high_exponent = low_exponent + Int128(extra != 0)
         if extra and (
-            low_exponent < Int128(context.format().emin()) <= high_exponent
-            or low_exponent <= Int128(context.format().emax()) < high_exponent
+            low_exponent < lower <= high_exponent or low_exponent <= upper < high_exponent
         ):
             # Resolve the one-bit exponent uncertainty before allocating output
             # precision; an underflow-to-zero may need only denominator storage.
@@ -104,17 +149,15 @@ struct _SparseMagnitude(Movable):
                 >= 0
             )
             high_exponent = low_exponent
-        var bits = (
-            3 if high_exponent < Int128(context.format().emin())
-            or low_exponent
-            > Int128(context.format().emax()) else context.format().precision()
-            + 2
-        )
+        var bits = 4 if root else 3
+        if high_exponent >= lower and low_exponent <= upper:
+            var p = context.format().precision()
+            comptime if root:
+                bits = _checked_sum(_checked_sum(p, p), 4)
+            else:
+                bits = _checked_sum(p, 2)
         bits = _checked_sum(bits, extra)
-        var value = self.prefix(top, bits)
-        return _round_ratio(
-            value, denominator, context, scale=top - Int128(bits), fail=fail
-        )
+        return (self.prefix(top, bits), top - Int128(bits))
 
     def prefix(self, top: Int128, bits: Int) raises -> Integer:
         var cutoff = top - Int128(bits)
@@ -284,6 +327,23 @@ struct _ExactAccumulator(Movable):
         else:
             for i in range(count):
                 self._add_digit(other.low + i, other.dense[i])
+
+    def add_scaled_magnitude(mut self, value: Self, factor: Integer) raises:
+        """Add factor * abs(value) without expanding empty exponent gaps."""
+        var magnitude = value.magnitude()
+        for block in magnitude._blocks():
+            self.add(factor * block[0], block[1])
+
+    def subtract_square(mut self, total: Self) raises:
+        """Subtract the exact square, doubling each cross term by increasing its scale."""
+        var s = total.magnitude()
+        var parts = s._blocks()
+        for i in range(len(parts)):
+            ref a = parts[i]
+            self.add(-(a[0] * a[0]), 2 * a[1])
+            for j in range(i):
+                ref b = parts[j]
+                self.add(-(a[0] * b[0]), a[1] + b[1] + 1)
 
     def _add_digit(mut self, position: Int, digit: Int64) raises:
         """Add digit * 2**(32 * position) for any Int64 digit."""

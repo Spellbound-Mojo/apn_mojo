@@ -8,11 +8,11 @@ from ..integer.value import Integer
 from ..float.value import Float
 from ..float.context import FloatFormat
 from ..float._rounding import _is_power_of_two
-from .context import BallContext
+from .context import BallContext, _ball_budget
 from .value import Ball, _BallArgument, _FINITE, _INDETERMINATE, _UNBOUNDED
 from ._radius import _Radius
 from ._arithmetic import _working, _rounded_ball, _negate, _hull, _is_exact_zero
-from ._functions import _monotone_by, _ball_budget
+from ._functions import _monotone_by
 from ._kernels import _LOG, _LOG1P, _EXP
 from ._special import _add, _sub, _mul, _div, _div_n, _one, _scaled, _fn, _magnitude
 

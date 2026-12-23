@@ -549,17 +549,20 @@ def _map[
 
 def _component[
     V: ImplicitlyCopyable & Deinitable, //, R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
+    Other: ImplicitlyCopyable & Deinitable = R,
 ](ref value: V) -> ref[value] R:
     comptime if V == R:
         comptime assert field == 0
         return rebind[R](value)
     else:
-        comptime assert V == Tuple[R, R]
-        return rebind[Tuple[R, R]](value)[field]
+        comptime Pair = Tuple[R, Other] if field == 0 else Tuple[Other, R]
+        comptime assert V == Pair
+        return rebind[R](rebind[Pair](value)[field])
 
 
 def _append_block[
     V: ImplicitlyCopyable & Deinitable, R: _BatchElement & ImplicitlyCopyable & Deinitable, //, field: Int,
+    Other: ImplicitlyCopyable & Deinitable = R,
 ](
     mut out_data: _Entries[R], indices: List[Int], gap: Int, start: Int, mapped: _Values[V],
     *, skip: Int = 0,
@@ -570,18 +573,19 @@ def _append_block[
         # Without a fill every mapped value is retained.
         out_data.reserve(len(indices))
     if start <= gap < end:
-        out_data.fill = _component[R, field](mapped[gap - start])
+        out_data.fill = _component[R, field, Other](mapped[gap - start])
     var first = start - Int(start > gap) + skip
     var stop = end - Int(end > gap)
     for i in range(first, stop):
-        out_data.append(indices[i], _component[R, field](mapped[_work_index(i, gap) - start]))
+        out_data.append(indices[i], _component[R, field, Other](mapped[_work_index(i, gap) - start]))
 
 
 def _collect_values[
     V: ImplicitlyCopyable & Deinitable, //, R: _BatchElement & ImplicitlyCopyable & Deinitable, field: Int,
+    Other: ImplicitlyCopyable & Deinitable = R,
 ](shape: List[Int], indices: List[Int], gap: Int, mapped: _Values[V]) raises -> SparseBatch[R]:
     var out_data = _Entries[R](shape.copy(), None)
-    _append_block[field](out_data, indices, gap, 0, mapped)
+    _append_block[field, Other](out_data, indices, gap, 0, mapped)
     return SparseBatch[R](_entries=out_data^)
 
 

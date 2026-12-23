@@ -70,6 +70,9 @@ pixi run --locked -e docs docs-serve                          # preview docs loc
 | Elementwise built-in math | `sqrt(value=xs, context=ctx)` or `batch.sqrt(value=xs, context=ctx)` |
 | Map custom scalar/slice function | `vmap[my_fn](in_axes=(0, None))(xs, param)` (use `apn_mojo.float.add`, not `apn_mojo.add`) |
 | Custom reduce, scan, outer product | `var op = lift[integer.add](identity=Integer(0), associative=True)`; `op.reduce(xs, axis=0)`, `op.accumulate(xs)`, `op.outer(a, b)` |
+| [Mean and variance](../reference/apn_mojo.md#mean-and-variance) | `mean(xs)`, `variance(xs, ddof=1)`, `var m, v = mean_variance(xs, axis=-1, keepdims=True)` |
+| [Standard deviation, RMS and norm](../reference/apn_mojo.md#standard-deviation-rms-and-norm) | `stddev(xs, ddof=1, context=c)`, `rms(xs, context=c)`, `norm(xs, axis=1, context=c)` |
+| [Sum log weights](../reference/apn_mojo.md#working-with-log-weights) | `logsumexp(xs, axis=-1, keepdims=True, context=c)` |
 | Single-rounded sum & dot | `sum(xs, context=ctx)`, `dot(a, b, context=ctx)`, `vdot(z1, z2, context=cctx)` |
 | Step-by-step rounded reductions | `sum_sequential(xs, context=ctx)`, `sum_tree(xs, context=ctx)`, `dot_sequential(a, b, context=ctx)` |
 | Extrema & indices | `min(xs)`, `max(xs)`, `argmin(xs, axis=0)`, `argmax(xs, axis=0)` |

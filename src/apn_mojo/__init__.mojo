@@ -155,5 +155,6 @@ from .integer.math import (
     div_exact,
 )
 from .batch.reductions import sum, prod, min, max, argmin, argmax, dot, vdot
+from .batch.statistics import mean, variance, mean_variance, stddev, rms, norm, logsumexp
 from .batch.reductions import sum_sequential, sum_tree, dot_sequential
 from .integer.compound import axpy

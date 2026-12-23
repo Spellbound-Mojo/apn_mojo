@@ -15,7 +15,9 @@ from a subpackage like `apn_mojo.float` instead.
 | What you want to do | Use |
 |---|---|
 | **Arithmetic & math on scalars or batches** | [`add`](#add), [`subtract`](#subtract), [`multiply`](#multiply), [`divide`](#divide), [`sqrt`](#sqrt), [`exp`](#exp), [`sin`](#sin), [`gamma`](#gamma) |
-| **Probability and information** | [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
+| **Probability and information** | [`logsumexp`](#working-with-log-weights), [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
+| **Mean and variance** | [`mean`, `variance`, `mean_variance`](#mean-and-variance) |
+| **Standard deviation and magnitudes** | [`stddev`, `rms`, `norm`](#standard-deviation-rms-and-norm) |
 | **Exact / single-rounded totals & dot products** | `sum`, `prod`, `dot`, `vdot`, `min`, `max`, `argmin`, `argmax` ([Reductions](#reductions)) |
 | **Step-by-step rounded sums & dots** | [`sum_sequential`](#sum_sequential), [`sum_tree`](#sum_tree), [`dot_sequential`](#dot_sequential) |
 | **Build custom reductions, scans & outer products** | [`lift`](#lift) ([Lifting binary functions](#lifting-binary-functions)) |
@@ -27,6 +29,24 @@ from a subpackage like `apn_mojo.float` instead.
 ## Working with log weights
 
 Use `logaddexp(x, y)` to add two weights already stored as logarithms.
+For a batch of log weights, [`logsumexp(xs)`](batch.md#logsumexp) gives
+the natural logarithm of their total weight. Use `axis=1` to compute
+one total per row and `keepdims=True` to keep the column dimension.
+
+In the first row below, `exp(1000)` would overflow binary64. In the second,
+`exp(-1000)` would round to zero. Shifting by the largest score lets
+`logsumexp` round both answers once in the requested format.
+
+<!-- example: docs/examples/logsumexp.mojo -->
+
+`Integer` and `Rational` inputs require an explicit `ArithmeticContext`.
+`Float` inputs use the merged lane format by default. The result is a
+`Float` per lane. Negative infinity contributes zero weight. An empty
+lane or a lane of negative infinities gives negative infinity. A NaN
+propagates even alongside positive infinity. Otherwise, positive infinity
+wins. If the precision budget runs out before rounding is certain, APN
+raises an error. See the [rounding algorithm](../architecture/reductions.md#summing-log-weights).
+
 Use `expit(x)` for a probability from log odds and `log_expit(x)` for its
 logarithm. `logit(p)` goes from a probability back to log odds. The
 [Float reference](float.md#log-probabilities-and-entropy) lists boundary
@@ -99,7 +119,7 @@ Other details:
 
 ## Reductions
 
-Reduction names follow NumPy:
+Choose the reduction that matches the calculation.
 
 - **Exact:** `Integer` and `Rational` `sum`, `prod`, and `dot` stay exact.
 - **Rounded once:** `Float` and `Complex` `sum`, `dot`, and `vdot` keep exact
@@ -111,13 +131,74 @@ Reduction names follow NumPy:
   NaNs propagate. `min` and `max` also enclose real `Ball` batches. `Complex`
   values are unordered.
 - **Sparse batches:** `SparseBatch` supports `sum`, `sum_sequential`,
-  `sum_tree`, `prod`, `min`, `max`, `argmin`, and `argmax`, preserving sparse
+  `sum_tree`, `mean`, `variance`, `mean_variance`, `stddev`, `rms`, `norm`,
+  `logsumexp`, `prod`, `min`, `max`, `argmin`, and `argmax`, preserving sparse
   storage when `axis=` is set. See the
   [sparse reduction table](batch.md#sparse-reductions).
 
 See [Exact totals and weights](../tutorial/rationals.md#exact-totals-and-weights)
 for a rational example, or the
 [reduction architecture](../architecture/reductions.md) for the lane driver.
+
+### Mean and variance
+
+Use `mean_variance(xs, axis=1, ddof=1)` to get the mean and sample
+variance of each row in one pass. If you need just one result, use
+[`mean`](batch.md#mean) or [`variance`](batch.md#variance). The variance
+uses the exact mean even when the returned mean is rounded.
+
+| Input | Mean | Variance |
+|---|---|---|
+| `Integer` or `Rational` | Exact `Rational` | Exact `Rational` |
+| `Float` | `Float` | `Float` |
+| `Complex` | `Complex` | Real `Float` based on squared magnitudes |
+
+With no axis, each output is a scalar. An axis or list of axes returns
+one result per lane in a batch of the same storage kind. Use
+`keepdims=True` with `axis` to keep reduced dimensions at length one.
+An empty list of axes treats each element as a separate lane.
+
+The divisor is `n - ddof`, where `n` is the number of elements in a lane.
+The default `ddof=0` gives population variance. Use `ddof=1` for sample
+variance. Negative `ddof`, empty lanes and lanes with `n <= ddof` raise
+an error. If the kept axes contain no positions, the output is empty.
+
+For `Float` and `Complex`, you can set `context` for either call form.
+Each result rounds once. Without a context, formats merge within each
+lane as for `sum`. Complex variance uses the merged component format or
+the real part of an explicit `ComplexContext`. Exact inputs take no
+context. An infinite observation makes variance invalid. NaNs propagate.
+
+See [Exact totals and weights](../tutorial/rationals.md#exact-totals-and-weights)
+for a complete example and [Statistical reductions](../architecture/reductions.md#statistical-reductions)
+for the algorithm.
+
+### Standard deviation, RMS and norm
+
+These functions return a real `Float` for each lane. They accept the same
+`axis` and `keepdims` options as [`mean`](#mean-and-variance). For complex
+values, each squared magnitude includes both components.
+
+| Call | Quantity | Empty lane |
+|---|---|---|
+| [`stddev(xs, ddof=0)`](batch.md#stddev) | Square root of the exact variance | Raises |
+| [`rms(xs)`](batch.md#rms) | Square root of the mean of the squared magnitudes | Raises |
+| [`norm(xs)`](batch.md#norm) | Square root of the sum of the squared magnitudes | Positive zero |
+
+Use `stddev(xs, ddof=1)` for the sample standard deviation. Use
+`norm(xs, axis=-1)` for the Euclidean length of each row. With no axis,
+`norm` treats a matrix as one vector, giving its Frobenius norm.
+
+For `Integer` or `Rational` inputs, pass an `ArithmeticContext`, as
+in `norm(xs, context=ArithmeticContext())`. For `Float` or `Complex`
+inputs, the output uses the merged format by default. A `ComplexContext`
+selects its real component. The square root rounds once. For example,
+`stddev` can give an exact result even if the variance would overflow
+the chosen format.
+
+An infinite input makes `stddev` invalid. For `rms` and `norm`, an infinite
+component gives positive infinity even if another component is NaN.
+Otherwise, NaNs propagate.
 
 ### Float sum { #float-sum }
 

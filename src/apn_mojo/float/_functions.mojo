@@ -9,6 +9,7 @@ from ..integer.math import iroot
 from .context import ArithmeticContext, FloatFormat, RoundingMode
 from .status import NumericStatus
 from ._input import _FloatInput
+from ._accumulator import _SparseMagnitude
 from ._format import _merge_float_formats
 from ._arithmetic import _FloatArgument, _float_special, _float_sum, _call_context
 from ._multiplication import _binary_product
@@ -141,6 +142,17 @@ def _one_limb_sqrt(
     var rb = root & (UInt64(1) << (sh - 1))
     var sb = (root & (mask >> 1)) | UInt64(Int(inexact))
     return _round_limb(root & ~mask, rb, sb, False, exponent // 2, context, fail)
+
+
+def _sparse_sqrt(
+    value: _SparseMagnitude, context: ArithmeticContext, denominator: Integer = 1,
+) raises -> _RoundedBinary:
+    """Round sqrt(value / denominator) directly from an exact nonnegative magnitude."""
+    if not len(value.runs):
+        return _float_special(0, False, 0, context, False)
+    var numerator, scale = value.rounding_input[True](context, denominator)
+    var source = _FloatInput(1, False, numerator^, denominator, scale)
+    return _sqrt_float(_FloatArgument(source^, None, 0), context)
 
 
 def _sqrt_float(

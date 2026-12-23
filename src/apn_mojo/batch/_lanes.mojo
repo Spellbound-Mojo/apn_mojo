@@ -325,37 +325,83 @@ def _fold_chunk[K: _Fold](job: _FoldJob[K], task: Int) raises -> K.Partial:
     return job.kernel.fold(job.lanes, j, start, start + min(job.chunk, job.lanes.length() - start), c == 0)
 
 
-def _reduce_lanes[K: _LaneKernel, V: _UnaryBatch](
-    kernel: K, values: V, axes: List[Int], every: Bool, keepdims: Bool,
-    associative: Bool,
-) raises -> _Stored[V, K.Result]:
-    """Reduce `axes` (or every axis) of `values` with `kernel`.
+@fieldwise_init
+struct _LaneOutput[K: _LaneKernel](Movable):
+    """The output shape and represented results, before field collection."""
 
-    Each result folds its elements in row-major order. Results run in
-    parallel; with `associative`, a few long lanes also split into chunks
-    combined in order.
-    """
+    comptime Runs = _Lanes[Self.K.Element, Self.K.compressed].Storage if Self.K.compressed else NoneType
+    var shape: List[Int]
+    var runs: Self.Runs
+    var result: _Tensor[Self.K.Result]
+
+
+def _lane_output[K: _LaneKernel, V: _UnaryBatch](
+    kernel: K, values: V, axes: List[Int], every: Bool, keepdims: Bool, associative: Bool,
+) raises -> _LaneOutput[K]:
+    """Plan and execute once, including when each lane returns a pair."""
     comptime assert V.Element == K.Element and K.compressed == _Sparse[V]
+    comptime Reader = _Lanes[K.Element, K.compressed]
     comptime if K.compressed:
         comptime E = downcast[K.Element, _BatchElement & ImplicitlyCopyable & Deinitable]
-        comptime R = downcast[K.Result, _BatchElement & ImplicitlyCopyable & Deinitable]
         ref source = rebind[SparseBatch[E]](values)
         var plan = _LanePlan.over(_FlatLayout(source.shape()), axes, every)
         var shape = plan.shape(keepdims)
         var runs = ArcPointer(_SparseRuns[E](source, plan))
-        comptime Reader = _Lanes[K.Element, K.compressed]
         var lanes = Reader(rebind_var[Reader.Storage](runs.copy()), plan^)
-        var result = _run_lanes(kernel, lanes^, associative)
-        return rebind_var[_Stored[V, K.Result]](
-            _collect_values[R, 0](shape, runs[].indices, runs[].gap, result._owner[])
-        )
+        return _LaneOutput[K](shape^, runs^, _run_lanes(kernel, lanes^, associative))
     else:
         ref batch = rebind[Batch[K.Element]](values)
         var plan = _LanePlan.over(batch._layout[], axes, every)
         var shape = plan.shape(keepdims)
-        var lanes = _Lanes[K.Element, K.compressed](batch, plan^)
+        var lanes = Reader(batch, plan^)
+        return _LaneOutput[K](shape^, None, _run_lanes(kernel, lanes^, associative))
+
+
+def _reduce_lanes[K: _LaneKernel, V: _UnaryBatch](
+    kernel: K, values: V, axes: List[Int], every: Bool, keepdims: Bool, associative: Bool,
+) raises -> _Stored[V, K.Result]:
+    """Fold the selected axes and collect a single result per lane."""
+    var output = _lane_output(kernel, values, axes, every, keepdims, associative)
+    comptime if K.compressed:
+        comptime R = downcast[K.Result, _BatchElement & ImplicitlyCopyable & Deinitable]
+        ref runs = output.runs[]
         return rebind_var[_Stored[V, K.Result]](
-            Batch[K.Result](_tensor=_run_lanes(kernel, lanes^, associative)).reshape(shape)
+            _collect_values[R, 0](output.shape, runs.indices, runs.gap, output.result._owner[])
+        )
+    else:
+        return rebind_var[_Stored[V, K.Result]](
+            Batch[K.Result](_tensor=output.result).reshape(output.shape)
+        )
+
+
+def _reduce_pair_lanes[
+    K: _Fold, V: _UnaryBatch, //, A: _BatchElement & ImplicitlyCopyable & Deinitable,
+    B: _BatchElement & ImplicitlyCopyable & Deinitable,
+](
+    kernel: K, values: V, axes: List[Int], every: Bool, keepdims: Bool,
+) raises -> Tuple[_Stored[V, A], _Stored[V, B]]:
+    """Collect both fields from one fold. Each sparse field prunes against its own fill."""
+    comptime assert K.Result == Tuple[A, B]
+    var output = _lane_output(kernel, values, axes, every, keepdims, True)
+    ref pairs = rebind[_Values[Tuple[A, B]]](output.result._owner[])
+    comptime if K.compressed:
+        ref runs = output.runs[]
+        return (
+            rebind_var[_Stored[V, A]](_collect_values[A, 0, B](output.shape, runs.indices, runs.gap, pairs)),
+            rebind_var[_Stored[V, B]](_collect_values[B, 1, A](output.shape, runs.indices, runs.gap, pairs)),
+        )
+    else:
+        var n = len(pairs)
+        var a = List[A](capacity=n)
+        var b = List[B](capacity=n)
+        for i in range(n):
+            a.append(pairs[i][0])
+            b.append(pairs[i][1])
+        var first = _Tensor[A](_Values[A](a^, pairs.ownership.copy()), [n])
+        var second = _Tensor[B](_Values[B](b^, pairs.ownership.copy()), [n])
+        return (
+            rebind_var[_Stored[V, A]](Batch[A](_tensor=first).reshape(output.shape)),
+            rebind_var[_Stored[V, B]](Batch[B](_tensor=second).reshape(output.shape)),
         )
 
 

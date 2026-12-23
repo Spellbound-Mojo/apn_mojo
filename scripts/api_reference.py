@@ -129,6 +129,7 @@ TYPE_ORDER = {
     'exact_complex': ['ExactComplex'],
     'ball': ['Ball', 'BallContext', 'BallOrder'],
     'complex_ball': ['ComplexBall'],
+    'calculus': ['RootResult', 'RootEvidence', 'RootStop', 'IntegralResult', 'IntegralStop'],
     'batch': ['Batch', 'SparseBatch', 'Mask', 'SparseMask'],
     'common': [
         'ConversionLimits', 'ConversionError', 'ConversionLimitError',
@@ -147,6 +148,7 @@ DETAILED_FUNCTIONS = {
     'exact_complex': ['sqrt_exact'],
     'ball': ['compare', 'to_float_if_certain', 'canonical', 'simplest_rational_in', 'propagation_bound'],
     'complex_ball': ['to_complex_if_certain'],
+    'calculus': ['bracket_root', 'integrate'],
     'batch': ['vmap', 'sparse_map', 'where', 'sum', 'dot', 'vdot', 'arange', 'linspace', 'broadcast_shape', 'shape_size'],
 }
 
@@ -461,7 +463,8 @@ FUNCTION_GROUPS = {
          ['zeros', 'ones', 'full', 'concatenate', 'stack']),
         ('Reductions & accumulations',
          'Reduce along axes or compute running totals and products (`sum`, `dot`, and `vdot` are detailed above).',
-         ['prod', 'min', 'max', 'argmin', 'argmax', 'cumsum', 'cumprod']),
+         ['mean', 'variance', 'mean_variance', 'stddev', 'rms', 'norm', 'logsumexp',
+          'prod', 'min', 'max', 'argmin', 'argmax', 'cumsum', 'cumprod']),
         ('Elementwise arithmetic & extremes',
          'Broadcast compatible trailing dimensions across dense or sparse batches; also available from `apn_mojo`.',
          ['add', 'subtract', 'multiply', 'divide', 'reciprocal', 'abs', 'minimum', 'maximum', 'clip']),
@@ -915,6 +918,13 @@ def _function_table_row(package, name, entry):
     lead = primaries(overloads)[0]
     if package in ('batch', 'apn_mojo') and name in _MATH_CALLS:
         calls = _math_signatures(name, overloads)
+    elif entry['provider'] == 'batch/statistics':
+        # Show the flat and axis forms separately. Only the latter takes keepdims.
+        options = dict(axis='axis', keepdims='keepdims=False', ddof='ddof=0', context='context=None')
+        calls = []
+        for ov in overloads:
+            keywords = [options[arg['name']] for arg in ov['args'][1:]]
+            calls.append(f"{name}(values, *, {', '.join(keywords)})")
     elif full_name in TABLE_SIGNATURE_OVERRIDES:
         calls = [TABLE_SIGNATURE_OVERRIDES[full_name]]
     else:

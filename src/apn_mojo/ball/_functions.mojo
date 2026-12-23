@@ -23,7 +23,7 @@ from ..rational.value import Rational
 from ..float.value import Float
 from ..float.context import ArithmeticContext, FloatFormat, RoundingMode, _exact_context
 from ..float._arithmetic import _float_operation
-from .context import BallContext
+from .context import BallContext, _ball_budget
 from ._radius import _Radius
 from .value import Ball, _BallArgument, _FINITE, _UNBOUNDED, _INDETERMINATE
 from ._arithmetic import _working, _hull, _rounded_ball, _sum, _product, _quotient, _power, _directed, _scale2
@@ -34,12 +34,6 @@ from ._kernels import (
 )
 from ._trig import _kernel_sin_cos
 from .sets import contains_integer
-
-
-def _ball_budget(context: Optional[BallContext], w: Int) -> Int:
-    if context and context.value().max_precision():
-        return context.value().max_precision().value()
-    return max(8 * w, w + 4096)
 
 
 def _unit_ball(w: Int) raises -> Ball:
