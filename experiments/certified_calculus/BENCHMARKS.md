@@ -150,13 +150,17 @@ following table separates successful Simpson results from budget stops.
 At 80 bits, the successful exponential solve retained 15,412 leaf panels.
 The [current tree](../../src/apn_mojo/calculus/integration.mojo) also
 keeps internal nodes and a table of point values. The
-[storage measurements](profiles/README.md) separate their costs and
-compare two alternatives for retaining shared samples.
-A higher-order rule is worth investigating at
-these accuracies, provided the callback can certify analyticity and a
-magnitude bound over a complex region. [FLINT's integration interface](https://flintlib.org/doc/acb_calc/index.html)
-illustrates that requirement. This experiment measured no Gauss–Legendre
-implementation.
+[storage measurements](profiles/README.md) separate their costs. The
+[packed cache comparison](profiles/PACKED.md) covers the final layout
+and two cases where few panels have a usable derivative.
+The follow-up [Gauss–Legendre experiment](gauss/README.md) uses a
+separate callback to certify analyticity and a magnitude bound over
+a complex rectangle. It compares the higher-order rule against
+Simpson with the packed cache. The [adaptive comparison](gauss/PANELS.md)
+then tries smaller boxes near a pole and a branch cut and measures
+how much time the solver spends on inconclusive certification.
+The [fallback comparison](gauss/FALLBACK.md) removes the need for
+a fourth derivative and tests how table size affects accuracy.
 
 ## Reproduction and limits
 

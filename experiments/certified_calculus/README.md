@@ -225,8 +225,9 @@ are zero while the integral is positive.
    first, then refine the panel with the largest absolute contribution
    to the error radius. Break ties to the left. Bisect at the exact
    midpoint. Each node records the selected leaf in its subtree. Updating
-   the sum also updates this selection in one walk to the root. A local
-   table per function and precision shares point samples by exact coordinate.
+   the sum also updates this selection in one walk to the root. The
+   [sample cache](profiles/PACKED.md) identifies each midpoint by the panel
+   that introduced it. Both subtrees reuse that slot at the same precision.
 2. Replace a finite parent by the sum of both children only when both
    have valid enclosures. Recompute the path to the root with `ball.add`.
    Subtracting the parent ball from an old total would add its uncertainty
@@ -344,11 +345,19 @@ For the sanitizer build, replace `-O2` with `-O1 --sanitize=address`.
 5. **Integration storage, profiled.** The [allocation study](profiles/README.md)
    measures the tree and sample cache separately. An experimental paged
    cache cut peak requested bytes by 40–42% on the three 80-bit cases.
-   The package still uses its rational-key dictionary.
-6. **Next, validate the paged cache for adoption.** Stress mixed range and
-   Simpson panels, uneven depths, precision retries and tight budgets.
-   Then consider
-   [Gauss–Legendre with complex bounds](https://flintlib.org/doc/acb_calc/index.html)
-   only with an explicit way to establish analyticity on the required
-   region. Leave infinite intervals, singular integrals and enumeration
-   of all roots for separate designs.
+6. **Packed sample pages, implemented.** The [stress comparison](profiles/PACKED.md)
+   checks callback order and exact answers through 305 levels, precision
+   retries, interrupted splits and mixed rules. A presence mask keeps
+   rarely sampled pages compact.
+7. **Single-panel Gauss–Legendre, prototyped.** The [analytic certificate
+   and matched-accuracy comparison](gauss/README.md) cover seven orders
+   and three entire integrands. The trial tries one panel before passing
+   unused calls to the package solver. The public API is unchanged.
+8. **Adaptive Gauss–Legendre, prototyped.** The [per-panel study](gauss/PANELS.md)
+   reuses the package tree and compares two retry policies near a pole,
+   a branch cut and with expensive certificates. Both singularities lie
+   outside the real interval. Infinite intervals, singular integrals
+   and enumeration of all roots need separate designs.
+9. **Derivative-free fallback, prototyped.** The [range comparison](gauss/FALLBACK.md)
+   covers a square-root endpoint without a finite fourth derivative,
+   repeated refusals and four combinations of order and table precision.
