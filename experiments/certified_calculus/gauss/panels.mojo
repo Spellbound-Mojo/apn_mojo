@@ -90,12 +90,12 @@ def _gauss_range[f: Callback, certify: Certificate](job: Job) raises -> Outcome:
         selection = .tight_first
     elif job.method == Method.tight_cost_range:
         selection = .tight_cost
-    elif job.method == Method.guarded_range:
+    elif job.method == Method.guarded_range or job.method == Method.deferred_range:
         selection = .guarded
     var monitor = selection != Selection.fixed or job.method == Method.monitor_range
     var rule = RangeAdaptive[f, certify](
         job.goal, keep_wider=monitor or job.method == Method.retain_range, patience=2 if monitor else 0,
-        selection=selection,
+        selection=selection, delay_grid=job.method == Method.deferred_range,
     )
     if job.method == Method.finest_range:
         rule.cell_bits = table.max_bits
@@ -107,7 +107,7 @@ def _uses_range(method: Method) -> Bool:
         method == Method.gauss_range or method == Method.retain_range
         or method == Method.monitor_range or method == Method.ellipse_range or method == Method.finest_range
         or method == Method.cost_range or method == Method.tight_first_range or method == Method.tight_cost_range
-        or method == Method.guarded_range
+        or method == Method.guarded_range or method == Method.deferred_range
     )
 
 
@@ -155,6 +155,8 @@ def main() raises:
         method = .tight_cost_range
     elif args[2] == "guarded_range":
         method = .guarded_range
+    elif args[2] == "deferred_range":
+        method = .deferred_range
     elif args[2] == "finest_range":
         method = .finest_range
     elif args[2] == "range" and args[1] == "endpoint":

@@ -68,6 +68,7 @@ enum Method:
     case tight_first_range
     case tight_cost_range
     case guarded_range
+    case deferred_range
 
 
 @fieldwise_init

@@ -25,13 +25,13 @@ def _cell(k: Integer, denominator: Integer, bits: Int) raises -> Ball:
     return Ball.from_interval(Rational(k, denominator), Rational(k + 1, denominator), precision=bits)
 
 
-def _cell_bits(goal: Int) -> Int:
-    # Match the solver's default 16 guard bits. Compare before adding
-    # so even an unvalidated goal cannot overflow. This is a cost choice,
-    # never a substitute for checking the final radius.
-    if goal > table.max_bits - 16:
+def _cell_bits(goal: Int, *, delay_grid: Bool = False) -> Int:
+    # Delayed selection starts with eight spare cell bits. Arithmetic
+    # keeps all 16 guard bits. Compare before adding to avoid overflow.
+    var extra = 8 if delay_grid else 16
+    if goal > table.max_bits - extra:
         return table.max_bits
-    return table.select_bits(goal + 16)
+    return table.select_bits(goal + extra)
 
 
 enum Selection:
@@ -62,6 +62,14 @@ struct _Order(ImplicitlyCopyable):
         # Guarded selection screens with 50 and applies 5 only to the
         # analytic remainder. Never shrink rounding or cell uncertainty.
         return self.error / 10 if self.selection == Selection.guarded else self.error
+
+    def can_delay(self, goal: Int, width: Int) raises -> Bool:
+        # Estimate cell error from n terms of size h*M at width bits.
+        # Keep the screening coefficient as a safety factor. Cancel
+        # rho^(-2n) in error instead of reconstructing the scale.
+        # This predicts cost only. The final radius includes every cell.
+        var bits = goal + 2 * self.log_rho * self.n - width
+        return self.error == 0 or (bits >= 0 and _narrow_enough(self.error * self.n, bits))
 
 
 def _choose[certify: Certificate, log_rho: Int = 2](
@@ -108,6 +116,7 @@ def _choose[certify: Certificate, log_rho: Int = 2](
 
 def _evaluate_order[f: _Evaluator](
     a: Rational, b: Rational, order: _Order, mut cell_bits: Int, mut work: _Work,
+    *, delay_grid: Bool = False,
 ) raises -> Optional[Ball]:
     var n = order.n
     if not work.available(n):
@@ -120,7 +129,9 @@ def _evaluate_order[f: _Evaluator](
     # goal. Promote before decoding, and keep the finer grid for the
     # remaining panels and retries. No callbacks need to be replayed.
     var required = max(2 * order.log_rho * n, work.bits)
-    if required > cell_bits:
+    if required > cell_bits and cell_bits < table.max_bits and not (
+        delay_grid and order.can_delay(work.bits - 16, cell_bits)
+    ):
         cell_bits = table.select_bits(required)
     var denom = Integer(1) << cell_bits
     var total = Ball(0, precision=work.bits)
@@ -233,16 +244,18 @@ struct _Adaptive[
     var _lookahead: Bool
     var previews: Int
     var _selection: Selection
+    var _delay_grid: Bool
     var expansions: Int
     var upgrades: Int
 
     def __init__(
         out self, goal: Int, *, keep_wider: Bool = False, patience: Int = 0, lookahead: Bool = True,
-        selection: Selection = .fixed,
+        selection: Selection = .fixed, delay_grid: Bool = False,
     ):
         self.goal = goal
         # Start from the global goal and never demote during this solve.
-        self.cell_bits = _cell_bits(goal)
+        self.cell_bits = _cell_bits(goal, delay_grid=delay_grid)
+        self._delay_grid = delay_grid
         self.promotions = 0
         self.attempts = 0
         self.accepted = 0
@@ -357,9 +370,13 @@ struct _Adaptive[
 
     def _evaluate(
         mut self, lo: Rational, hi: Rational, order: _Order, mut work: _Work,
+        *, root: Bool = False,
     ) raises -> Optional[Ball]:
         var before = self.cell_bits
-        var result = _evaluate_order[Self.f](lo, hi, order, self.cell_bits, work)
+        # Only a successful root screen at default working precision
+        # may defer. Descendants and retries follow the usual promotion.
+        var delay = self._delay_grid and root and work.bits == self.goal + 16
+        var result = _evaluate_order[Self.f](lo, hi, order, self.cell_bits, work, delay_grid=delay)
         self.promotions += Int(self.cell_bits != before)
         return result
 
@@ -380,7 +397,7 @@ struct _Adaptive[
             # the actual total radius, including node, weight and sum rounding.
             var order = self._order(lo, hi, depth, work)
             if order and order.value().fits:
-                var bound = self._evaluate(lo, hi, order.value(), work)
+                var bound = self._evaluate(lo, hi, order.value(), work, root=depth == 0)
                 if bound and bound.value().is_finite():
                     self.accepted += 1
                     self.upgrades += Int(order.value().log_rho == 3)

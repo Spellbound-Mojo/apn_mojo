@@ -642,5 +642,46 @@ def test_guarded_selection_preserves_short_cover_and_precision_retry() raises:
         assert_true(result.evaluations() <= 96)
 
 
+def test_delayed_grid_preserves_arithmetic_and_charges_nodes_once() raises:
+    comptime if table.last == 40 and table.bits == 128 and table.max_bits == 256:
+        if table.select_bits(129) != 192:
+            return
+        for goal in [112, 113, 115, 116, 176, 177, 178, 179]:
+            var rule = RangeAdaptive[_exponential, _exp_limit](
+                goal, selection=.guarded, delay_grid=True,
+            )
+            var result = _integrate(rule, 0, 1, goal, 64, None)
+            assert_true(result.stop() == IntegralStop.goal_met)
+            assert_equal(result.precision(), goal + 16)
+            assert_equal(result.evaluations(), 26 if goal <= 116 else 34)
+            assert_equal(rule.attempts, 2)
+            assert_equal(rule.accepted, 1)
+            var width: Int = 128 if goal <= 115 else (192 if goal <= 178 else 256)
+            assert_equal(rule.cell_bits, width)
+            assert_equal(rule.promotions, Int(goal == 116 or goal == 179))
+
+
+def test_delayed_grid_respects_scale_and_retries() raises:
+    comptime if table.last == 40 and table.bits == 128 and table.max_bits >= 192:
+        var rule = RangeAdaptive[_scaled, _inflated[32]](96, selection=.guarded, delay_grid=True)
+        var work = _Work(96, 256, None)
+        var order = rule._order(0, 1, 0, work).value()
+        assert_true(order.fits and not order.can_delay(96, 128))
+        _ = rule._evaluate(0, 1, order, work, root=True)
+        assert_equal(rule.cell_bits, table.select_bits(144))
+        assert_equal(rule.promotions, 1)
+        var retry = RangeAdaptive[_exponential, _exp_limit](112, selection=.guarded, delay_grid=True)
+        var calls = _Work(112, 128, BallContext(128, max_precision=256))
+        var low = retry._order(0, 1, 0, calls).value()
+        _ = retry._evaluate(0, 1, low, calls, root=True)
+        assert_equal(retry.cell_bits, 128)
+        assert_true(calls.increase())
+        var high = retry._order(0, 1, 0, calls).value()
+        _ = retry._evaluate(0, 1, high, calls, root=True)
+        assert_equal(retry.cell_bits, table.select_bits(256))
+        assert_equal(retry.promotions, 1)
+        assert_equal(calls.calls, 52)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

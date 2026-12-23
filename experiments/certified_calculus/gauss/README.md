@@ -19,6 +19,8 @@ The [grid comparison](GRIDS.md) measures the accuracy, runtime and
 binary size of two ways to add 256-bit cells to that solver.
 The [policy comparison](POLICIES.md) tests whether a second proof can
 save nodes and when a sharper remainder should affect order selection.
+The [promotion study](PROMOTION.md) measures when those nodes can use
+the smaller certified grid without changing arithmetic precision.
 
 ## What a caller must prove
 

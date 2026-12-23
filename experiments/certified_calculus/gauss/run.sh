@@ -24,6 +24,15 @@ check_gauss() {
     "$out/${name}_asan"
 }
 case "$mode" in
+    promotion)
+        table_dir="$out/triple"
+        python3 "$here/table.py" "$table_dir/_gauss_table.mojo" --max-order 40 --wide-bits 192 --wide-bits 256
+        check_gauss panel_checks triple/checks
+        build_gauss limits triple/limits -O3
+        build_gauss panels triple/panels -O3
+        PYTHONPATH="$common" python3 "$here/policies.py" "$out" --cpu "$cpu" --delay-grid
+        exit 0
+        ;;
     grids)
         for grid in pair wide triple; do
             case "$grid" in
@@ -50,7 +59,7 @@ case "$mode" in
         table_dir="$out/dual"
         table_flags=(--max-order 40 --wide-bits 192)
         ;;
-    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids or policies" >&2; exit 1 ;;
+    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids, policies or promotion" >&2; exit 1 ;;
 esac
 python3 "$here/table.py" "$table_dir/_gauss_table.mojo" "${table_flags[@]}"
 check_gauss "$checks" "$checks"
