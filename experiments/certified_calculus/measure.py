@@ -40,6 +40,13 @@ def reference(name):
         return Q(1, 3), Q(1, 3)
     if name == "fifth":
         return Q(1, 6), Q(1, 6)
+    # Integrate x**-2 and sqrt(x) on [1/256, 1].
+    if name == "pole":
+        return Q(255), Q(255)
+    if name == "cut":
+        return Q(1365, 2048), Q(1365, 2048)
+    if name == "endpoint":
+        return Q(2, 3), Q(2, 3)
     if name == "log2":
         # log(2) = 2 atanh(1/3). The remaining ratios are below 1/9.
         n = 220
@@ -49,7 +56,7 @@ def reference(name):
     n = 60
     lo = sum(Q(1, math.factorial(k)) for k in range(n + 1))
     hi = lo + Q(1, n * math.factorial(n))
-    if name == "exp":
+    if name in ("exp", "complex", "refused", "delayed"):
         return lo - 1, hi - 1
     if name == "decay":
         return 1 - 1 / lo**16, 1 - 1 / hi**16
@@ -96,14 +103,14 @@ def sample(binary, case, target_ns):
     return proof, verdict, (number, elapsed, before, peak)
 
 
-def run(binary, folder, repeats, target_ms):
+def run(binary, folder, repeats, target_ms, *, workloads=None, sample_case=sample):
     # Heat the core before randomizing the workload order in every round.
     start = time.monotonic()
     while time.monotonic() - start < 2:
         sample(binary, ("exp", "simpson", 56), 50000000)
 
     rng = random.Random(SEED)
-    order = list(cases())
+    order = list(cases() if workloads is None else workloads)
     data = {case: [] for case in order}
     proofs = {}
     folder.mkdir(parents=True, exist_ok=True)
@@ -113,7 +120,7 @@ def run(binary, folder, repeats, target_ms):
         for i in range(repeats):
             rng.shuffle(order)
             for case in order:
-                proof, verdict, metrics = sample(binary, case, target_ms * 1000000)
+                proof, verdict, metrics = sample_case(binary, case, target_ms * 1000000)
                 if proofs.setdefault(case, (proof, verdict)) != (proof, verdict):
                     raise ValueError(f"Inconsistent certificate for {case}")
                 data[case].append(metrics)

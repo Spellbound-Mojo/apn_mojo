@@ -3,6 +3,8 @@
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from apn_mojo import Ball, BallContext, Integer, Rational, ball
 from apn_mojo.calculus import IntegralResult, IntegralStop, integrate
+from apn_mojo.calculus._evaluation import _Work
+from apn_mojo.calculus.integration import _Samples
 
 
 def _zero(x: Ball, /, *, context: BallContext) raises -> Ball:
@@ -62,6 +64,20 @@ def _small_only(x: Ball, /, *, context: BallContext) raises -> Ball:
     if x.radius() > Rational(1, 4):
         return Ball.unbounded()
     return _one(x, context=context)
+
+
+def _small_zero(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.radius() > Rational(1, 4):
+        return Ball.indeterminate()
+    return _zero(x, context=context)
+
+
+def _concentrated[thirds: Int](x: Ball, /, *, context: BallContext) raises -> Ball:
+    # A loose but valid bound on the zero function's fourth derivative
+    # forces all splits down the one path containing the selected point.
+    if ball.contains(x, Rational(thirds, 3)):
+        return Ball.from_interval(-1, 1, precision=context.precision().value())
+    return _zero(x, context=context)
 
 
 def _interval_only(x: Ball, /, *, context: BallContext) raises -> Ball:
@@ -170,6 +186,81 @@ def test_shared_simpson_samples_and_interrupted_splits() raises:
         else:
             assert_true(result.stop() == IntegralStop.evaluation_limit)
             assert_true(result.enclosure().value().radius() < Rational(1, 40))
+
+
+def test_sample_pages_distinguish_missing_from_cached_nonfinite() raises:
+    var work = _Work(48, 2, None)
+    var samples = _Samples()
+    var index = 3 * _Samples.page_size + 17
+    assert_true(samples.missing(index))
+    assert_equal(len(samples.pages), 0)
+    assert_true(not samples.point[_missing](index, 1, work).is_finite())
+    assert_true(not samples.missing(index))
+    assert_true(samples.missing(index - 1) and samples.missing(0))
+    assert_equal(len(samples.pages[1].values), 0)
+    assert_equal(len(samples.pages[3].values), 1)
+    assert_true(not samples.point[_missing](0, 0, work).is_finite())
+    assert_true(not samples.point[_missing](index, 1, work).is_finite())
+    assert_equal(work.calls, 2)
+
+
+def test_sample_ranks_survive_delayed_endpoints() raises:
+    # Populate one word backwards, including the high bit. Late endpoints
+    # move already cached multiword values but must never reevaluate them.
+    var n = _Samples.page_size
+    var work = _Work(128, n, None)
+    var samples = _Samples()
+    for i in range(n):
+        var slot = n - 1 - i
+        var point = Rational(slot + 1, 67)
+        _ = samples.point[_linear](slot, point, work)
+    for slot in range(n):
+        var point = Rational(slot + 1, 67)
+        assert_true(not samples.missing(slot))
+        assert_true(ball.contains(samples.point[_linear](slot, point, work), point))
+    assert_equal(work.calls, n)
+
+
+def test_range_parent_shares_new_endpoints_between_simpson_children() raises:
+    # The parent needs two calls and leaves no cached values. The left
+    # child uses four, then the right reuses the shared endpoint.
+    for budget in [8, 9]:
+        var result = integrate[_linear, _small_zero](0, 1, abs_bits=40, max_evaluations=budget)
+        assert_equal(result.evaluations(), budget)
+        assert_true(ball.contains(result.enclosure().value(), Rational(1, 2)))
+        assert_equal(result.stop() == IntegralStop.goal_met, budget == 9)
+
+
+def test_page_crossings_with_interrupted_splits() raises:
+    # A complete split adds two points and two derivative calls. Interrupt
+    # on both sides of the first two page boundaries.
+    for boundary in [2 * _Samples.page_size, 4 * _Samples.page_size]:
+        for budget in range(boundary - 4, boundary + 5):
+            var result = integrate[_fifth, _fourth_of_fifth](0, 1, abs_bits=64, max_evaluations=budget)
+            assert_equal(result.evaluations(), budget)
+            assert_true(result.stop() == IntegralStop.evaluation_limit)
+            assert_true(ball.contains(result.enclosure().value(), Rational(1, 6)))
+
+
+def test_deep_inherited_endpoints_and_alternating_sides() raises:
+    # The uncertainty after d splits is 2**(-5*d)/2880. The first depth
+    # reaching 1536 bits is 305, requiring 306 leaves and 4 calls per leaf.
+    comptime for thirds in range(4):
+        var result = integrate[_zero, _concentrated[thirds]](
+            0, 1, abs_bits=1536, max_evaluations=1224, context=BallContext(384, max_precision=384),
+        )
+        _check(result, 0, 1536)
+        assert_equal(result.evaluations(), 1224)
+
+
+def test_precision_retries_discard_point_values_even_on_short_budgets() raises:
+    for budget in [12, 13, 24, 25, 36, 37, 40]:
+        var result = integrate[_third, _zero](
+            0, 1, abs_bits=48, max_evaluations=budget, context=BallContext(8, max_precision=64),
+        )
+        assert_equal(result.precision(), 8 << min(3, (budget - 1) // 12))
+        assert_true(ball.contains(result.enclosure().value(), Rational(1, 3)))
+        assert_equal(result.stop() == IntegralStop.goal_met, budget >= 37)
 
 
 def test_choose_largest_radius_and_recover_missing_panels() raises:

@@ -6,8 +6,8 @@ from std.testing import assert_equal
 from apn_mojo import Ball, Rational
 from apn_mojo.calculus import IntegralResult, integrate
 from apn_mojo.calculus._evaluation import _Work
-from apn_mojo.calculus.integration import _Panel, _area, _split
-from measure import Callback, Outcome, _decay, _decay_fourth, _missing
+from apn_mojo.calculus.integration import _Panel, _RealRule, _Samples, _initial_cover, _split
+from measure import Callback, Outcome, _decay, _decay_fourth, _missing, _scattered
 from probe import _exponential, _fifth, _fourth_of_fifth
 
 
@@ -26,16 +26,17 @@ def _replay[f: Callback, d: Callback, smooth: Bool](
     var lo = Rational(0)
     var hi = Rational(1)
     external_call["profile_begin", NoneType]()
-    var samples = Dict[Rational, Ball]()
-    var initial = _area[f, d, smooth](lo, hi, samples, work)
-    var nodes = List[_Panel]()
-    nodes.append(_Panel(lo, hi, initial^, 0, 0, 0, 0))
+    var samples = _Samples()
+    var rule = _RealRule[f, d, smooth]()
+    var nodes = _initial_cover(lo, hi, rule, samples, work)
     # Follow the package's actual split path to the public stopping point.
     while work.calls < result.evaluations():
-        _split[f, d, smooth](nodes, samples, work)
+        _split(nodes, rule, samples, work)
     var count = len(nodes)
     var reserved = nodes.capacity() * size_of[_Panel]()
-    var points = len(samples)
+    var points = 0
+    for i in range(len(samples.pages)):
+        points += len(samples.pages[i].values)
     var peak = external_call["profile_peak", Int]()
     var live = external_call["profile_live", Int]()
     assert_equal(work.calls, result.evaluations())
@@ -83,6 +84,10 @@ def main() raises:
     var budget = Int(args[4])
     if args[1] == "exp" and args[2] == "fallback":
         _profile[_exponential, _missing, True](goal, budget)
+    elif args[1] == "exp" and args[2] == "few":
+        _profile[_exponential, _scattered[17], True](goal, budget)
+    elif args[1] == "exp" and args[2] == "rare":
+        _profile[_exponential, _scattered[257], True](goal, budget)
     elif not smooth and args[2] != "range":
         raise Error("Unknown integration rule.")
     elif args[1] == "exp":

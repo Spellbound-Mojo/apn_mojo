@@ -13,6 +13,8 @@ def workloads():
         if case[0] in INTEGRALS:
             yield case, BUDGET
     yield ("exp", "fallback", 40), BUDGET
+    yield ("exp", "few", 40), BUDGET
+    yield ("exp", "rare", 40), BUDGET
     # A full binary tree with L leaves contains 2L - 1 nodes. For complete
     # Simpson panels we need 2L + 1 distinct points and 2L - 1 derivatives.
     # x**5 still needs refinement after 16,385 leaves under both rules.

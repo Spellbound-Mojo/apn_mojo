@@ -1,14 +1,16 @@
 # Storage in adaptive integration
 
-**Keep the panel tree and pursue the paged sample cache.** For the 80-bit
+**The solver now uses [packed sample pages](PACKED.md).** This page
+records the original dictionary baseline and the two exploratory patches
+at revision `e05d3ff`. For the 80-bit
 integral of `exp(x)` on `[0, 1]`, the cache held 11.63 MiB of the solver's
 20.23 MiB of live heap allocations. Paging cut the cache to 5.65 MiB
-and removed most temporary storage during growth. The package still
-uses the dictionary. Both alternatives here are experimental patches.
+and removed most temporary storage during growth. The final implementation
+also packs partially populated pages.
 
 ## Where memory goes
 
-Each row measures a run of the current solver on `[0, 1]`. The tree and
+Each row measures the original dictionary solver on `[0, 1]`. The tree and
 cache columns count live bytes at the end of refinement. Peak covers
 the whole refinement, including old and new buffers during growth.
 All sizes are MiB of requested heap storage.
@@ -114,6 +116,10 @@ Choose an available logical CPU for the paired timings.
 
 ```bash
 set -eu
+mkdir -p build
+study=$(mktemp -d "$PWD/build/cache-study.XXXXXXXX")
+git archive e05d3ff src experiments | tar -xf - -C "$study"
+cd "$study"
 here=experiments/certified_calculus
 build_worker() {
     mkdir -p build
@@ -137,11 +143,10 @@ and medians go to `build/storage/comparison/`. To repeat the first trial,
 start a fresh copy and apply `indexed.patch` instead. Each patch changes
 only the integration module and the probe that inspects its cache.
 
-## Before adoption
+## Follow-up
 
 The paged trial passed all 13 integration tests in optimized and
 AddressSanitizer builds. Endpoint lookup can walk the depth of an
-unbalanced tree. Stress one-sided refinement, mixed finite and failed
-derivative bounds, precision changes and interruptions during a split
-before replacing the dictionary. Retain the tree's best known enclosure
-and the existing shared evaluation budget.
+unbalanced tree. The [follow-up study](PACKED.md) checks one-sided
+refinement, partial derivative coverage, precision changes and
+interruptions during a split.

@@ -32,6 +32,13 @@ def _missing(x: Ball, /, *, context: BallContext) raises -> Ball:
     return Ball.indeterminate()
 
 
+def _scattered[period: Int](x: Ball, /, *, context: BallContext) raises -> Ball:
+    # Select a few dyadic panels independent of evaluation order.
+    if x.midpoint_rational().numerator() % period != 0:
+        return Ball.indeterminate()
+    return _exponential(x, context=context)
+
+
 def _decay(x: Ball, /, *, context: BallContext) raises -> Ball:
     var y = ball.exp(ball.multiply(-16, x, context=context), context=context)
     return ball.multiply(16, y, context=context)
@@ -47,6 +54,10 @@ enum Method:
     case newton
     case ranges
     case simpson
+    case gauss
+    case eager
+    case adaptive
+    case gauss_range
 
 
 @fieldwise_init
@@ -118,12 +129,16 @@ def _peak_kib() raises -> Int:
 
 
 def _measure[f: Callback, d: Callback, root: Bool](job: Job, target_ns: Int) raises:
+    _time_case[_solve[f, d, root]](job, target_ns)
+
+
+def _time_case[solve: def(Job, /) raises thin -> Outcome](job: Job, target_ns: Int) raises:
     var warm = job
     warm.goal = 4
-    keep(_solve[f, d, root](warm).calls())
+    keep(solve(warm).calls())
     var before = _peak_kib()
     var start = perf_counter_ns()
-    var witness = _solve[f, d, root](job)
+    var witness = solve(job)
     var pilot = max(1, perf_counter_ns() - start)
     var peak = _peak_kib()
     # Warmed timing is independent of the single-solve memory measurement.
@@ -131,7 +146,7 @@ def _measure[f: Callback, d: Callback, root: Bool](job: Job, target_ns: Int) rai
     var sink = 0
     start = perf_counter_ns()
     for _ in range(number):
-        sink += _solve[f, d, root](job).calls()
+        sink += solve(job).calls()
     var elapsed = perf_counter_ns() - start
     keep(sink)
     if sink != number * witness.calls():
@@ -151,6 +166,13 @@ def main() raises:
     if key == "exp" and mode == "fallback":
         job.method = .simpson
         _measure[_exponential, _missing, False](job, target)
+        return
+    if key == "exp" and (mode == "few" or mode == "rare"):
+        job.method = .simpson
+        if mode == "few":
+            _measure[_exponential, _scattered[17], False](job, target)
+        else:
+            _measure[_exponential, _scattered[257], False](job, target)
         return
     if mode == "newton":
         job.method = .newton

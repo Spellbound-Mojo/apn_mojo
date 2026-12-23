@@ -1,5 +1,6 @@
 """Adaptive integration of real functions with certified interval bounds."""
 
+from std.bit import pop_count
 from ..ball.context import BallContext
 from ..ball.value import Ball
 from ..ball.math import add, fma, multiply
@@ -94,33 +95,74 @@ struct IntegralResult(ImplicitlyCopyable):
         return self._bits
 
 
-def _sample[f: _Evaluator](
-    q: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
-) raises -> Ball:
-    # Each table belongs to one function at one working precision.
-    if q not in samples:
-        samples[q] = work.point[f](q)
-    return samples[q]
+@fieldwise_init
+struct _SamplePage(Movable):
+    """One bit per slot, with values packed in increasing slot order."""
+
+    var present: UInt64
+    var values: List[Ball]
+
+
+struct _Samples:
+    """Point values for one integrand and one working precision.
+
+    Slots 0 and 1 are the input endpoints. Every panel introduces a
+    distinct exact midpoint, even if the ball arguments round together.
+    Slot i + 2 belongs to panel i and can be reused by either subtree.
+    Range fallbacks can leave whole pages empty.
+    """
+    comptime page_size = 64
+    var pages: List[_SamplePage]
+
+    def __init__(out self):
+        self.pages = List[_SamplePage]()
+
+    @staticmethod
+    def location(index: Int) -> Tuple[Int, UInt64]:
+        return (index // Self.page_size, UInt64(1) << UInt64(index % Self.page_size))
+
+    def missing(self, index: Int) -> Bool:
+        var page, bit = Self.location(index)
+        return page >= len(self.pages) or not (self.pages[page].present & bit)
+
+    def point[f: _Evaluator](mut self, index: Int, q: Rational, mut work: _Work) raises -> Ball:
+        var page, bit = Self.location(index)
+        while len(self.pages) <= page:
+            self.pages.append(_SamplePage(0, List[Ball]()))
+        ref block = self.pages[page]
+        var rank = Int(pop_count(block.present & (bit - 1)))
+        if not (block.present & bit):
+            # A range fallback can leave an endpoint unsampled until a
+            # descendant needs it. Insertion moves at most 63 other values.
+            var value = work.point[f](q)
+            if rank == len(block.values):
+                block.values.append(value^)
+            else:
+                block.values.insert(rank, value^)
+            # A nonfinite value is still a completed evaluation.
+            block.present |= bit
+        return block.values[rank]
 
 
 def _simpson[f: _Evaluator, fourth: _Evaluator](
-    lo: Rational, hi: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
+    lo: Rational, hi: Rational, indices: Tuple[Int, Int, Int], mut samples: _Samples, mut work: _Work,
 ) raises -> Optional[Ball]:
-    var mid = (lo + hi) / 2
-    # Reserve the derivative and any point evaluations missing from the cache.
-    var needed = 1 + Int(lo not in samples) + Int(mid not in samples) + Int(hi not in samples)
+    var left, center, right = indices
+    # A new panel needs its derivative and its own midpoint. Either
+    # endpoint can be absent if an earlier panel used the range rule.
+    var needed = 2 + Int(samples.missing(left)) + Int(samples.missing(right))
     if not work.available(needed):
         return None
     var d4 = work.interval[fourth](lo, hi)
     if not d4.is_finite():
         return None
-    var a = _sample[f](lo, samples, work)
+    var a = samples.point[f](left, lo, work)
     if not a.is_finite():
         return None
-    var m = _sample[f](mid, samples, work)
+    var m = samples.point[f](center, (lo + hi) / 2, work)
     if not m.is_finite():
         return None
-    var b = _sample[f](hi, samples, work)
+    var b = samples.point[f](right, hi, work)
     if not b.is_finite():
         return None
 
@@ -134,20 +176,36 @@ def _simpson[f: _Evaluator, fourth: _Evaluator](
     return fma(-(square * square * width / 2880), d4, estimate, context=context)
 
 
-def _area[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
-    lo: Rational, hi: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
-) raises -> Ball:
-    """A nonfinite result marks a panel needing subdivision."""
-    comptime if smooth:
-        var bound = _simpson[f, fourth](lo, hi, samples, work)
-        if bound:
-            return bound.value()
-    if not work.available():
-        return Ball.indeterminate()
-    var image = work.interval[f](lo, hi)
-    if not image.is_finite():
-        return image
-    return multiply(hi - lo, image, context=work.context())
+trait _PanelRule:
+    """Bound one entire panel. The tree owns the sample cache and budget."""
+    comptime uses_points: Bool
+
+    def area(
+        mut self, lo: Rational, hi: Rational, depth: Int, indices: Tuple[Int, Int, Int],
+        mut samples: _Samples, mut work: _Work,
+    ) raises -> Ball:
+        """Spend at least one available call. A nonfinite result leaves a gap."""
+        ...
+
+
+@fieldwise_init
+struct _RealRule[f: _Evaluator, fourth: _Evaluator, smooth: Bool](_PanelRule):
+    comptime uses_points = Self.smooth
+
+    def area(
+        mut self, lo: Rational, hi: Rational, depth: Int, indices: Tuple[Int, Int, Int],
+        mut samples: _Samples, mut work: _Work,
+    ) raises -> Ball:
+        comptime if Self.smooth:
+            var bound = _simpson[Self.f, Self.fourth](lo, hi, indices, samples, work)
+            if bound:
+                return bound.value()
+        if not work.available():
+            return Ball.indeterminate()
+        var image = work.interval[Self.f](lo, hi)
+        if not image.is_finite():
+            return image
+        return multiply(hi - lo, image, context=work.context())
 
 
 @fieldwise_init
@@ -220,25 +278,55 @@ def _gap(nodes: List[_Panel]) -> Tuple[Rational, Rational]:
     return (nodes[i].lo, nodes[i].hi)
 
 
-def _split[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
-    mut nodes: List[_Panel], mut samples: Dict[Rational, Ball], mut work: _Work,
+def _initial_cover[R: _PanelRule](
+    a: Rational, b: Rational, mut rule: R, mut samples: _Samples, mut work: _Work,
+) raises -> List[_Panel]:
+    var initial = rule.area(a, b, 0, (0, 2, 1), samples, work)
+    var nodes = List[_Panel]()
+    nodes.append(_Panel(a, b, initial^, 0, 0, 0, 0))
+    return nodes^
+
+
+def _endpoint_slot(nodes: List[_Panel], panel: Int, left: Bool) -> Int:
+    # A left child inherits the parent's left endpoint and a right
+    # child inherits its right endpoint. The other end is the parent's
+    # midpoint. Follow only the inherited end up to its original slot.
+    var i = panel
+    while i != 0:
+        var parent = nodes[i].parent
+        var left_child = nodes[parent].left == i
+        if left_child != left:
+            return parent + 2
+        i = parent
+    return Int(not left)
+
+
+def _split[R: _PanelRule](
+    mut nodes: List[_Panel], mut rule: R, mut samples: _Samples, mut work: _Work,
 ) raises:
     var i = nodes[0].candidate
     var lo = nodes[i].lo
     var hi = nodes[i].hi
     var depth = nodes[i].depth + 1
     var mid = (lo + hi) / 2
-    var left = _area[f, fourth, smooth](lo, mid, samples, work)
-    var right = _area[f, fourth, smooth](mid, hi, samples, work)
     var index = len(nodes)
+    var lo_slot = 0
+    var hi_slot = 1
+    comptime if R.uses_points:
+        lo_slot = _endpoint_slot(nodes, i, True)
+        hi_slot = _endpoint_slot(nodes, i, False)
+    var shared = i + 2
+    var first = index + 2
+    var left = rule.area(lo, mid, depth, (lo_slot, first, shared), samples, work)
+    var right = rule.area(mid, hi, depth, (shared, first + 1, hi_slot), samples, work)
     nodes[i].left = index
     nodes.append(_Panel(lo, mid, left^, depth, i, 0, index))
     nodes.append(_Panel(mid, hi, right^, depth, i, 0, index + 1))
     _update(nodes, i, work.context())
 
 
-def _integrate[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
-    a: Rational, b: Rational, goal: Int, max_evaluations: Int, context: Optional[BallContext],
+def _integrate[R: _PanelRule](
+    mut rule: R, a: Rational, b: Rational, goal: Int, max_evaluations: Int, context: Optional[BallContext],
 ) raises -> IntegralResult:
     var work = _Work(goal, max_evaluations, context)
     if a > b:
@@ -250,10 +338,8 @@ def _integrate[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
     while True:
         # Rebuild the cover at a new precision so no low-precision samples
         # or sums can limit the retry. Keep the last complete certificate.
-        var samples = Dict[Rational, Ball]()
-        var initial = _area[f, fourth, smooth](a, b, samples, work)
-        var nodes = List[_Panel]()
-        nodes.append(_Panel(a, b, initial^, 0, 0, 0, 0))
+        var samples = _Samples()
+        var nodes = _initial_cover(a, b, rule, samples, work)
         var splits_before_retry = 2
         while True:
             if _tighter(nodes[0].area, best):
@@ -271,7 +357,7 @@ def _integrate[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
                     break
                 splits_before_retry = len(nodes) // 2 + 1
             var previous = nodes[0].area
-            _split[f, fourth, smooth](nodes, samples, work)
+            _split(nodes, rule, samples, work)
             # Allow at least one sweep's worth of splits without improvement.
             # An incomplete cover needs spatial subdivision first.
             if not nodes[0].area.is_finite() or _tighter(nodes[0].area, previous):
@@ -315,7 +401,8 @@ def integrate[f: _Evaluator](
         For invalid endpoints, goals or budgets, checked arithmetic failures
         or errors raised by the callback.
     """
-    return _integrate[f, f, False](a, b, abs_bits, max_evaluations, context)
+    var rule = _RealRule[f, f, False]()
+    return _integrate(rule, a, b, abs_bits, max_evaluations, context)
 
 
 def integrate[f: _Evaluator, fourth: _Evaluator](
@@ -347,4 +434,5 @@ def integrate[f: _Evaluator, fourth: _Evaluator](
     Raises:
         For invalid arguments, checked arithmetic failures or callback errors.
     """
-    return _integrate[f, fourth, True](a, b, abs_bits, max_evaluations, context)
+    var rule = _RealRule[f, fourth, True]()
+    return _integrate(rule, a, b, abs_bits, max_evaluations, context)

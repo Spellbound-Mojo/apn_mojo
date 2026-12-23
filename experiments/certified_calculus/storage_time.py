@@ -21,7 +21,7 @@ def main():
     os.sched_setaffinity(0, {args.cpu})
     workers = (args.baseline.resolve(), args.trial.resolve())
     order = [c for c in cases() if c[1] == "simpson" and c[2] in (12, 40, 64, 80)]
-    order.extend([("exp", "fallback", 40), ("exp", "range", 40)])
+    order.extend(("exp", rule, 40) for rule in ("fallback", "range", "few", "rare"))
     rng = random.Random(SEED)
     times = {case: [[], []] for case in order}
     proofs = {}
