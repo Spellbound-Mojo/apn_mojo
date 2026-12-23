@@ -40,10 +40,44 @@ These measurements concern node evaluation only.
 | erf | 32 | 193 | 1.284 | 1.444 |
 | erf | 40 | 256 | 1.369 | 1.668 |
 
-The next comparison should include the whole solve, with the original
-order of summation and a single call budget. The executor can replay
-one failing element to reconstruct the exception. A solver must allow
-for this in the budget before submitting a batch.
+## Complete solves
+
+The [full solver comparison](batch_panels.mojo) keeps the tree, selection
+policy, grid promotion and pairwise summation order fixed. With the
+optional `batch_nodes` specialization, the rule materializes points only
+above 16 nodes and only if the budget allows one extra callback. The
+shared executor can replay one failing node to report its exception.
+A successful batch spends exactly the node count. If any result is
+nonfinite, all nodes have already been evaluated and charged. Streaming
+can abandon such a panel earlier. Keep streaming for cheap callbacks,
+side effects, or likely domain failures. Mapping requires deterministic,
+thread-safe callbacks that are valid on all the points.
+
+For erf, the certificate checks the enclosing rectangle for |z| ≤ 5
+and |Im z| ≤ 2. The identity
+`erf(z) = 2 z / sqrt(pi) ∫₀¹ exp(−s² z²) ds` gives the bound
+`10 exp(4) < 1024`. The [independent reference](../measure.py)
+integrates the alternating series on [0, 1] and bounds π via Machin's
+formula. Exp uses a rational factorial series. The [driver](batch_panels.py)
+checks the reference and compares the complete printed proof across both
+methods and all 11 rounds. All 220 samples met the goal with matching
+endpoints, precision and callback count.
+
+Four workers cut the median time for the 202-bit erf integral by 32%.
+Exp saw no material benefit. The [full measurements](batch_times.csv)
+include both controls at 80 bits where the two paths stream 16 nodes.
+
+| Integrand | Goal in bits | Nodes | Scalar ms | Mapped ms | Speedup |
+|---|---:|---:|---:|---:|---:|
+| exp | 202 | 36 | 3.872 | 3.901 | 0.99× |
+| erf | 112 | 24 | 7.390 | 6.396 | 1.16× |
+| erf | 155 | 32 | 10.888 | 8.183 | 1.33× |
+| erf | 177 | 32 | 12.500 | 9.526 | 1.31× |
+| erf | 202 | 40 | 16.233 | 11.109 | 1.46× |
+
+Compare timings within this run. The host frequency varied across
+experiments. CPU 4 reported about 1.0–1.4 GHz during this run.
+Each method used a fresh process in each randomized round.
 
 ## Reproduction
 
@@ -52,8 +86,10 @@ Linux x86-64 run used an Intel Core i9-9980HK and Mojo 1.3.0 (421b1046).
 
 ```sh
 bash experiments/certified_calculus/gauss/run.sh 4 nodes 2 3 5
+bash experiments/certified_calculus/gauss/run.sh 4 batch 2 3 5
 ```
 
-The comparison uses the first one, two or four CPUs for each paired
+The node comparison uses the first one, two or four CPUs for each paired
 sample. All 429 pairs passed their representation checks. The runner
-writes `build/gauss/node_times.csv`.
+writes `build/gauss/node_times.csv`. The full solver comparison uses
+all four CPUs and writes `build/gauss/batch/results.csv`.

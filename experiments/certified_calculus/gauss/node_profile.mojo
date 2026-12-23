@@ -3,10 +3,10 @@
 from std.benchmark import keep
 from std.sys import argv
 from std.time import perf_counter_ns
-from apn_mojo import Ball, BallContext, Batch, Integer, Rational, ball, set_num_threads, vmap
+from apn_mojo import Ball, BallContext, Integer, Rational, ball, set_num_threads
 from measure import Callback
 from probe import _exponential, _fifth
-from rule import _cell
+from rule import _mapped, _positions
 import _gauss_table as table
 
 
@@ -17,9 +17,9 @@ def _nodes(n: Int, bits: Int) raises -> List[Ball]:
     var half = Rational(1, 2)
     var c = BallContext(bits)
     for pair in table.pairs(n, width):
-        var t = _cell(pair[0], denom, bits)
-        points.append(ball.fma(half, -t, half, context=c))
-        points.append(ball.fma(half, t, half, context=c))
+        var x, y = _positions(pair[0], denom, half, half, bits, c)
+        points.append(x^)
+        points.append(y^)
     return points^
 
 
@@ -29,17 +29,6 @@ def _stream[f: Callback](xs: List[Ball], c: BallContext) raises -> List[Ball]:
     for x in xs:
         ys.append(f(x, context=c))
     return ys^
-
-
-def _evaluate[f: Callback](x: Ball, /, *, context: Optional[BallContext]) raises -> Ball:
-    # vmap forwards an optional context. The integration callback
-    # requires the explicit working precision supplied by _mapped.
-    return f(x, context=context.value())
-
-
-@no_inline
-def _mapped[f: Callback](xs: List[Ball], c: BallContext) raises -> Batch[Ball]:
-    return vmap[_evaluate[f]]()(Batch[Ball](xs), context=c)
 
 
 def _erf(x: Ball, /, *, context: BallContext) raises -> Ball:

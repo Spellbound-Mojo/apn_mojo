@@ -47,6 +47,22 @@ def reference(name):
         return Q(1365, 2048), Q(1365, 2048)
     if name == "endpoint":
         return Q(2, 3), Q(2, 3)
+    if name == "erf":
+        # Integrate the alternating series on [0, 1]. Bound pi independently
+        # with Machin's formula, then round both square roots outwards.
+        def atan_inverse(q):
+            lo = sum(Q((-1)**k, (2*k + 1) * q**(2*k + 1)) for k in range(84))
+            return lo, lo + Q(1, 169 * q**169)
+
+        a, b = atan_inverse(5)
+        c, d = atan_inverse(239)
+        lo, hi = 16*a - 4*d, 16*b - 4*c
+        unit = 1 << 320
+        lower = math.isqrt(lo.numerator * unit**2 // lo.denominator)
+        upper = 1 + math.isqrt(hi.numerator * unit**2 // hi.denominator)
+        s = sum(Q((-1)**k, math.factorial(k) * (2*k + 1) * (2*k + 2)) for k in range(80))
+        err = Q(1, math.factorial(80) * 161 * 162)
+        return 2*s*unit / upper, 2*(s + err)*unit / lower
     if name == "log2":
         # log(2) = 2 atanh(1/3). The remaining ratios are below 1/9.
         n = 220

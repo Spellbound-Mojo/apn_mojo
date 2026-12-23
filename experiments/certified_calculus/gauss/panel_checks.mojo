@@ -11,7 +11,7 @@ from limits import _late
 from measure import Callback
 from panels import _delayed, _inflated, _scaled
 from probe import _exponential, _fifth, _fourth_of_fifth
-from rule import Adaptive, Certificate, RangeAdaptive, Selection, _Progress, _cell_bits, _choose, _panel
+from rule import Adaptive, Certificate, RangeAdaptive, Selection, _Progress, _cell_bits, _choose, _evaluate_order, _panel
 from worker import _exp_limit, _fifth_limit
 import _gauss_table as table
 
@@ -681,6 +681,42 @@ def test_delayed_grid_respects_scale_and_retries() raises:
         assert_equal(retry.cell_bits, table.select_bits(256))
         assert_equal(retry.promotions, 1)
         assert_equal(calls.calls, 52)
+
+
+def test_mapped_nodes_preserve_complete_proofs() raises:
+    comptime if table.last == 40 and table.max_bits >= 192:
+        for goal in [56, 80, 112, 155, 177]:
+            var direct = RangeAdaptive[_exponential, _exp_limit](
+                goal, selection=.guarded, delay_grid=True,
+            )
+            var mapped = RangeAdaptive[_exponential, _exp_limit, True](
+                goal, selection=.guarded, delay_grid=True,
+            )
+            var a = _integrate(direct, 0, 1, goal, 96, None)
+            var b = _integrate(mapped, 0, 1, goal, 96, None)
+            assert_true(a.stop() == IntegralStop.goal_met and b.stop() == a.stop())
+            assert_equal(a.evaluations(), b.evaluations())
+            assert_equal(a.precision(), b.precision())
+            assert_true(a.enclosure().value().same_representation(b.enclosure().value()))
+
+
+def test_mapped_budget_reserves_replay_and_charges_nonfinite_nodes() raises:
+    comptime if table.last >= 24:
+        for extra in [0, 1]:
+            var work = _Work(80, 25 + extra, None)
+            var order = _choose[_unit](0, 1, 80, work).value()
+            assert_equal(order.n, 24)
+            var width = table.bits
+            var area = _evaluate_order[_unknown, True](0, 1, order, width, work)
+            assert_true(not area)
+            # A tight budget forces streaming, which stops at the first failure.
+            assert_equal(work.calls, 2 if extra == 0 else 25)
+            assert_true(work.available())
+        var work = _Work(80, 26, None)
+        var order = _choose[_unit](0, 1, 80, work).value()
+        var width = table.bits
+        with assert_raises(contains="unexpected real callback"):
+            _ = _evaluate_order[_fail, True](0, 1, order, width, work)
 
 
 def main() raises:

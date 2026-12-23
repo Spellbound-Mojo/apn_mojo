@@ -24,7 +24,7 @@ check_gauss() {
     "$out/${name}_asan"
 }
 case "$mode" in
-    nodes|promotion)
+    nodes|batch|promotion)
         table_dir="$out/triple"
         python3 "$here/table.py" "$table_dir/_gauss_table.mojo" --max-order 40 --wide-bits 192 --wide-bits 256
         if [[ $mode == nodes ]]; then
@@ -34,6 +34,12 @@ case "$mode" in
             exit 0
         fi
         check_gauss panel_checks triple/checks
+        if [[ $mode == batch ]]; then
+            build_gauss batch_panels triple/batch_panels -O3
+            PYTHONPATH="$common" python3 "$here/batch_panels.py" "$table_dir/batch_panels" \
+                "$out/batch" --cpus "$cpu" "${3:?Pass three more CPUs}" "${4:?}" "${5:?}"
+            exit 0
+        fi
         build_gauss limits triple/limits -O3
         build_gauss panels triple/panels -O3
         PYTHONPATH="$common" python3 "$here/policies.py" "$out" --cpu "$cpu" --delay-grid
@@ -65,7 +71,7 @@ case "$mode" in
         table_dir="$out/dual"
         table_flags=(--max-order 40 --wide-bits 192)
         ;;
-    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids, policies, promotion or nodes" >&2; exit 1 ;;
+    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids, policies, promotion, nodes or batch" >&2; exit 1 ;;
 esac
 python3 "$here/table.py" "$table_dir/_gauss_table.mojo" "${table_flags[@]}"
 check_gauss "$checks" "$checks"

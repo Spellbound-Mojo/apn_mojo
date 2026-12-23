@@ -1,6 +1,6 @@
 """Certified Gauss-Legendre panels with a shared real fallback."""
 
-from apn_mojo import Ball, BallContext, ComplexBall, Integer, Rational, ball
+from apn_mojo import Ball, BallContext, Batch, ComplexBall, Integer, Rational, ball, vmap
 from apn_mojo.calculus import IntegralResult, IntegralStop, integrate
 from apn_mojo.calculus._evaluation import _Evaluator, _Work
 from apn_mojo.calculus.integration import _Panel, _PanelRule, _RealRule, _Samples, _tighter
@@ -114,7 +114,24 @@ def _choose[certify: Certificate, log_rho: Int = 2](
         n += table.stride
 
 
-def _evaluate_order[f: _Evaluator](
+def _map_node[f: _Evaluator](x: Ball, /, *, context: Optional[BallContext]) raises -> Ball:
+    # vmap accepts an optional context. The solver always passes one.
+    return f(x, context=context.value())
+
+
+@no_inline
+def _mapped[f: _Evaluator](points: List[Ball], c: BallContext) raises -> Batch[Ball]:
+    return vmap[_map_node[f]]()(Batch[Ball](points), context=c)
+
+
+def _positions(
+    k: Integer, denom: Integer, h: Rational, m: Rational, bits: Int, c: BallContext,
+) raises -> Tuple[Ball, Ball]:
+    var t = _cell(k, denom, bits)
+    return (ball.fma(h, -t, m, context=c), ball.fma(h, t, m, context=c))
+
+
+def _evaluate_order[f: _Evaluator, batch_nodes: Bool = False](
     a: Rational, b: Rational, order: _Order, mut cell_bits: Int, mut work: _Work,
     *, delay_grid: Bool = False,
 ) raises -> Optional[Ball]:
@@ -135,16 +152,34 @@ def _evaluate_order[f: _Evaluator](
         cell_bits = table.select_bits(required)
     var denom = Integer(1) << cell_bits
     var total = Ball(0, precision=work.bits)
-    for pair in table.pairs(n, cell_bits):
-        var t = _cell(pair[0], denom, work.bits)
-        var w = _cell(pair[1], denom, work.bits)
-        var x = ball.fma(h, -t, m, context=c)
-        var y = ball.fma(h, t, m, context=c)
-        var left = work._evaluate[f](x)
-        if not left.is_finite():
-            return None
-        var right = work._evaluate[f](y)
-        if not right.is_finite():
+    var pairs = table.pairs(n, cell_bits)
+    var mapped = Optional[Batch[Ball]]()
+    comptime if batch_nodes:
+        # The flat executor probes 16 elements sequentially. It can
+        # replay one failure to raise it on the caller, so leave a spare
+        # call even though a successful batch spends exactly n.
+        if n > 16 and work.available(n + 1):
+            var points = List[Ball](capacity=n)
+            for pair in pairs:
+                var x, y = _positions(pair[0], denom, h, m, work.bits, c)
+                points.append(x^)
+                points.append(y^)
+            mapped = _mapped[f](points, c)
+            work.calls += n
+    for i in range(len(pairs)):
+        var w = _cell(pairs[i][1], denom, work.bits)
+        var left: Ball
+        var right: Ball
+        if mapped:
+            left = mapped.value()[2 * i]
+            right = mapped.value()[2 * i + 1]
+        else:
+            var x, y = _positions(pairs[i][0], denom, h, m, work.bits, c)
+            left = work._evaluate[f](x)
+            if not left.is_finite():
+                return None
+            right = work._evaluate[f](y)
+        if not left.is_finite() or not right.is_finite():
             return None
         total = ball.fma(w, ball.add(left, right, context=c), total, context=c)
     var scaled = ball.multiply(h, total, context=c)
@@ -226,6 +261,7 @@ struct _Progress:
 
 struct _Adaptive[
     f: _Evaluator, fourth: _Evaluator, certify: Certificate, smooth: Bool, backoff: Bool,
+    batch_nodes: Bool,
 ](_PanelRule):
     """Try a certified panel before the selected real fallback."""
     comptime Fallback = _RealRule[Self.f, Self.fourth, Self.smooth]
@@ -376,7 +412,7 @@ struct _Adaptive[
         # Only a successful root screen at default working precision
         # may defer. Descendants and retries follow the usual promotion.
         var delay = self._delay_grid and root and work.bits == self.goal + 16
-        var result = _evaluate_order[Self.f](lo, hi, order, self.cell_bits, work, delay_grid=delay)
+        var result = _evaluate_order[Self.f, Self.batch_nodes](lo, hi, order, self.cell_bits, work, delay_grid=delay)
         self.promotions += Int(self.cell_bits != before)
         return result
 
@@ -426,10 +462,12 @@ struct _Adaptive[
 
 # Use the same two specializations as the public real integrator. In
 # the range case the fourth slot is unused and point lookups compile out.
-comptime Adaptive[f: _Evaluator, fourth: _Evaluator, certify: Certificate, backoff: Bool = True] = (
-    _Adaptive[f, fourth, certify, True, backoff]
+comptime Adaptive[
+    f: _Evaluator, fourth: _Evaluator, certify: Certificate, backoff: Bool = True, batch_nodes: Bool = False,
+] = _Adaptive[f, fourth, certify, True, backoff, batch_nodes]
+comptime RangeAdaptive[f: _Evaluator, certify: Certificate, batch_nodes: Bool = False] = (
+    _Adaptive[f, f, certify, False, True, batch_nodes]
 )
-comptime RangeAdaptive[f: _Evaluator, certify: Certificate] = _Adaptive[f, f, certify, False, True]
 
 
 def attempt[f: _Evaluator, fourth: _Evaluator, certify: Certificate](
