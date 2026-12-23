@@ -1,0 +1,170 @@
+"""Exercise the named analytic proof through the public integration API."""
+
+from std.testing import TestSuite, assert_equal, assert_raises, assert_true
+from apn_mojo import Ball, BallContext, ComplexBall, Integer, Rational, ball
+from apn_mojo.calculus import IntegralResult, IntegralStop, integrate
+
+
+def _one(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return Ball(1, precision=context.precision())
+
+
+def _zero(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return Ball(0, precision=context.precision())
+
+
+def _fail(x: Ball, /, *, context: BallContext) raises -> Ball:
+    raise Error("unexpected real callback")
+
+
+def _unit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    return Rational(1)
+
+
+def _decline(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    return None
+
+
+def _invalid(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    return Rational(-1)
+
+
+def _error(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    raise Error("proof failed")
+
+
+def _check(r: IntegralResult, exact: Rational, bits: Int, budget: Int) raises:
+    assert_true(r.evaluations() <= budget)
+    var area = r.enclosure().value()
+    assert_true(ball.contains(area, exact))
+    assert_equal(r.stop() == IntegralStop.goal_met, area.radius() <= Rational(1, Integer(1) << bits))
+    assert_true(not r.unresolved_panel())
+
+
+def test_named_proof_and_both_real_fallbacks() raises:
+    var a = integrate[_one](0, 1, abs_bits=8, max_evaluations=5)
+    var b = integrate[_one, _zero](0, 1, abs_bits=8, max_evaluations=5)
+    var c = integrate[_one, analytic_bound=_decline](0, 1, abs_bits=8, max_evaluations=5)
+    var d = integrate[_one, _zero, analytic_bound=_decline](0, 1, abs_bits=8, max_evaluations=5)
+    var e = integrate[_one, _fail, analytic_bound=_unit](0, 1, abs_bits=8, max_evaluations=5)
+    for r in [a, b, c, d, e]:
+        _check(r, 1, 8, 5)
+        assert_true(r.stop() == IntegralStop.goal_met)
+    assert_equal(a.evaluations(), 1)
+    assert_equal(b.evaluations(), 4)
+    assert_equal(c.evaluations(), 2)
+    assert_equal(d.evaluations(), 5)
+    assert_equal(e.evaluations(), 5)
+
+
+def test_check_inputs_before_callbacks_and_preserve_exceptions() raises:
+    var empty = integrate[_fail, analytic_bound=_error](0, 0, abs_bits=40, max_evaluations=5)
+    _check(empty, 0, 40, 5)
+    assert_equal(empty.evaluations(), 0)
+    with assert_raises(contains="ordered endpoints"):
+        _ = integrate[_fail, analytic_bound=_error](1, 0, abs_bits=8, max_evaluations=5)
+    with assert_raises(contains="breakpoints"):
+        _ = integrate[_fail, analytic_bound=_error](0, 1, abs_bits=8, max_evaluations=10, breakpoints=[1])
+    with assert_raises(contains="nonnegative"):
+        _ = integrate[_fail, analytic_bound=_invalid](0, 1, abs_bits=8, max_evaluations=5)
+    with assert_raises(contains="proof failed"):
+        _ = integrate[_fail, _zero, analytic_bound=_error](0, 1, abs_bits=8, max_evaluations=5)
+    with assert_raises(contains="unexpected real callback"):
+        _ = integrate[_fail, analytic_bound=_unit](0, 1, abs_bits=8, max_evaluations=5)
+
+
+def _loose(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.upper_rational() - x.lower_rational() >= Rational(1, 16):
+        return Ball.from_interval(0, 2, precision=context.precision().value())
+    return _one(x, context=context)
+
+
+def _after_retry(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    if context.precision().value() < 16:
+        return None
+    return Rational(1)
+
+
+def test_retry_resets_probe_spacing_with_initial_cuts() raises:
+    var r = integrate[_loose, analytic_bound=_after_retry](
+        0, 1, abs_bits=10, max_evaluations=20, context=BallContext(8, max_precision=16),
+        breakpoints=[Rational(1, 2)],
+    )
+    _check(r, 1, 10, 20)
+    assert_true(r.stop() == IntegralStop.goal_met)
+    assert_equal(r.precision(), 16)
+    assert_equal(r.evaluations(), 20)
+
+
+def _last_misses(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.lower_rational() > Rational(9, 20) and x.upper_rational() < Rational(1, 2):
+        return Ball.indeterminate()
+    return _one(x, context=context)
+
+
+def test_exact_fit_and_failed_last_node() raises:
+    var fit = integrate[_loose, analytic_bound=_unit](0, 1, abs_bits=8, max_evaluations=5)
+    _check(fit, 1, 8, 5)
+    assert_true(fit.stop() == IntegralStop.goal_met)
+    for budget in [5, 6, 7]:
+        var result = integrate[_last_misses, analytic_bound=_unit](
+            0, 1, abs_bits=8, max_evaluations=budget, breakpoints=[Rational(1, 2)],
+        )
+        if budget == 6:
+            assert_true(result.stop() == IntegralStop.evaluation_limit and not result.enclosure())
+            assert_equal(result.evaluations(), budget)
+            var lo, hi = result.unresolved_panel().value()
+            assert_true(lo == 0 and hi == Rational(1, 2))
+        else:
+            _check(result, 1, 8, budget)
+            assert_true(result.stop() == IntegralStop.goal_met)
+
+
+def _fifth(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.pow_int(x, 5, context=context)
+
+
+def _fifth_limit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    var m = z.real().magnitude_upper().to_rational_exact() + z.imag().magnitude_upper().to_rational_exact()
+    return m ** 5
+
+
+def test_initial_grid_boundaries_and_unequal_cuts() raises:
+    for goal in [40, 112, 116, 177, 179, 202]:
+        var r = integrate[_fifth, analytic_bound=_fifth_limit](0, 1, abs_bits=goal, max_evaluations=128)
+        _check(r, Rational(1, 6), goal, 128)
+        assert_true(r.stop() == IntegralStop.goal_met)
+    var split = integrate[_fifth, analytic_bound=_fifth_limit](
+        -1, 1, abs_bits=80, max_evaluations=256, breakpoints=[Rational(-1, 3), Rational(1, 2)],
+    )
+    _check(split, 0, 80, 256)
+    assert_true(split.stop() == IntegralStop.goal_met)
+    var high = integrate[_one, analytic_bound=_unit](0, 1, abs_bits=384, max_evaluations=48)
+    _check(high, 1, 384, 48)
+    assert_true(high.stop() == IntegralStop.goal_met)
+
+
+def _sqrt(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.sqrt(x, context=context)
+
+
+def _sqrt_bound(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    # The principal branch is analytic in the open right half-plane.
+    if not z.real().certainly_positive():
+        return None
+    var m = z.real().magnitude_upper().to_rational_exact() + z.imag().magnitude_upper().to_rational_exact()
+    return m + 1
+
+
+def test_refused_root_box_can_certify_smaller_panels() raises:
+    for budget in [2, 256, 2048]:
+        var r = integrate[_sqrt, analytic_bound=_sqrt_bound](0, 1, abs_bits=80, max_evaluations=budget)
+        _check(r, Rational(2, 3), 80, budget)
+        if budget == 2048:
+            assert_true(r.stop() == IntegralStop.goal_met)
+        elif budget == 2:
+            assert_true(r.stop() == IntegralStop.evaluation_limit)
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

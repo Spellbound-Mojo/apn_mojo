@@ -29723,6 +29723,157 @@
      },
      "signature": "def integrate[f: _Evaluator, fourth: _Evaluator](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),) raises -> IntegralResult",
      "summary": "Use Simpson's rule with a signed fourth-derivative remainder."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Exact left endpoint.",
+       "name": "a",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Exact right endpoint, at least `a`.",
+       "name": "b",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative absolute radius goal for the whole integral.",
+       "name": "abs_bits",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Positive limit counting all callbacks, including\n    refused proofs, node evaluations and retries.",
+       "name": "max_evaluations",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting and maximum precision as for the range rule.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Strictly increasing exact cuts inside `(a, b)`.",
+       "name": "breakpoints",
+       "type": "List[Rational]",
+       "variadic": false
+      }
+     ],
+     "description": "The integrand must be integrable on the closed interval.\nEach analytic bound certifies an extension of the same function\nto a neighborhood of the entire closed complex rectangle supplied.\nA finite complex evaluation alone does not prove analyticity.\n\nAn unavailable proof or a nonfinite node triggers real fallback\nif the remaining budget permits it. A failed last node can leave\na gap. The complete integral enclosure determines success.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "A pure Ball callback enclosing the integrand on its argument.",
+       "inferred": false,
+       "name": "f",
+       "type": "_Evaluator",
+       "variadic": false
+      },
+      {
+       "description": "A pure callback taking a ComplexBall and keyword\n    `context: BallContext`. Return an `Optional[Rational]` containing\n    a nonnegative upper bound on the modulus throughout the box\n    if analyticity is certified. Return None on uncertainty.",
+       "inferred": false,
+       "name": "analytic_bound",
+       "type": "_AnalyticBound",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid arguments, negative bounds, checked arithmetic failures\nor callback errors.",
+     "returns": {
+      "doc": "An IntegralResult retaining the best complete bound or the first gap.",
+      "type": "IntegralResult"
+     },
+     "signature": "def integrate[f: _Evaluator, *, analytic_bound: _AnalyticBound](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),) raises -> IntegralResult",
+     "summary": "Try certified Gauss quadrature with a range fallback."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Exact left endpoint.",
+       "name": "a",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Exact right endpoint, at least `a`.",
+       "name": "b",
+       "type": "Rational",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Nonnegative absolute radius goal for the whole integral.",
+       "name": "abs_bits",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Positive limit counting all callbacks, including\n    refused proofs, node evaluations and retries.",
+       "name": "max_evaluations",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting and maximum precision as for the range rule.",
+       "name": "context",
+       "type": "Optional[BallContext]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Strictly increasing exact cuts inside `(a, b)`.",
+       "name": "breakpoints",
+       "type": "List[Rational]",
+       "variadic": false
+      }
+     ],
+     "description": "The integrand must have four continuous derivatives on each closed\npiece, with one-sided derivatives at its endpoints. Adjacent pieces\nmust agree on their shared value.\nEach analytic bound certifies an extension of the same function\nto a neighborhood of the entire closed complex rectangle supplied.\nA finite complex evaluation alone does not prove analyticity.\n\nAn unavailable proof or a nonfinite node triggers real fallback\nif the remaining budget permits it. A failed last node can leave\na gap. The complete integral enclosure determines success.",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "A pure Ball callback enclosing the integrand on its argument.",
+       "inferred": false,
+       "name": "f",
+       "type": "_Evaluator",
+       "variadic": false
+      },
+      {
+       "description": "A Ball callback enclosing the fourth derivative on the\n    entire argument ball, including one-sided limits.",
+       "inferred": false,
+       "name": "fourth",
+       "type": "_Evaluator",
+       "variadic": false
+      },
+      {
+       "description": "A pure callback taking a ComplexBall and keyword\n    `context: BallContext`. Return an `Optional[Rational]` containing\n    a nonnegative upper bound on the modulus throughout the box\n    if analyticity is certified. Return None on uncertainty.",
+       "inferred": false,
+       "name": "analytic_bound",
+       "type": "_AnalyticBound",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "For invalid arguments, negative bounds, checked arithmetic failures\nor callback errors.",
+     "returns": {
+      "doc": "An IntegralResult retaining the best complete bound or the first gap.",
+      "type": "IntegralResult"
+     },
+     "signature": "def integrate[f: _Evaluator, fourth: _Evaluator, *, analytic_bound: _AnalyticBound](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),) raises -> IntegralResult",
+     "summary": "Try certified Gauss quadrature with Simpson and range fallbacks."
     }
    ],
    "provider": "calculus/integration",

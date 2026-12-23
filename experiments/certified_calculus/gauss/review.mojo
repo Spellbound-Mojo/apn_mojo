@@ -1,50 +1,9 @@
-"""Check a possible overload set and print coverage at budget boundaries.
-
-The first two overloads forward to the current API. The other two are
-experimental. Keep the four definitions together to test Mojo dispatch.
-"""
+"""Check public integration dispatch and coverage at budget boundaries."""
 
 from std.testing import assert_equal, assert_true
 from apn_mojo import Ball, BallContext, ComplexBall, Rational, ball
-from apn_mojo.calculus import IntegralResult, IntegralStop, integrate as real_integrate
-from apn_mojo.calculus._evaluation import _Evaluator
-from apn_mojo.calculus.integration import _integrate
+from apn_mojo.calculus import IntegralResult, IntegralStop, integrate
 from checks import _one, _zero, _reject
-from rule import Adaptive, Certificate, RangeAdaptive
-
-
-def integrate[f: _Evaluator](
-    a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
-    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
-) raises -> IntegralResult:
-    return real_integrate[f](
-        a, b, abs_bits=abs_bits, max_evaluations=max_evaluations, context=context, breakpoints=breakpoints,
-    )
-
-
-def integrate[f: _Evaluator, fourth: _Evaluator](
-    a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
-    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
-) raises -> IntegralResult:
-    return real_integrate[f, fourth](
-        a, b, abs_bits=abs_bits, max_evaluations=max_evaluations, context=context, breakpoints=breakpoints,
-    )
-
-
-def integrate[f: _Evaluator, *, analytic_bound: Certificate](
-    a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
-    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
-) raises -> IntegralResult:
-    var rule = RangeAdaptive[f, analytic_bound](abs_bits, keep_wider=True, selection=.guarded, delay_grid=True)
-    return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)
-
-
-def integrate[f: _Evaluator, fourth: _Evaluator, *, analytic_bound: Certificate](
-    a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
-    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
-) raises -> IntegralResult:
-    var rule = Adaptive[f, fourth, analytic_bound](abs_bits, keep_wider=True, selection=.guarded, delay_grid=True)
-    return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)
 
 
 def _unit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
@@ -83,7 +42,6 @@ def _report(name: String, budget: Int, goal: Int, r: IntegralResult) raises:
 
 
 def main() raises:
-    # Dispatch the two current forms and both proposed specializations.
     var a = integrate[_one](0, 1, abs_bits=8, max_evaluations=24)
     var b = integrate[_one, _zero](0, 1, abs_bits=8, max_evaluations=24)
     var c = integrate[_one, analytic_bound=_reject](0, 1, abs_bits=8, max_evaluations=24)

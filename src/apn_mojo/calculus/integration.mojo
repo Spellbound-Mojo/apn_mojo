@@ -4,8 +4,12 @@ from std.bit import pop_count
 from ..ball.context import BallContext
 from ..ball.value import Ball
 from ..ball.math import add, fma, multiply
+from ..complex_ball.value import ComplexBall
 from ..rational.value import Rational
 from ._evaluation import _Evaluator, _Work
+
+
+comptime _AnalyticBound = def(ComplexBall, /, *, context: BallContext) raises thin -> Optional[Rational]
 
 
 enum IntegralStop:
@@ -201,7 +205,7 @@ trait _PanelRule:
 
 
 @fieldwise_init
-struct _RealRule[f: _Evaluator, fourth: _Evaluator, smooth: Bool](_PanelRule):
+struct _RealRule[f: _Evaluator, fourth: _Evaluator, smooth: Bool](_PanelRule, Defaultable):
     comptime uses_points = Self.smooth
 
     def area(
@@ -530,4 +534,94 @@ def integrate[f: _Evaluator, fourth: _Evaluator](
         For invalid arguments, checked arithmetic failures or callback errors.
     """
     var rule = _RealRule[f, fourth, True]()
+    return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)
+
+
+def integrate[f: _Evaluator, *, analytic_bound: _AnalyticBound](
+    a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
+    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
+) raises -> IntegralResult:
+    """Try certified Gauss quadrature with a range fallback.
+
+    The integrand must be integrable on the closed interval.
+    Each analytic bound certifies an extension of the same function
+    to a neighborhood of the entire closed complex rectangle supplied.
+    A finite complex evaluation alone does not prove analyticity.
+
+    An unavailable proof or a nonfinite node triggers real fallback
+    if the remaining budget permits it. A failed last node can leave
+    a gap. The complete integral enclosure determines success.
+
+    Parameters:
+        f: A pure Ball callback enclosing the integrand on its argument.
+        analytic_bound: A pure callback taking a ComplexBall and keyword
+            `context: BallContext`. Return an `Optional[Rational]` containing
+            a nonnegative upper bound on the modulus throughout the box
+            if analyticity is certified. Return None on uncertainty.
+
+    Args:
+        a: Exact left endpoint.
+        b: Exact right endpoint, at least `a`.
+        abs_bits: Nonnegative absolute radius goal for the whole integral.
+        max_evaluations: Positive limit counting all callbacks, including
+            refused proofs, node evaluations and retries.
+        context: Starting and maximum precision as for the range rule.
+        breakpoints: Strictly increasing exact cuts inside `(a, b)`.
+
+    Returns:
+        An IntegralResult retaining the best complete bound or the first gap.
+
+    Raises:
+        For invalid arguments, negative bounds, checked arithmetic failures
+        or callback errors.
+    """
+    from ._gauss import _Gauss
+    var rule = _Gauss[f, f, analytic_bound, False](abs_bits)
+    return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)
+
+
+def integrate[f: _Evaluator, fourth: _Evaluator, *, analytic_bound: _AnalyticBound](
+    a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
+    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
+) raises -> IntegralResult:
+    """Try certified Gauss quadrature with Simpson and range fallbacks.
+
+    The integrand must have four continuous derivatives on each closed
+    piece, with one-sided derivatives at its endpoints. Adjacent pieces
+    must agree on their shared value.
+    Each analytic bound certifies an extension of the same function
+    to a neighborhood of the entire closed complex rectangle supplied.
+    A finite complex evaluation alone does not prove analyticity.
+
+    An unavailable proof or a nonfinite node triggers real fallback
+    if the remaining budget permits it. A failed last node can leave
+    a gap. The complete integral enclosure determines success.
+
+    Parameters:
+        f: A pure Ball callback enclosing the integrand on its argument.
+        fourth: A Ball callback enclosing the fourth derivative on the
+            entire argument ball, including one-sided limits.
+        analytic_bound: A pure callback taking a ComplexBall and keyword
+            `context: BallContext`. Return an `Optional[Rational]` containing
+            a nonnegative upper bound on the modulus throughout the box
+            if analyticity is certified. Return None on uncertainty.
+
+    Args:
+        a: Exact left endpoint.
+        b: Exact right endpoint, at least `a`.
+        abs_bits: Nonnegative absolute radius goal for the whole integral.
+        max_evaluations: Positive limit counting all callbacks, including
+            refused proofs, node evaluations and retries.
+        context: Starting and maximum precision as for the range rule.
+        breakpoints: Strictly increasing exact cuts inside `(a, b)`.
+
+    Returns:
+        An IntegralResult retaining the best complete bound or the first gap.
+
+    Raises:
+        For invalid arguments, negative bounds, checked arithmetic failures
+        or callback errors.
+    """
+    from ._gauss import _Gauss
+    var rule = _Gauss[f, fourth, analytic_bound, True](abs_bits)
     return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)

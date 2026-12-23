@@ -5398,6 +5398,14 @@
         {
           "signature": "def integrate[f: _Evaluator, fourth: _Evaluator]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](), ) raises -> IntegralResult:",
           "sha256": "7bf97d397b588eb41dd668866e3ffe2de68909b795ad2dc03d6849849ea92bdc"
+        },
+        {
+          "signature": "def integrate[f: _Evaluator, *, analytic_bound: _AnalyticBound]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](), ) raises -> IntegralResult:",
+          "sha256": "97ea0eaa2cde018d8fd1fa84eea41eaba5a7c381e22d9ac1e080714a235e07ef"
+        },
+        {
+          "signature": "def integrate[f: _Evaluator, fourth: _Evaluator, *, analytic_bound: _AnalyticBound]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](), ) raises -> IntegralResult:",
+          "sha256": "066bafa46c00cf1f0359e74e2ac9d4a4b84aa4336f053efea1fad67d67d31760"
         }
       ],
       "provider": "calculus/integration"

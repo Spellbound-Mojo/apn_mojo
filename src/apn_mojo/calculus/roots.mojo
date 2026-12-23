@@ -5,7 +5,7 @@ from ..ball.math import divide, subtract
 from ..ball.value import Ball
 from ..integer.value import Integer
 from ..rational.value import Rational
-from ._evaluation import _Evaluator, _Work
+from ._evaluation import _Evaluator, _Work, _narrow_enough
 
 
 enum RootEvidence:
@@ -142,17 +142,6 @@ def _strict(y: Ball) raises -> Bool:
 
 def _limit(work: _Work) -> RootStop:
     return RootStop.precision_limit if work.available() else RootStop.evaluation_limit
-
-
-def _narrow_enough(width: Rational, bits: Int) raises -> Bool:
-    # Compare n * 2**bits <= d without allocating a goal-sized integer for
-    # a huge width request. Shift only if the product has the size of d.
-    var n = width.numerator()
-    var d = width.denominator()
-    var gap = d.magnitude_bit_length() - n.magnitude_bit_length()
-    if gap != bits:
-        return gap > bits
-    return (n << bits) <= d
 
 
 @fieldwise_init

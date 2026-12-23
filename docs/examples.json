@@ -135,6 +135,9 @@
     "docs/examples/integrate.mojo": {
       "stdout": "Midpoint 1.7182818284590407\nError radius 7.705693985e-13\nGoal met True\n"
     },
+    "docs/examples/integrate_analytic.mojo": {
+      "stdout": "Goal met True\nContains e - 1 True\n"
+    },
     "docs/examples/integrate_breakpoints.mojo": {
       "stdout": "Goal met True\nCalls 7\nContains 5/18 True\n"
     },

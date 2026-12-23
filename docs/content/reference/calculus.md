@@ -20,6 +20,7 @@ from apn_mojo import Ball, BallContext, ball, calculus
 | Check whether the width goal was reached | [`RootStop`](#RootStop) from `result.stop()` |
 | Integrate using function ranges | [`integrate[f]`](#integrate) |
 | Integrate a smooth function given its fourth derivative | [`integrate[f, fourth]`](#integrate) |
+| Try Gauss–Legendre quadrature with an analytic bound | [`integrate[f, analytic_bound=proof]`](#supply-an-analytic-bound) |
 | Get a complete integral or locate a missing panel | [`IntegralResult`](#IntegralResult) and `result.enclosure()` or `result.unresolved_panel()` |
 | Check the absolute accuracy goal | [`IntegralStop`](#IntegralStop) from `result.stop()` |
 | Inspect cost | `result.evaluations()` and `result.precision()` |
@@ -84,6 +85,8 @@ Choose the rule based on what you know about the integrand.
 |---|---|---|
 | `integrate[f]` | The function is integrable on the closed interval. | Multiply the exact panel width by an enclosure of the function over the whole panel. |
 | `integrate[f, fourth]` | Each piece has four continuous derivatives, with one-sided derivatives at its endpoints. The second callback encloses the fourth derivative on every argument ball. | Apply Simpson's rule with a signed remainder. For full width `H`, subtract the fourth derivative enclosure times `H⁵/2880`. |
+| `integrate[f, analytic_bound=proof]` | The range rule applies. Each accepted proof certifies an analytic extension and bounds its modulus on the supplied rectangle. | Try Gauss–Legendre quadrature. Use the range rule as fallback. |
+| `integrate[f, fourth, analytic_bound=proof]` | Both the Simpson hypotheses and the analytic proof contract hold. | Try Gauss–Legendre quadrature with Simpson and range fallbacks. |
 
 The solver bisects uncovered panels first, then the panel with the
 largest error radius. Adjacent Simpson panels share samples at the same
@@ -98,6 +101,39 @@ on the requested accuracy. A budget limit can leave a wider, valid
 `enclosure()` returns `None` and `unresolved_panel()` gives the exact
 endpoints of the leftmost gap. This can happen when an argument ball
 extends outside the domain, even for an integrable function.
+
+### Supply an analytic bound
+
+When you can cheaply bound a complex extension, Gauss–Legendre quadrature
+can reach high accuracy in a single panel. For the same exponential
+integral, the identity `|exp(x + iy)| = exp(x)` gives a bound on a
+rectangle from its right edge. The real callback still evaluates every
+quadrature node.
+
+<!-- example: docs/examples/integrate_analytic.mojo -->
+
+The keyword-only compile-time parameter `analytic_bound` takes a callback
+with a `ComplexBall` argument and the same `context` keyword as `f`.
+Its `Optional[Rational]` result makes two promises when it contains a
+value. The same function extends analytically to a neighborhood of the
+**entire closed rectangle**, and the returned nonnegative value bounds
+its modulus everywhere on that rectangle. The rectangle can extend
+outside the integration interval. A finite complex evaluation alone
+cannot establish analyticity.
+
+Return `None` when either promise is uncertain, including near possible
+poles or branch cuts. A negative bound or a raised error aborts the
+solve. An incorrect proof can invalidate the result. Omitting the
+parameter keeps the real-only algorithm.
+
+The solver chooses the order and can request a new proof on a larger
+rectangle. It checks that it can still afford the first candidate
+before trying a cheaper one. Allow some headroom above the expected
+call count. The enclosure includes the analytic remainder, node and
+weight uncertainty, and arithmetic rounding. Every proof attempt,
+real node and fallback evaluation counts toward the same limit. When a
+last node fails, the remaining budget can be too small for fallback.
+Check the returned coverage even if a smaller budget worked before.
 
 ### Split at a known kink
 

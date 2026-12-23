@@ -2,6 +2,23 @@
 
 Architecture review of `280333a` on Mojo 1.3.0, 23 December 2026.
 
+**Implementation update.** Both proposed overloads are now available.
+The [probe](review.mojo) calls the public package directly. The findings
+below describe the pre-promotion revision. See the [current reference](../../../docs/content/reference/calculus.md#supply-an-analytic-bound)
+for the callback contract.
+
+The public overloads matched the unmonitored prototype on all 2,608
+requests from the grid study on Linux x86-64. The comparison checked
+the exact enclosure or gap endpoints, stop, calls and working precision
+against the pre-promotion worker. There were 1,973 successful goals,
+608 wider complete bounds and 27 gaps in 557,759 calls. The
+[public Gauss tests](../../../tests/test_gauss.mojo) cover both fallback
+forms, negative bounds, exceptions, retries with cuts, last-node
+failure, unequal cuts and a square-root branch point. Both Linux x86-64
+and macOS ARM64 passed optimized and AddressSanitizer builds on Mojo
+1.3.0. The [analytic example](../../../docs/examples/integrate_analytic.mojo)
+also ran against a precompiled package on each platform.
+
 **Keep one `calculus.integrate` entry point.** Add a named compile-time
 callback when the caller can certify an analytic continuation. Keep the
 existing real rules as the fallback. First fix precision retries with
@@ -196,7 +213,7 @@ The two fallback names are `adaptive` for Simpson and `gauss_range`
 for ranges. A distinct request is a unique combination of integrand,
 fallback, bit goal and call budget.
 
-## Next pass
+## Original promotion plan
 
 Fix the retry lifecycle and add permanent seeded regressions first.
 Then fix the signature parser and prototype the two named overloads

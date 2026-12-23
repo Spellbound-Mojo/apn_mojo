@@ -3,26 +3,17 @@
 from apn_mojo import Ball, BallContext, Batch, ComplexBall, Integer, Rational, ball, vmap
 from apn_mojo.calculus import IntegralResult, IntegralStop, integrate
 from apn_mojo.calculus._evaluation import _Evaluator, _Work
-from apn_mojo.calculus.integration import _Panel, _PanelRule, _RealRule, _Samples, _tighter
-from apn_mojo.calculus.roots import _narrow_enough
+from apn_mojo.calculus.integration import _AnalyticBound as Certificate, _Panel, _RealRule, _tighter
+from apn_mojo.calculus._gauss import (
+    _GaussPanel, _Order, _PairSource, _Probes, _ScalarPairs, _expand, _positions, _screen, _sum_pairs,
+)
 import _gauss_table as table
-
-
-# A nonnegative M certifies an analytic extension of the real integrand
-# to a neighborhood of the entire closed box and |f| <= M throughout.
-# Return None if either obligation fails, including unresolved branch cuts.
-comptime Certificate = def(ComplexBall, /, *, context: BallContext) raises thin -> Optional[Rational]
 
 
 @fieldwise_init
 struct Trial:
     var result: IntegralResult
     var order: Int  # zero when the single panel did not meet the goal
-
-
-def _cell(k: Integer, denominator: Integer, bits: Int) raises -> Ball:
-    # The generator proves that the value is in [k, k+1] / denominator.
-    return Ball.from_interval(Rational(k, denominator), Rational(k + 1, denominator), precision=bits)
 
 
 def _cell_bits(goal: Int, *, delay_grid: Bool = False) -> Int:
@@ -50,68 +41,12 @@ enum Selection:
         return self == Self.cost or self == Self.tight_cost or self == Self.guarded
 
 
-@fieldwise_init
-struct _Order(ImplicitlyCopyable):
-    var n: Int
-    var error: Rational
-    var fits: Bool
-    var log_rho: Int
-    var selection: Selection
-
-    def remainder(self) raises -> Rational:
-        # Guarded selection screens with 50 and applies 5 only to the
-        # analytic remainder. Never shrink rounding or cell uncertainty.
-        return self.error / 10 if self.selection == Selection.guarded else self.error
-
-    def can_delay(self, goal: Int, width: Int) raises -> Bool:
-        # Estimate cell error from n terms of size h*M at width bits.
-        # Keep the screening coefficient as a safety factor. Cancel
-        # rho^(-2n) in error instead of reconstructing the scale.
-        # This predicts cost only. The final radius includes every cell.
-        var bits = goal + 2 * self.log_rho * self.n - width
-        return self.error == 0 or (bits >= 0 and _narrow_enough(self.error * self.n, bits))
-
-
 def _choose[certify: Certificate, log_rho: Int = 2](
     a: Rational, b: Rational, goal: Int, mut work: _Work, *, selection: Selection = .fixed,
 ) raises -> Optional[_Order]:
-    if not work.available(table.first + 1):
-        return None
-    var h = (b - a) / 2
-    var m = (a + b) / 2
-    var c = work.context()
-    # Enclose the ellipse with semiaxes (rho +/- 1/rho) / 2.
-    comptime assert log_rho == 2 or log_rho == 3, "Expected rho = 4 or 8."
-    comptime rho = 1 << log_rho
-    comptime decay = 2 * log_rho
-    var box = ComplexBall(
-        Ball(m, h * (rho * rho + 1) / (2 * rho), precision=work.bits),
-        Ball(0, h * (rho * rho - 1) / (2 * rho), precision=work.bits),
+    return _screen[certify, log_rho, table.first, table.last, table.stride](
+        a, b, goal, work, tight=selection.tight(), guarded=selection == Selection.guarded,
     )
-    if not box.is_finite():
-        return None
-    work.calls += 1
-    var proof = certify(box, context=c)
-    if not proof:
-        return None
-    if proof.value() < 0:
-        raise Error("An analytic magnitude bound must be nonnegative.")
-
-    # Johansson (2018), section 2 uses 50. Trefethen (2008), Eq. 4.14
-    # with n nodes gives 64*rho^2 / (15*(rho^2-1)). Check the integer
-    # upper bound for every compiled ellipse. Both bounds include h.
-    comptime assert 64 * rho * rho <= 5 * 15 * (rho * rho - 1)
-    var scale = (5 if selection.tight() else 50) * h * proof.value()
-    var n = table.first
-    var error: Rational
-    while True:
-        if not work.available(n):
-            return None
-        error = scale / Rational(Integer(1) << (decay * n))
-        var fits = error == 0 or _narrow_enough(error, goal)
-        if fits or n == table.last:
-            return _Order(n, error^, fits, log_rho, selection)
-        n += table.stride
 
 
 def _map_node[f: _Evaluator](x: Ball, /, *, context: Optional[BallContext]) raises -> Ball:
@@ -124,11 +59,14 @@ def _mapped[f: _Evaluator](points: List[Ball], c: BallContext) raises -> Batch[B
     return vmap[_map_node[f]]()(Batch[Ball](points), context=c)
 
 
-def _positions(
-    k: Integer, denom: Integer, h: Rational, m: Rational, bits: Int, c: BallContext,
-) raises -> Tuple[Ball, Ball]:
-    var t = _cell(k, denom, bits)
-    return (ball.fma(h, -t, m, context=c), ball.fma(h, t, m, context=c))
+@fieldwise_init
+struct _MappedPairs(_PairSource):
+    var values: Batch[Ball]
+
+    def pair(
+        self, i: Int, k: Integer, denom: Integer, h: Rational, m: Rational, mut work: _Work,
+    ) raises -> Tuple[Ball, Ball]:
+        return (self.values[2 * i], self.values[2 * i + 1])
 
 
 def _evaluate_order[f: _Evaluator, batch_nodes: Bool = False](
@@ -151,9 +89,7 @@ def _evaluate_order[f: _Evaluator, batch_nodes: Bool = False](
     ):
         cell_bits = table.select_bits(required)
     var denom = Integer(1) << cell_bits
-    var total = Ball(0, precision=work.bits)
     var pairs = table.pairs(n, cell_bits)
-    var mapped = Optional[Batch[Ball]]()
     comptime if batch_nodes:
         # The flat executor probes 16 elements sequentially. It can
         # replay one failure to raise it on the caller, so leave a spare
@@ -164,49 +100,10 @@ def _evaluate_order[f: _Evaluator, batch_nodes: Bool = False](
                 var x, y = _positions(pair[0], denom, h, m, work.bits, c)
                 points.append(x^)
                 points.append(y^)
-            mapped = _mapped[f](points, c)
+            var source = _MappedPairs(_mapped[f](points, c))
             work.calls += n
-    for i in range(len(pairs)):
-        var w = _cell(pairs[i][1], denom, work.bits)
-        var left: Ball
-        var right: Ball
-        if mapped:
-            left = mapped.value()[2 * i]
-            right = mapped.value()[2 * i + 1]
-        else:
-            var x, y = _positions(pairs[i][0], denom, h, m, work.bits, c)
-            left = work._evaluate[f](x)
-            if not left.is_finite():
-                return None
-            right = work._evaluate[f](y)
-        if not left.is_finite() or not right.is_finite():
-            return None
-        total = ball.fma(w, ball.add(left, right, context=c), total, context=c)
-    var scaled = ball.multiply(h, total, context=c)
-    if not scaled.is_finite():
-        return None
-    return ball.add_error(scaled, order.remainder())
-
-
-def _worth_refining[smooth: Bool](real: Ball, order: _Order, depth: Int, work: _Work) raises -> Bool:
-    if not work.available(order.n):
-        return False
-    if not real.is_finite():
-        return True
-    # Leave room for another full order on a sibling. Only the root
-    # can improve the entire solve alone.
-    var remaining = work.max_calls - work.calls
-    if depth > 0 and remaining < 2 * order.n:
-        return False
-    # Give the real solver the benefit of the remaining budget. Estimate
-    # how far uniform refinement might get before paying for more nodes.
-    # Two range calls buy a split. With shared points, four Simpson
-    # calls buy a split. Assume fifth-order decay of the summed radii
-    # for a smoothly varying enclosure of the fourth derivative.
-    var factor = Rational(1 + remaining // 2)
-    comptime if smooth:
-        factor = Rational(1 + remaining // 4) ** 5
-    return real.radius() > order.error * factor
+            return _sum_pairs(source, pairs, denom, h, m, order, work)
+    return _sum_pairs(_ScalarPairs[f](), pairs, denom, h, m, order, work)
 
 
 def _panel[f: _Evaluator, certify: Certificate](
@@ -262,7 +159,7 @@ struct _Progress:
 struct _Adaptive[
     f: _Evaluator, fourth: _Evaluator, certify: Certificate, smooth: Bool, backoff: Bool,
     batch_nodes: Bool,
-](_PanelRule):
+](_GaussPanel):
     """Try a certified panel before the selected real fallback."""
     comptime Fallback = _RealRule[Self.f, Self.fourth, Self.smooth]
     comptime uses_points = Self.Fallback.uses_points
@@ -273,8 +170,7 @@ struct _Adaptive[
     var accepted: Int
     var retained: Int
     var _keep_wider: Bool
-    var _skip: Int
-    var _spacing: Int
+    var _probes: _Probes
     var _progress: _Progress
     var _previous_hits: Int
     var patience: Int
@@ -298,8 +194,7 @@ struct _Adaptive[
         self.accepted = 0
         self.retained = 0
         self._keep_wider = keep_wider
-        self._skip = 0
-        self._spacing = 0
+        self._probes = _Probes()
         self._progress = _Progress(0)
         self._previous_hits = 0
         self.patience = patience
@@ -314,8 +209,7 @@ struct _Adaptive[
         # unsuccessful probe or a plateau belongs to just one tree.
         self._previous_hits = self.retained + self.upgrades
         self._progress = _Progress(0)
-        self._skip = 0
-        self._spacing = 0
+        self._probes = _Probes()
 
     def _select(
         mut self, lo: Rational, hi: Rational, depth: Int, mut work: _Work,
@@ -324,36 +218,15 @@ struct _Adaptive[
         var original = _choose[Self.certify](lo, hi, local, work, selection=self._selection)
         if self._selection == Selection.fixed or not original:
             return original
-        ref first = original.value()
-        # Only compare successful alternatives at the root. Below it
-        # keep the original spending policy for difficult subintervals.
-        if first.fits and (depth > 0 or not self._selection.compare() or first.n == table.first):
-            return original
-        # Reserve the original nodes and real fallback even if the new
-        # proof is refused. One of the two proofs is already charged.
-        var panel_cost = 2 + (4 if Self.smooth else 1) + first.n
-        if not work.available(panel_cost - 1):
-            return original
-        if depth > 0:
-            # Give subdivision a chance before spending on a larger box.
-            # Allow one full split here and at each level along this path.
-            var remaining = work.max_calls - work.calls
-            if self.retained + self.upgrades == self._previous_hits or remaining // (2 * panel_cost) <= depth:
-                return original
-        # A fit must save at least one order step. Estimate the new
-        # exponent at unchanged M, then require an independent proof.
-        var target = first.n - table.stride if first.fits else first.n
-        var gain = 6 * target - 4 * first.n
-        if gain <= 0:
-            return original
-        var optimistic = first.error / Rational(Integer(1) << gain)
-        if not _narrow_enough(optimistic, local):
+        if original.value().fits and not self._selection.compare():
             return original
         var before = work.calls
-        var larger = _choose[Self.certify, 3](lo, hi, local, work, selection=self._selection)
+        var other = _expand[Self.certify, Self.smooth, table.first, table.last, table.stride](
+            lo, hi, local, depth, original.value(), self._probes.recent, work, tight=self._selection.tight(),
+        )
         self.expansions += work.calls - before
-        if larger and larger.value().fits and larger.value().n <= target:
-            return larger
+        if other:
+            return other
         return original
 
     def should_stop(mut self, area: Ball, next_panel: _Panel, leaves: Int, mut work: _Work) raises -> Bool:
@@ -426,43 +299,23 @@ struct _Adaptive[
         self.promotions += Int(self.cell_bits != before)
         return result
 
-    def area(
-        mut self, lo: Rational, hi: Rational, depth: Int, indices: Tuple[Int, Int, Int],
-        mut samples: _Samples, mut work: _Work,
-    ) raises -> Ball:
-        var fallback = Self.Fallback()
-        if self._skip:
-            self._skip -= 1
+    def _probe(mut self) -> Bool:
+        return self._probes.ready()
+
+    def _missed(mut self):
+        comptime if Self.backoff:
+            self._probes.missed()
+
+    def _accepted(mut self, order: _Order):
+        self._probes.accepted(order)
+        if order.fits:
+            self.accepted += 1
+            self.upgrades += Int(order.log_rho == 3)
         else:
-            # Halve the truncation allowance at each split. The tree checks
-            # the actual total radius, including node, weight and sum rounding.
-            var order = self._order(lo, hi, depth, work)
-            if order and order.value().fits:
-                var bound = self._evaluate(lo, hi, order.value(), work, root=depth == 0)
-                if bound and bound.value().is_finite():
-                    self.accepted += 1
-                    self.upgrades += Int(order.value().log_rho == 3)
-                    self._spacing = 0
-                    return bound.value()
-            comptime if Self.backoff:
-                # Probe the root and both children. After consecutive misses
-                # grow the interval between probes until one succeeds.
-                self._skip = max(0, self._spacing - 1)
-                self._spacing = max(1, min(self._spacing, Int.max // 2) * 2)
-            if self._keep_wider and order and not order.value().fits:
-                # This panel missed its allowance. Secure the usual bound
-                # first, then try to improve it without repeating the proof.
-                var real = fallback.area(lo, hi, depth, indices, samples, work)
-                if not _worth_refining[Self.smooth](real, order.value(), depth, work):
-                    return real^
-                var wider = self._evaluate(lo, hi, order.value(), work)
-                if wider and _tighter(wider.value(), real):
-                    self.retained += 1
-                    self._spacing = 0
-                    self._skip = 0
-                    return wider.value()
-                return real^
-        return fallback.area(lo, hi, depth, indices, samples, work)
+            self.retained += 1
+
+    def _retain(self) -> Bool:
+        return self._keep_wider
 
 
 # Use the same two specializations as the public real integrator. In

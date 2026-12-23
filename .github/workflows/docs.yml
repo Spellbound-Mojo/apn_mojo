@@ -24,6 +24,12 @@ jobs:
           pixi-version: v0.81.0
           environments: docs
           locked: true
+      - run: pixi run -e docs python scripts/test_api_docs.py
+      - name: Verify certified Gauss nodes, weights and moments
+        run: >-
+          pixi run -e docs python experiments/certified_calculus/gauss/table.py
+          src/apn_mojo/calculus/_gauss_table.mojo
+          --max-order 40 --wide-bits 192 --wide-bits 256 --check
       # Builds the site in strict mode into .cache/docs-site, then audits its
       # links, anchors and search index. The API reference comes from the
       # committed docs/api.json, so no Mojo toolchain is needed.

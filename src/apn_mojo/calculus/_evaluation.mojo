@@ -8,6 +8,17 @@ from ..rational.value import Rational
 comptime _Evaluator = def(Ball, /, *, context: BallContext) raises thin -> Ball
 
 
+def _narrow_enough(width: Rational, bits: Int) raises -> Bool:
+    # Compare n * 2**bits <= d without allocating a goal-sized integer for
+    # a huge width request. Shift only if the product has the size of d.
+    var n = width.numerator()
+    var d = width.denominator()
+    var gap = d.magnitude_bit_length() - n.magnitude_bit_length()
+    if gap != bits:
+        return gap > bits
+    return (n << bits) <= d
+
+
 struct _Work:
     """One budget per solve, including retries and derivative evaluations."""
 

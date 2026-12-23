@@ -1,7 +1,23 @@
 # Certified Gauss–Legendre integration on a single panel
 
-The [public API review](API_REVIEW.md) covers the later adaptive rule,
-the proposed analytic callback and the open issues before promotion.
+The public [adaptive integrator](../../../src/apn_mojo/calculus/integration.mojo)
+now accepts `analytic_bound=proof` with either real fallback. See the
+[example](../../../docs/examples/integrate_analytic.mojo) and
+[API review](API_REVIEW.md). The historical experiments below use the
+same [screening, summation and fallback code](../../../src/apn_mojo/calculus/_gauss.mojo)
+as the package. The comparison settings, plateau monitor and mapped
+node evaluation remain experimental.
+
+The package includes certified cells for orders 4 through 40 in steps
+of four on 128-, 192- and 256-bit grids. To check the committed table
+against the generator and verify all even moments, run from the root
+of the repository. Omit `--check` to regenerate the table.
+
+```sh
+python3 experiments/certified_calculus/gauss/table.py \
+    src/apn_mojo/calculus/_gauss_table.mojo \
+    --max-order 40 --wide-bits 192 --wide-bits 256 --check
+```
 
 **Keep this opt-in.** With a cheap bound on an analytic extension,
 one Gauss panel can replace thousands of Simpson panels at high
