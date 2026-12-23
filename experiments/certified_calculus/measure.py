@@ -104,7 +104,8 @@ def sample(binary, case, target_ns, *, budget=BUDGET):
     number, elapsed, before, peak = map(int, metrics.split())
     if not (number > 0 and elapsed > 0 and peak >= before > 0):
         raise ValueError((case, metrics))
-    monitored = method in ("monitor", "monitor_range", "ellipse_range", "finest_range")
+    monitored = method in ("monitor", "monitor_range", "ellipse_range", "finest_range",
+                           "cost_range", "tight_first_range", "tight_cost_range", "guarded_range")
     verdict = check(case, proof.split(), budget, monitor=monitored)
     return proof, verdict, (number, elapsed, before, peak)
 

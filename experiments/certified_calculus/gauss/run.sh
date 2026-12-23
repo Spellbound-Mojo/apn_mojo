@@ -43,20 +43,24 @@ case "$mode" in
     single) checks=checks; worker=worker; options=() ;;
     panels) checks=panel_checks; worker=panels; options=(--panels) ;;
     fallback) checks=panel_checks; worker=panels; options=(--fallback) ;;
-    selection|retention|plateau|ellipse)
+    selection|retention|plateau|ellipse|policies)
         checks=panel_checks
         worker=panels
         options=(--selection)
         table_dir="$out/dual"
         table_flags=(--max-order 40 --wide-bits 192)
         ;;
-    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse or grids" >&2; exit 1 ;;
+    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse, grids or policies" >&2; exit 1 ;;
 esac
 python3 "$here/table.py" "$table_dir/_gauss_table.mojo" "${table_flags[@]}"
 check_gauss "$checks" "$checks"
-if [[ $mode == retention || $mode == plateau || $mode == ellipse ]]; then
+if [[ $mode == retention || $mode == plateau || $mode == ellipse || $mode == policies ]]; then
     build_gauss limits limits_dual -O3
     build_gauss panels ret_panels -O3
+    if [[ $mode == policies ]]; then
+        PYTHONPATH="$common" python3 "$here/policies.py" "$out" --cpu "$cpu"
+        exit 0
+    fi
     PYTHONPATH="$common" python3 "$here/$mode.py" "$out/limits_dual" "$out/$mode.csv"
     if [[ $mode == ellipse ]]; then
         table_dir="$out/wide256"

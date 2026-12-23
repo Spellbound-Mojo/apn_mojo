@@ -26,14 +26,14 @@ class Counts(NamedTuple):
     promotions: int
 
 
-def inspect(binary, name, goals, *, budget=BUDGET, keep=False, patience=0, lookahead=True, expand=False):
+def inspect(binary, name, goals, *, budget=BUDGET, keep=False, patience=0, lookahead=True, selection=None):
     monitor = patience > 0
-    if expand and not (monitor and lookahead):
+    if selection and not (monitor and lookahead):
         raise ValueError("The ellipse comparison requires the monitored baseline")
     options = ["--retain"] if keep else []
     if monitor:
         flag = "--monitor" if lookahead else "--blind"
-        options = ["--expand" if expand else flag, str(patience)]
+        options = ["--" + selection if selection else flag, str(patience)]
     lines = subprocess.check_output(
         [binary, name, str(budget), *map(str, goals), *options], text=True, timeout=90,
     ).splitlines()
@@ -67,7 +67,7 @@ def inspect(binary, name, goals, *, budget=BUDGET, keep=False, patience=0, looka
                 raise ValueError(f"Inconsistent promotion count in {meta}")
             if not 0 <= upgrades <= min(accepted, expansions) or expansions > certificates // 2:
                 raise ValueError(f"Inconsistent ellipse counts in {meta}")
-            if expansions and not expand:
+            if expansions and not selection:
                 raise ValueError(f"Unexpected expansion in {meta}")
             if not (0 <= retained <= certificates - expansions - accepted
                     and certificates + 4 * accepted + order * retained <= calls):

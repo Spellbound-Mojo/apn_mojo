@@ -33,7 +33,7 @@ selected exponent, either `4n` or `6n`.
 
 ## Spending rule
 
-Set `expand=True` on the experimental `Adaptive` or `RangeAdaptive`
+Set `selection=Selection.first` on the experimental `Adaptive` or `RangeAdaptive`
 rule. The comparison enables [retention](RETENTION.md) and the
 two-sweep [monitor](PLATEAU.md) on both sides.
 

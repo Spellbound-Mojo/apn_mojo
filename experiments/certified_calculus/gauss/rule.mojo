@@ -34,16 +34,38 @@ def _cell_bits(goal: Int) -> Int:
     return table.select_bits(goal + 16)
 
 
+enum Selection:
+    """Compare root orders independently of the truncation coefficient."""
+    case fixed
+    case first
+    case cost
+    case tight_first
+    case tight_cost
+    case guarded
+
+    def tight(self) -> Bool:
+        return self == Self.tight_first or self == Self.tight_cost
+
+    def compare(self) -> Bool:
+        return self == Self.cost or self == Self.tight_cost or self == Self.guarded
+
+
 @fieldwise_init
 struct _Order(ImplicitlyCopyable):
     var n: Int
     var error: Rational
     var fits: Bool
     var log_rho: Int
+    var selection: Selection
+
+    def remainder(self) raises -> Rational:
+        # Guarded selection screens with 50 and applies 5 only to the
+        # analytic remainder. Never shrink rounding or cell uncertainty.
+        return self.error / 10 if self.selection == Selection.guarded else self.error
 
 
 def _choose[certify: Certificate, log_rho: Int = 2](
-    a: Rational, b: Rational, goal: Int, mut work: _Work,
+    a: Rational, b: Rational, goal: Int, mut work: _Work, *, selection: Selection = .fixed,
 ) raises -> Optional[_Order]:
     if not work.available(table.first + 1):
         return None
@@ -67,19 +89,20 @@ def _choose[certify: Certificate, log_rho: Int = 2](
     if proof.value() < 0:
         raise Error("An analytic magnitude bound must be nonnegative.")
 
-    # Johansson (2018), section 2. Include the change of variables h.
-    # This screens orders only. The final radius must also cover rounding.
-    var scale = 50 * h * proof.value()
+    # Johansson (2018), section 2 uses 50. Trefethen (2008), Eq. 4.14
+    # with n nodes gives 64*rho^2 / (15*(rho^2-1)). Check the integer
+    # upper bound for every compiled ellipse. Both bounds include h.
+    comptime assert 64 * rho * rho <= 5 * 15 * (rho * rho - 1)
+    var scale = (5 if selection.tight() else 50) * h * proof.value()
     var n = table.first
     var error: Rational
     while True:
         if not work.available(n):
             return None
         error = scale / Rational(Integer(1) << (decay * n))
-        if error == 0 or _narrow_enough(error, goal):
-            return _Order(n, error^, True, log_rho)
-        if n == table.last:
-            return _Order(n, error^, False, log_rho)
+        var fits = error == 0 or _narrow_enough(error, goal)
+        if fits or n == table.last:
+            return _Order(n, error^, fits, log_rho, selection)
         n += table.stride
 
 
@@ -116,7 +139,7 @@ def _evaluate_order[f: _Evaluator](
     var scaled = ball.multiply(h, total, context=c)
     if not scaled.is_finite():
         return None
-    return ball.add_error(scaled, order.error)
+    return ball.add_error(scaled, order.remainder())
 
 
 def _worth_refining[smooth: Bool](real: Ball, order: _Order, depth: Int, work: _Work) raises -> Bool:
@@ -209,13 +232,13 @@ struct _Adaptive[
     var patience: Int
     var _lookahead: Bool
     var previews: Int
-    var _expand: Bool
+    var _selection: Selection
     var expansions: Int
     var upgrades: Int
 
     def __init__(
         out self, goal: Int, *, keep_wider: Bool = False, patience: Int = 0, lookahead: Bool = True,
-        expand: Bool = False,
+        selection: Selection = .fixed,
     ):
         self.goal = goal
         # Start from the global goal and never demote during this solve.
@@ -231,7 +254,7 @@ struct _Adaptive[
         self.patience = patience
         self._lookahead = lookahead
         self.previews = 0
-        self._expand = expand
+        self._selection = selection
         self.expansions = 0
         self.upgrades = 0
 
@@ -239,12 +262,17 @@ struct _Adaptive[
         mut self, lo: Rational, hi: Rational, depth: Int, mut work: _Work,
     ) raises -> Optional[_Order]:
         var local = self.goal + min(depth, Int.max - self.goal)
-        var original = _choose[Self.certify](lo, hi, local, work)
-        if not self._expand or not original or original.value().fits:
+        var original = _choose[Self.certify](lo, hi, local, work, selection=self._selection)
+        if self._selection == Selection.fixed or not original:
             return original
-        # Reserve two proofs, a real fallback and every node. The first
-        # proof is already charged. Unused calls stay with the tree.
-        var panel_cost = 2 + (4 if Self.smooth else 1) + table.last
+        ref first = original.value()
+        # Only compare successful alternatives at the root. Below it
+        # keep the original spending policy for difficult subintervals.
+        if first.fits and (depth > 0 or not self._selection.compare() or first.n == table.first):
+            return original
+        # Reserve the original nodes and real fallback even if the new
+        # proof is refused. One of the two proofs is already charged.
+        var panel_cost = 2 + (4 if Self.smooth else 1) + first.n
         if not work.available(panel_cost - 1):
             return original
         if depth > 0:
@@ -253,15 +281,19 @@ struct _Adaptive[
             var remaining = work.max_calls - work.calls
             if not (self.retained or self.upgrades) or remaining // (2 * panel_cost) <= depth:
                 return original
-        # Holding M fixed, doubling rho buys two bits per node. This
-        # estimate only controls spending. Always certify the larger box.
-        var optimistic = original.value().error / Rational(Integer(1) << (2 * table.last))
+        # A fit must save at least one order step. Estimate the new
+        # exponent at unchanged M, then require an independent proof.
+        var target = first.n - table.stride if first.fits else first.n
+        var gain = 6 * target - 4 * first.n
+        if gain <= 0:
+            return original
+        var optimistic = first.error / Rational(Integer(1) << gain)
         if not _narrow_enough(optimistic, local):
             return original
         var before = work.calls
-        var larger = _choose[Self.certify, 3](lo, hi, local, work)
+        var larger = _choose[Self.certify, 3](lo, hi, local, work, selection=self._selection)
         self.expansions += work.calls - before
-        if larger and larger.value().fits:
+        if larger and larger.value().fits and larger.value().n <= target:
             return larger
         return original
 
@@ -297,7 +329,7 @@ struct _Adaptive[
         var before = work.calls
         # Look for a newly feasible small box. Repeating a successful
         # larger-box screen cannot detect a rounding floor in the nodes.
-        var preview = _choose[Self.certify](lo, lo + width, local, work)
+        var preview = _choose[Self.certify](lo, lo + width, local, work, selection=self._selection)
         self.previews += work.calls - before
         # A refused certificate says nothing about smaller boxes.
         if preview:

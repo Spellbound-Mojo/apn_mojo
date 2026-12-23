@@ -32,7 +32,7 @@ def limits(folder):
     for name, extra in EXTRA.items():
         goals = sorted(COMMON + extra)
         workers = [inspect(folder / grid / "limits", name, goals, budget=BUDGET,
-                           patience=2, expand=True) for grid in GRIDS]
+                           patience=2, selection="expand") for grid in GRIDS]
         for group in zip(*workers, strict=True):
             base, base_proof, _ = group[0]
             for (grid, widths), (row, proof, counts) in zip(GRIDS.items(), group, strict=True):

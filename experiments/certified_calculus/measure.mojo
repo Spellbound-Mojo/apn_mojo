@@ -64,6 +64,10 @@ enum Method:
     case monitor_range
     case ellipse_range
     case finest_range
+    case cost_range
+    case tight_first_range
+    case tight_cost_range
+    case guarded_range
 
 
 @fieldwise_init

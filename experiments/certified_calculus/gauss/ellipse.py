@@ -34,7 +34,7 @@ def workloads():
 
 def compare(binary, name, goals, budget):
     fixed = inspect(binary, name, goals, budget=budget, patience=2)
-    adaptive = inspect(binary, name, goals, budget=budget, patience=2, expand=True)
+    adaptive = inspect(binary, name, goals, budget=budget, patience=2, selection="expand")
     for (a, x, _), (b, y, counts) in zip(fixed, adaptive, strict=True):
         if a[:4] != b[:4] or a[5] != b[5] or a[3] != 40:
             raise ValueError("Mismatched comparison")
@@ -52,8 +52,8 @@ def compare(binary, name, goals, budget):
 def width_control(binary, wide_binary, output):
     """Vary stored cell width at fixed order, working precision and budget."""
     goals = (155, 187, 188, 189, 192)
-    fixed = inspect(binary, "exp", goals, budget=65535, patience=2, expand=True)
-    wide = inspect(wide_binary, "exp", goals, budget=65535, patience=2, expand=True)
+    fixed = inspect(binary, "exp", goals, budget=65535, patience=2, selection="expand")
+    wide = inspect(wide_binary, "exp", goals, budget=65535, patience=2, selection="expand")
     with output.open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(("case", "method", "goal", "precision", "stop_192", "bits_192",

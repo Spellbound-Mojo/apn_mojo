@@ -1,7 +1,8 @@
 # Adaptive integration in APN and other numerical libraries
 
-Research note, 23 December 2026. The timings below come from existing APN
-experiments. The proposed changes have yet to be benchmarked.
+Research note, 23 December 2026. The timings below come from the original
+APN experiments. The [follow-up comparison](gauss/POLICIES.md) measures
+the proposed order selection and tighter remainder.
 
 **Keep one adaptive tree. Give the experimental Gauss rule a better choice
 of panel cost.** For the integral of exp on [0, 1], APN spent 41 calls

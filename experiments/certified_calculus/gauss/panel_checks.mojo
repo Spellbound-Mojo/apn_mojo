@@ -11,7 +11,7 @@ from limits import _late
 from measure import Callback
 from panels import _delayed, _inflated, _scaled
 from probe import _exponential, _fifth, _fourth_of_fifth
-from rule import Adaptive, Certificate, RangeAdaptive, _Progress, _cell_bits, _choose, _panel
+from rule import Adaptive, Certificate, RangeAdaptive, Selection, _Progress, _cell_bits, _choose, _panel
 from worker import _exp_limit, _fifth_limit
 import _gauss_table as table
 
@@ -266,7 +266,7 @@ def test_monitor_allows_scaled_integrals_to_retry_at_higher_precision() raises:
         for goal in [128, 200]:
             if goal == 200 and table.max_bits < 256:
                 continue
-            var rule = Rule(goal, keep_wider=True, patience=2, expand=True)
+            var rule = Rule(goal, keep_wider=True, patience=2, selection=.first)
             var work = _Work(goal, 4095, None)
             var best = Ball.indeterminate()
             var result = _refine[Rule, True](rule, 0, 1, goal, work, best).value()
@@ -444,7 +444,7 @@ def _refused_expansion[f: Callback, certify: Certificate](exact: Rational) raise
     # On [4, 9] the first rectangle stays positive. The second contains zero.
     var goal = 4 * table.last
     var baseline = RangeAdaptive[f, certify](goal, keep_wider=True)
-    var enlarged = RangeAdaptive[f, certify](goal, keep_wider=True, expand=True)
+    var enlarged = RangeAdaptive[f, certify](goal, keep_wider=True, selection=.first)
     var a = _Work(goal, 128, None)
     var b = _Work(goal, 128, None)
     var samples = _Samples()
@@ -477,14 +477,14 @@ def _poor_expansion[mode: Int](z: ComplexBall, /, *, context: BallContext) raise
 def test_worse_proof_does_not_replace_the_original_and_errors_propagate() raises:
     var goal = 4 * table.last
     var work = _Work(goal, 128, None)
-    var weak = RangeAdaptive[_one, _poor_expansion[0]](goal, expand=True)
+    var weak = RangeAdaptive[_one, _poor_expansion[0]](goal, selection=.first)
     var order = weak._order(0, 1, 0, work).value()
     assert_equal(order.log_rho, 2)
     assert_equal(work.calls, 2)
-    var bad = RangeAdaptive[_one, _poor_expansion[1]](goal, expand=True)
+    var bad = RangeAdaptive[_one, _poor_expansion[1]](goal, selection=.first)
     with assert_raises(contains="nonnegative"):
         _ = bad._order(0, 1, 0, work)
-    var throwing = RangeAdaptive[_one, _poor_expansion[2]](goal, expand=True)
+    var throwing = RangeAdaptive[_one, _poor_expansion[2]](goal, selection=.first)
     with assert_raises(contains="expanded proof failed"):
         _ = throwing._order(0, 1, 0, work)
     assert_equal(work.calls, 6)
@@ -493,8 +493,8 @@ def test_worse_proof_does_not_replace_the_original_and_errors_propagate() raises
 def test_expansion_protects_the_original_node_and_fallback_budget() raises:
     var goal = 4 * table.last
     for budget in range(table.last + 1, table.last + 7):
-        var plain = RangeAdaptive[_fifth, _fifth_limit](goal, keep_wider=True, expand=True)
-        var smooth = Adaptive[_fifth, _fourth_of_fifth, _fifth_limit](goal, keep_wider=True, expand=True)
+        var plain = RangeAdaptive[_fifth, _fifth_limit](goal, keep_wider=True, selection=.first)
+        var smooth = Adaptive[_fifth, _fourth_of_fifth, _fifth_limit](goal, keep_wider=True, selection=.first)
         var a = _integrate(plain, 0, 1, goal, budget, None)
         var b = _integrate(smooth, 0, 1, goal, budget, None)
         _check(a, Rational(1, 6), goal, budget)
@@ -508,14 +508,14 @@ def test_expansion_protects_the_original_node_and_fallback_budget() raises:
 def test_expansion_meets_the_exp_goal_and_honors_a_rounding_floor() raises:
     comptime if table.last == 40 and table.max_bits >= 192:
         comptime Rule = RangeAdaptive[_exponential, _exp_limit]
-        var rule = Rule(155, keep_wider=True, patience=2, expand=True)
+        var rule = Rule(155, keep_wider=True, patience=2, selection=.first)
         var solved = _integrate(rule, 0, 1, 155, 1023, None)
         assert_true(solved.stop() == IntegralStop.goal_met)
         assert_true(solved.enclosure().value().accuracy_bits() >= 155)
         assert_equal(solved.evaluations(), 30)
         assert_equal(rule.attempts, 2)
         assert_equal(rule.upgrades, 1)
-        var limited = Rule(192, keep_wider=True, patience=2, expand=True)
+        var limited = Rule(192, keep_wider=True, patience=2, selection=.first)
         var work = _Work(192, 65535, None)
         var best = Ball.indeterminate()
         var result = _refine[Rule, True](limited, 0, 1, 192, work, best)
@@ -526,6 +526,120 @@ def test_expansion_meets_the_exp_goal_and_honors_a_rounding_floor() raises:
             assert_true(result.value().stop() == IntegralStop.goal_met)
             assert_true(best.accuracy_bits() >= 192 and limited.upgrades == 1)
             assert_equal(work.calls, 38)
+
+
+def test_tighter_coefficient_is_applied_to_both_certificates() raises:
+    var work = _Work(48, 128, None)
+    var small = _choose[_one_box](0, 1, 48, work, selection=.tight_first).value()
+    var large = _choose[_expanded_box, 3](0, 1, 48, work, selection=.tight_first).value()
+    assert_equal(small.error, Rational(5, Integer(1) << (4 * small.n + 1)))
+    assert_equal(large.error, Rational(5, Integer(1) << (6 * large.n + 1)))
+    assert_equal(work.calls, 2)
+
+
+def test_compare_preserves_the_first_fit_on_refusal_or_higher_cost() raises:
+    var costly = RangeAdaptive[_one, _poor_expansion[0]](80, selection=.cost)
+    var work = _Work(80, 128, None)
+    var order = costly._order(0, 1, 0, work).value()
+    assert_true(order.fits and order.n == 24 and order.log_rho == 2)
+    assert_equal(work.calls, 2)
+    var pole = RangeAdaptive[_inverse_square, _inverse_limit](80, selection=.cost)
+    var area = _integrate(pole, 4, 9, 80, 128, None)
+    _check(area, Rational(5, 36), 80, 128)
+    assert_true(area.stop() == IntegralStop.goal_met)
+    assert_true(pole.expansions == 1 and pole.upgrades == 0 and pole.accepted == 1)
+
+
+def test_compare_skips_children_and_unprofitable_orders() raises:
+    var work = _Work(80, 128, None)
+    var child = RangeAdaptive[_one, _unit](80, selection=.cost)
+    var order = child._order(0, 1, 1, work).value()
+    assert_true(order.fits and order.log_rho == 2 and child.expansions == 0)
+    var small = RangeAdaptive[_one, _unit](40, selection=.tight_cost)
+    var cheapest = small._order(0, 1, 0, work).value()
+    assert_true(cheapest.n == 12 and small.expansions == 0)
+    assert_equal(work.calls, 2)
+
+
+def test_compare_reserves_first_fit_and_fallback_before_spending() raises:
+    for budget in range(25, 32):
+        var plain = RangeAdaptive[_exponential, _exp_limit](80, selection=.cost)
+        var smooth = Adaptive[_exponential, _exponential, _exp_limit](80, selection=.cost)
+        var a = _integrate(plain, 0, 1, 80, budget, None)
+        var b = _integrate(smooth, 0, 1, 80, budget, None)
+        assert_true(a.stop() == IntegralStop.goal_met and b.stop() == IntegralStop.goal_met)
+        assert_equal(a.evaluations(), 18 if budget >= 27 else 25)
+        assert_equal(b.evaluations(), 18 if budget >= 30 else 25)
+        assert_equal(plain.upgrades, Int(budget >= 27))
+        assert_equal(smooth.upgrades, Int(budget >= 30))
+
+
+def test_tighter_bound_needs_cost_comparison_at_155_bits() raises:
+    comptime if table.last == 40 and table.max_bits >= 192:
+        for choice in [Selection.first, Selection.cost, Selection.tight_first, Selection.tight_cost, Selection.guarded]:
+            var rule = RangeAdaptive[_exponential, _exp_limit](155, selection=choice)
+            var result = _integrate(rule, 0, 1, 155, 128, None)
+            assert_true(result.stop() == IntegralStop.goal_met)
+            assert_equal(result.evaluations(), 41 if choice == Selection.tight_first else 30)
+            assert_equal(rule.upgrades, Int(choice != Selection.tight_first))
+            assert_equal(rule.accepted, 1)
+
+
+def _tent(x: Ball, /, *, context: BallContext) raises -> Ball:
+    var d = ball.abs(ball.subtract(x, Rational(1, 2), context=context), context=context)
+    return ball.maximum(0, ball.fma(-200, d, 1, context=context), context=context)
+
+
+def _centered(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.fma(2, x, -1, context=context)
+
+
+def _centered_limit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    var x = _centered(z.real(), context=context)
+    return x.magnitude_upper().to_rational_exact() + 2 * z.imag().magnitude_upper().to_rational_exact()
+
+
+def test_cancellation_and_hidden_peak_use_the_complete_enclosure() raises:
+    for choice in [Selection.first, Selection.cost, Selection.tight_first, Selection.tight_cost, Selection.guarded]:
+        var odd = RangeAdaptive[_centered, _centered_limit](80, selection=choice)
+        var zero = _integrate(odd, 0, 1, 80, 64, None)
+        _check(zero, Rational(0), 80, 64)
+        assert_true(zero.stop() == IntegralStop.goal_met)
+        # All 24 samples of the whole/half eight-node estimator miss this
+        # peak. A refused analytic proof must leave real coverage intact.
+        var peak = RangeAdaptive[_tent, _reject](16, selection=choice)
+        var early = _integrate(peak, 0, 1, 16, 24, None)
+        _check(early, Rational(1, 200), 16, 24)
+        assert_true(early.stop() == IntegralStop.evaluation_limit and peak.accepted == 0)
+
+
+def test_guarded_orders_keep_scheduling_margin_separate_from_remainder() raises:
+    var work = _Work(44, 64, None)
+    var cost = _choose[_unit](0, 1, 44, work, selection=.cost).value()
+    var guarded = _choose[_unit](0, 1, 44, work, selection=.guarded).value()
+    var tight = _choose[_unit](0, 1, 44, work, selection=.tight_cost).value()
+    assert_equal(cost.n, 16)
+    assert_equal(tight.n, 12)
+    assert_equal(guarded.n, cost.n)
+    assert_equal(guarded.error, cost.error)
+    assert_equal(10 * guarded.remainder(), cost.remainder())
+    assert_equal(tight.remainder(), tight.error)
+
+
+def test_guarded_selection_preserves_short_cover_and_precision_retry() raises:
+    comptime if table.last == 40 and table.max_bits == 192:
+        var pole = RangeAdaptive[_inverse_square, _inverse_limit](
+            136, keep_wider=True, patience=2, selection=.guarded,
+        )
+        var area = _integrate(pole, Rational(1, 256), 1, 136, 41, None)
+        _check(area, Rational(255), 136, 41)
+        comptime Scaled = RangeAdaptive[_scaled, _inflated[32]]
+        var scaled = Scaled(123, keep_wider=True, patience=2, selection=.guarded)
+        var work = _Work(123, 96, None)
+        var best = Ball.indeterminate()
+        var result = _refine[Scaled, True](scaled, 0, 1, 123, work, best).value()
+        assert_true(result.stop() == IntegralStop.goal_met and result.precision() > 139)
+        assert_true(result.evaluations() <= 96)
 
 
 def main() raises:

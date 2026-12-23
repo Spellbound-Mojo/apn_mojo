@@ -8,7 +8,7 @@ from probe import _exponential
 from measure import Callback, Job, Method, Outcome, _measure, _time_case
 from cases import _inverse_fourth, _inverse_limit, _inverse_square, _sqrt, _sqrt_box, _sqrt_fourth
 from worker import _exp_limit
-from rule import Adaptive, Certificate, RangeAdaptive, attempt
+from rule import Adaptive, Certificate, RangeAdaptive, Selection, attempt
 import _gauss_table as table
 
 
@@ -81,11 +81,21 @@ def _adaptive[f: Callback, d: Callback, certify: Certificate, backoff: Bool](job
 
 @no_inline
 def _gauss_range[f: Callback, certify: Certificate](job: Job) raises -> Outcome:
-    var expand = job.method == Method.ellipse_range or job.method == Method.finest_range
-    var monitor = expand or job.method == Method.monitor_range
+    var selection = Selection.fixed
+    if job.method == Method.ellipse_range or job.method == Method.finest_range:
+        selection = .first
+    elif job.method == Method.cost_range:
+        selection = .cost
+    elif job.method == Method.tight_first_range:
+        selection = .tight_first
+    elif job.method == Method.tight_cost_range:
+        selection = .tight_cost
+    elif job.method == Method.guarded_range:
+        selection = .guarded
+    var monitor = selection != Selection.fixed or job.method == Method.monitor_range
     var rule = RangeAdaptive[f, certify](
         job.goal, keep_wider=monitor or job.method == Method.retain_range, patience=2 if monitor else 0,
-        expand=expand,
+        selection=selection,
     )
     if job.method == Method.finest_range:
         rule.cell_bits = table.max_bits
@@ -96,6 +106,8 @@ def _uses_range(method: Method) -> Bool:
     return (
         method == Method.gauss_range or method == Method.retain_range
         or method == Method.monitor_range or method == Method.ellipse_range or method == Method.finest_range
+        or method == Method.cost_range or method == Method.tight_first_range or method == Method.tight_cost_range
+        or method == Method.guarded_range
     )
 
 
@@ -135,6 +147,14 @@ def main() raises:
         method = .monitor_range
     elif args[2] == "ellipse_range":
         method = .ellipse_range
+    elif args[2] == "cost_range":
+        method = .cost_range
+    elif args[2] == "tight_first_range":
+        method = .tight_first_range
+    elif args[2] == "tight_cost_range":
+        method = .tight_cost_range
+    elif args[2] == "guarded_range":
+        method = .guarded_range
     elif args[2] == "finest_range":
         method = .finest_range
     elif args[2] == "range" and args[1] == "endpoint":
