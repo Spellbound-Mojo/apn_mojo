@@ -184,6 +184,10 @@ trait _PanelRule:
         """Allow a monitored solve to return its best cover between splits."""
         return False
 
+    def on_goal(mut self, nodes: List[_Panel]):
+        """Inspect the final tree once after a nonempty solve reaches its goal."""
+        pass
+
     def area(
         mut self, lo: Rational, hi: Rational, depth: Int, indices: Tuple[Int, Int, Int],
         mut samples: _Samples, mut work: _Work,
@@ -419,6 +423,7 @@ def _refine[R: _PanelRule, monitor: Bool](
             if _tighter(nodes[0].area, best):
                 best = nodes[0].area
             if best.is_finite() and best.accuracy_bits() >= goal:
+                rule.on_goal(nodes)
                 return IntegralResult(_coverage=.bounded(best), _stop=.goal_met, _work=work)
             if not work.available():
                 if best.is_finite():

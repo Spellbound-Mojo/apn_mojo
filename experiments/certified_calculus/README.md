@@ -390,6 +390,10 @@ For the sanitizer build, replace `-O2` with `-O1 --sanitize=address`.
     removes a known inverse square-root weight on the unit interval.
     The [worked example](../../docs/examples/integrate_endpoint.mojo)
     uses only public operations.
+19. **Reusing partitions, prototyped.** The [paired comparison](PARTITIONS.md)
+    reuses exact cuts for related integrals while recomputing all
+    function values and bounds. An unrelated control shows the cost
+    of starting with too many panels.
 
 ## Checking endpoint substitutions
 

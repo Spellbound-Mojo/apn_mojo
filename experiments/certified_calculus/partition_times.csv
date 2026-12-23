@@ -1,0 +1,5 @@
+case,bits,panels,fresh_calls,seeded_calls,fresh_us,seeded_us,q1_speedup,median_speedup,q3_speedup
+fifth,20,8,32,25,37.416,23.799,1.519,1.57,1.586
+fifth,32,53,212,160,274.901,160.68,1.731,1.74,1.753
+constant,32,53,4,160,2.31,116.18,0.019,0.02,0.02
+pole,12,65,299,196,428.138,243.718,1.742,1.772,1.792
