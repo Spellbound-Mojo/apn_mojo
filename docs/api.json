@@ -29623,6 +29623,13 @@
        "name": "context",
        "type": "Optional[BallContext]",
        "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Strictly increasing exact points inside `(a, b)`.\n    All pieces share one evaluation budget and radius goal.",
+       "name": "breakpoints",
+       "type": "List[Rational]",
+       "variadic": false
       }
      ],
      "description": "The function must be integrable on the closed interval. Each callback\nmust enclose its values everywhere on the argument ball. Return an\nindeterminate ball if the domain cannot be enclosed. The range rule\nmultiplies each panel's exact width by its function enclosure.",
@@ -29637,12 +29644,12 @@
       }
      ],
      "raises": true,
-     "raises_doc": "For invalid endpoints, goals or budgets, checked arithmetic failures\nor errors raised by the callback.",
+     "raises_doc": "For invalid endpoints, breakpoints, goals or budgets, checked arithmetic failures\nor errors raised by the callback.",
      "returns": {
       "doc": "An IntegralResult with a complete bound or the first missing\ninterval, the stopping reason and the work used.",
       "type": "IntegralResult"
      },
-     "signature": "def integrate[f: _Evaluator](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None,) raises -> IntegralResult",
+     "signature": "def integrate[f: _Evaluator](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),) raises -> IntegralResult",
      "summary": "Enclose a real integral by adaptively subdividing the interval."
     },
     {
@@ -29681,9 +29688,16 @@
        "name": "context",
        "type": "Optional[BallContext]",
        "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Strictly increasing exact points inside `(a, b)`.\n    All pieces share one evaluation budget and radius goal.",
+       "name": "breakpoints",
+       "type": "List[Rational]",
+       "variadic": false
       }
      ],
-     "description": "The function must have four continuous derivatives on the interval.\nThe solver reuses shared point samples at the same precision. It tries\nthe range rule if a required enclosure is nonfinite or too few calls\nremain for a full Simpson panel.",
+     "description": "The function must have four continuous derivatives on each closed\npiece, allowing one-sided derivatives at its ends. Adjacent pieces\nmust agree on the function value at their shared endpoint.\nThe solver reuses shared point samples at the same precision. It tries\nthe range rule if a required enclosure is nonfinite or too few calls\nremain for a full Simpson panel.",
      "error": "Error",
      "parameters": [
       {
@@ -29707,7 +29721,7 @@
       "doc": "An IntegralResult retaining the best complete bound found.",
       "type": "IntegralResult"
      },
-     "signature": "def integrate[f: _Evaluator, fourth: _Evaluator](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None,) raises -> IntegralResult",
+     "signature": "def integrate[f: _Evaluator, fourth: _Evaluator](a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),) raises -> IntegralResult",
      "summary": "Use Simpson's rule with a signed fourth-derivative remainder."
     }
    ],

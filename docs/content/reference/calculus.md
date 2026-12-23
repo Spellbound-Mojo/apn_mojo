@@ -83,7 +83,7 @@ Choose the rule based on what you know about the integrand.
 | Call | What you must establish | How the solver bounds one panel |
 |---|---|---|
 | `integrate[f]` | The function is integrable on the closed interval. | Multiply the exact panel width by an enclosure of the function over the whole panel. |
-| `integrate[f, fourth]` | The function has four continuous derivatives. The second callback encloses the fourth derivative on every argument ball. | Apply Simpson's rule with a signed remainder. For full width `H`, subtract the fourth derivative enclosure times `H⁵/2880`. |
+| `integrate[f, fourth]` | Each piece has four continuous derivatives, with one-sided derivatives at its endpoints. The second callback encloses the fourth derivative on every argument ball. | Apply Simpson's rule with a signed remainder. For full width `H`, subtract the fourth derivative enclosure times `H⁵/2880`. |
 
 The solver bisects uncovered panels first, then the panel with the
 largest error radius. Adjacent Simpson panels share samples at the same
@@ -98,6 +98,23 @@ on the requested accuracy. A budget limit can leave a wider, valid
 `enclosure()` returns `None` and `unresolved_panel()` gives the exact
 endpoints of the leftmost gap. This can happen when an argument ball
 extends outside the domain, even for an integrable function.
+
+### Split at a known kink
+
+Pass `breakpoints` as a strictly increasing list of exact `Rational`
+values inside the interval. The solver starts with one panel per piece
+and shares the call limit and absolute radius goal across all pieces.
+For example, repeated halving of [0, 1] can never land exactly on 1/3.
+Splitting there makes both pieces of `abs(x − 1/3)` linear. Their fourth
+derivatives are zero and the exact integral is 5/18.
+
+<!-- example: docs/examples/integrate_breakpoints.mojo -->
+
+For Simpson's rule the pieces must agree on their shared endpoint value.
+Enclose the fourth derivatives of all pieces touched by the argument
+ball, including their one-sided limits. At a jump use `integrate[f]`
+and enclose all values on each argument ball. A breakpoint does not
+prevent a rounded ball from extending across the boundary.
 
 ## Write a reliable callback
 

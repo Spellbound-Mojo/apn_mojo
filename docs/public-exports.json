@@ -5392,12 +5392,12 @@
       "kind": "function",
       "overloads": [
         {
-          "signature": "def integrate[f: _Evaluator]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, ) raises -> IntegralResult:",
-          "sha256": "8a4893fdca4aa26e0ce8a55412a167251fd45b2aa3ac5380728d2666326c2018"
+          "signature": "def integrate[f: _Evaluator]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](), ) raises -> IntegralResult:",
+          "sha256": "5bbd3ca12d80c0f0a31618e0e171dc89811517e29e737b73cde913838cc6b752"
         },
         {
-          "signature": "def integrate[f: _Evaluator, fourth: _Evaluator]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, ) raises -> IntegralResult:",
-          "sha256": "3f251e7bc3003c82e3cc03e73f18ccdb71d3efe7e6ffbce7b65adcae9040b593"
+          "signature": "def integrate[f: _Evaluator, fourth: _Evaluator]( a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int, context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](), ) raises -> IntegralResult:",
+          "sha256": "7bf97d397b588eb41dd668866e3ffe2de68909b795ad2dc03d6849849ea92bdc"
         }
       ],
       "provider": "calculus/integration"

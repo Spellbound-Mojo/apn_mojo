@@ -363,5 +363,108 @@ def test_exponential_against_rational_series() raises:
     assert_true(result.evaluations() <= 512)
 
 
+def _kink(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.abs(ball.subtract(x, Rational(1, 3), context=context), context=context)
+
+
+def test_breakpoints_validate_before_sampling() raises:
+    for cut in [Rational(-1), Rational(0), Rational(1), Rational(2)]:
+        with assert_raises(contains="strictly increasing"):
+            _ = integrate[_fail](0, 1, abs_bits=12, max_evaluations=8, breakpoints=[cut])
+    for cut in [Rational(1, 3), Rational(1, 2)]:
+        with assert_raises(contains="strictly increasing"):
+            _ = integrate[_fail, _fail](
+                0, 1, abs_bits=16, max_evaluations=8, breakpoints=[Rational(1, 2), cut],
+            )
+    with assert_raises(contains="strictly increasing"):
+        _ = integrate[_fail](0, 0, abs_bits=1, max_evaluations=1, breakpoints=[Rational(0)])
+    _check(integrate[_fail](0, 0, abs_bits=24, max_evaluations=1, breakpoints=[]), 0, 24)
+
+
+def test_exact_breakpoints_share_one_budget_and_endpoint() raises:
+    # Each linear piece has a zero fourth derivative, including the
+    # one-sided limits. Only the function value is shared at the kink.
+    var cuts: List[Rational] = [Rational(1, 3)]
+    var result = integrate[_kink, _zero](0, 1, abs_bits=60, max_evaluations=7, breakpoints=cuts)
+    _check(result, Rational(5, 18), 60)
+    assert_equal(result.evaluations(), 7)
+    for budget in range(2, 7):
+        var early = integrate[_kink, _zero](0, 1, abs_bits=60, max_evaluations=budget, breakpoints=cuts)
+        assert_true(early.stop() == IntegralStop.evaluation_limit)
+        assert_equal(early.evaluations(), budget)
+        assert_true(ball.contains(early.enclosure().value(), Rational(5, 18)))
+    assert_equal(cuts[0], Rational(1, 3))
+
+
+def test_breakpoint_gap_is_the_first_unevaluated_piece() raises:
+    var cuts: List[Rational] = [Rational(1, 7), Rational(2, 7), Rational(4, 7), Rational(5, 7)]
+    for budget in range(1, 5):
+        var result = integrate[_one](0, 1, abs_bits=32, max_evaluations=budget, breakpoints=cuts)
+        assert_true(not result.enclosure() and result.stop() == IntegralStop.evaluation_limit)
+        assert_equal(result.evaluations(), budget)
+        var lo, hi = result.unresolved_panel().value()
+        assert_equal(lo, cuts[budget - 1])
+        assert_equal(hi, cuts[budget] if budget < 4 else Rational(1))
+    _check(integrate[_one](0, 1, abs_bits=32, max_evaluations=5, breakpoints=cuts), 1, 32)
+
+
+def _quarter_only(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.radius() > Rational(1, 8):
+        return Ball.indeterminate()
+    return _one(x, context=context)
+
+
+def test_unequal_pieces_refine_the_widest_gap_first() raises:
+    # The middle and last pieces both start unresolved. The middle
+    # piece is deeper in the tree but wider, so it must be split first.
+    var cuts: List[Rational] = [Rational(1, 16), Rational(9, 16)]
+    var partial = integrate[_quarter_only](0, 1, abs_bits=24, max_evaluations=5, breakpoints=cuts)
+    var lo, hi = partial.unresolved_panel().value()
+    assert_equal(lo, Rational(9, 16))
+    assert_equal(hi, Rational(1))
+    var result = integrate[_quarter_only](0, 1, abs_bits=24, max_evaluations=7, breakpoints=cuts)
+    _check(result, 1, 24)
+    assert_equal(result.evaluations(), 7)
+
+
+def _tent(x: Ball, /, *, context: BallContext) raises -> Ball:
+    var d = ball.abs(ball.subtract(x, Rational(1, 2), context=context), context=context)
+    return ball.maximum(0, ball.fma(-200, d, 1, context=context), context=context)
+
+
+def test_breakpoints_expose_a_narrow_triangular_peak() raises:
+    var result = integrate[_tent, _zero](
+        0, 1, breakpoints=[Rational(99, 200), Rational(1, 2), Rational(101, 200)],
+        abs_bits=64, max_evaluations=13,
+    )
+    _check(result, Rational(1, 200), 64)
+    assert_equal(result.evaluations(), 13)
+
+
+def test_many_breakpoints_preserve_samples_across_pages_and_subdivision() raises:
+    var cuts = List[Rational]()
+    for i in range(1, 70):
+        cuts.append(Rational(i, 71))
+    var exact = integrate[_linear, _zero](0, 1, abs_bits=48, max_evaluations=211, breakpoints=cuts)
+    _check(exact, Rational(1, 2), 48)
+    assert_equal(exact.evaluations(), 211)
+    var refined = integrate[_fifth, _fourth_of_fifth](
+        0, 1, abs_bits=36, max_evaluations=2048, breakpoints=cuts,
+    )
+    _check(refined, Rational(1, 6), 36)
+    assert_true(refined.evaluations() > 211)
+
+
+def test_breakpoint_retries_and_user_exceptions() raises:
+    var cuts: List[Rational] = [Rational(1, 3), Rational(1, 2)]
+    var result = integrate[_third, _zero](
+        0, 1, abs_bits=40, max_evaluations=256, context=BallContext(8, max_precision=64), breakpoints=cuts,
+    )
+    _check(result, Rational(1, 3), 40)
+    assert_true(result.precision() == 64)
+    with assert_raises(contains="failed integral callback"):
+        _ = integrate[_fail](0, 1, abs_bits=32, max_evaluations=100, breakpoints=cuts)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

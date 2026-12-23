@@ -106,9 +106,9 @@ struct _SamplePage(Movable):
 struct _Samples:
     """Point values for one integrand and one working precision.
 
-    Slots 0 and 1 are the input endpoints. Every panel introduces a
-    distinct exact midpoint, even if the ball arguments round together.
-    Slot i + 2 belongs to panel i and can be reused by either subtree.
+    Slots 0 and 1 are the input endpoints. Slot i + 2 holds panel i's
+    split point, either an initial breakpoint or an adaptive midpoint.
+    Both children can reuse it even if other exact points round to it.
     Range fallbacks can leave whole pages empty.
     """
     comptime page_size = 64
@@ -229,7 +229,7 @@ struct _Panel(ImplicitlyCopyable):
 def _prefer(left: _Panel, right: _Panel) raises -> Bool:
     """Missing panels first by width, then largest radius, with ties to the left."""
     if not left.area.is_finite():
-        return right.area.is_finite() or left.depth <= right.depth
+        return right.area.is_finite() or left.hi - left.lo >= right.hi - right.lo
     return right.area.is_finite() and left.area.radius() >= right.area.radius()
 
 
@@ -253,21 +253,25 @@ def _retry_precision(nodes: List[_Panel], work: _Work, goal: Int) -> Bool:
     )
 
 
+def _combine(mut nodes: List[_Panel], i: Int, context: BallContext) raises:
+    var left = nodes[i].left
+    var right = left + 1
+    var first = nodes[left].candidate
+    var second = nodes[right].candidate
+    var chosen = first if _prefer(nodes[first], nodes[second]) else second
+    nodes[i].candidate = chosen
+    if nodes[left].area.is_finite() and nodes[right].area.is_finite():
+        var total = add(nodes[left].area, nodes[right].area, context=context)
+        if _tighter(total, nodes[i].area):
+            nodes[i].area = total^
+
+
 def _update(mut nodes: List[_Panel], start: Int, context: BallContext) raises:
     # The same path updates both the sum and the priority of the next
     # split. Never subtract an old uncertain panel from a running sum.
     var i = start
     while True:
-        var left = nodes[i].left
-        var right = left + 1
-        var first = nodes[left].candidate
-        var second = nodes[right].candidate
-        var chosen = first if _prefer(nodes[first], nodes[second]) else second
-        nodes[i].candidate = chosen
-        if nodes[left].area.is_finite() and nodes[right].area.is_finite():
-            var total = add(nodes[left].area, nodes[right].area, context=context)
-            if _tighter(total, nodes[i].area):
-                nodes[i].area = total^
+        _combine(nodes, i, context)
         if i == 0:
             return
         i = nodes[i].parent
@@ -294,7 +298,7 @@ def _initial_cover[R: _PanelRule](
 def _endpoint_slot(nodes: List[_Panel], panel: Int, left: Bool) -> Int:
     # A left child inherits the parent's left endpoint and a right
     # child inherits its right endpoint. The other end is the parent's
-    # midpoint. Follow only the inherited end up to its original slot.
+    # split point. Follow the inherited end up to its original slot.
     var i = panel
     while i != 0:
         var parent = nodes[i].parent
@@ -303,6 +307,60 @@ def _endpoint_slot(nodes: List[_Panel], panel: Int, left: Bool) -> Int:
             return parent + 2
         i = parent
     return Int(not left)
+
+
+def _children(mut nodes: List[_Panel], i: Int, cut: Rational, var left: Ball, var right: Ball):
+    var index = len(nodes)
+    var depth = nodes[i].depth + 1
+    var lo = nodes[i].lo
+    var hi = nodes[i].hi
+    nodes[i].left = index
+    nodes.append(_Panel(lo, cut, left^, depth, i, 0, index))
+    nodes.append(_Panel(cut, hi, right^, depth, i, 0, index + 1))
+
+
+def _partition[R: _PanelRule](
+    a: Rational, b: Rational, cuts: List[Rational], mut rule: R, mut samples: _Samples, mut work: _Work,
+) raises -> List[_Panel]:
+    """Seed one balanced tree, evaluating only pieces between consecutive cuts."""
+    if len(cuts) == 0:
+        return _initial_cover(a, b, rule, samples, work)
+
+    var nodes = List[_Panel]()
+    nodes.append(_Panel(a, b, Ball.indeterminate(), 0, 0, 0, 0))
+    # Each stack entry owns a half-open range of cut indices. Visit leaves
+    # from left to right so an exhausted budget has a deterministic gap.
+    var pending: List[Tuple[Int, Int, Int]] = [(0, 0, len(cuts))]
+    while len(pending) > 0:
+        var i, start, stop = pending.pop()
+        if start < stop:
+            var middle = start + (stop - start) // 2
+            var index = len(nodes)
+            _children(nodes, i, cuts[middle], Ball.indeterminate(), Ball.indeterminate())
+            pending.append((index + 1, middle + 1, stop))
+            pending.append((index, start, middle))
+        elif work.available():
+            var left = 0
+            var right = 1
+            comptime if R.uses_points:
+                left = _endpoint_slot(nodes, i, True)
+                right = _endpoint_slot(nodes, i, False)
+            # Reserve one range evaluation per remaining piece where
+            # possible. A Simpson attempt must not starve later leaves.
+            var cap = work.max_calls
+            work.max_calls = max(work.calls + 1, cap - (len(cuts) - start))
+            var area = rule.area(
+                nodes[i].lo, nodes[i].hi, nodes[i].depth, (left, i + 2, right), samples, work,
+            )
+            work.max_calls = cap
+            nodes[i].area = area^
+    # A parent always precedes its children. Combine once per internal
+    # node, including gaps, before global refinement resumes.
+    var context = work.context()
+    for i in range(len(nodes) - 1, -1, -1):
+        if nodes[i].left:
+            _combine(nodes, i, context)
+    return nodes^
 
 
 def _split[R: _PanelRule](
@@ -323,26 +381,31 @@ def _split[R: _PanelRule](
     var first = index + 2
     var left = rule.area(lo, mid, depth, (lo_slot, first, shared), samples, work)
     var right = rule.area(mid, hi, depth, (shared, first + 1, hi_slot), samples, work)
-    nodes[i].left = index
-    nodes.append(_Panel(lo, mid, left^, depth, i, 0, index))
-    nodes.append(_Panel(mid, hi, right^, depth, i, 0, index + 1))
+    _children(nodes, i, mid, left^, right^)
     _update(nodes, i, work.context())
 
 
 def _integrate[R: _PanelRule](
     mut rule: R, a: Rational, b: Rational, goal: Int, max_evaluations: Int, context: Optional[BallContext],
+    breakpoints: List[Rational] = List[Rational](),
 ) raises -> IntegralResult:
     var work = _Work(goal, max_evaluations, context)
     var best = Ball.indeterminate()
-    return _refine[R, False](rule, a, b, goal, work, best).value()
+    return _refine[R, False](rule, a, b, goal, work, best, breakpoints).value()
 
 
 def _refine[R: _PanelRule, monitor: Bool](
     mut rule: R, a: Rational, b: Rational, goal: Int, mut work: _Work, mut best: Ball,
+    breakpoints: List[Rational] = List[Rational](),
 ) raises -> Optional[IntegralResult]:
     """None means a private monitor stopped with a complete bound in best."""
     if a > b:
         raise Error("Choose ordered endpoints for integrate.")
+    var lower = a
+    for point in breakpoints:
+        if point <= lower or point >= b:
+            raise Error("Choose strictly increasing breakpoints inside the integration interval.")
+        lower = point
     if a == b:
         return IntegralResult(_coverage=.bounded(Ball(0)), _stop=.goal_met, _work=work)
 
@@ -350,8 +413,8 @@ def _refine[R: _PanelRule, monitor: Bool](
         # Rebuild the cover at a new precision so no low-precision samples
         # or sums can limit the retry. Keep the last complete certificate.
         var samples = _Samples()
-        var nodes = _initial_cover(a, b, rule, samples, work)
-        var splits_before_retry = 2
+        var nodes = _partition(a, b, breakpoints, rule, samples, work)
+        var splits_before_retry = max(2, len(breakpoints) + 1)
         while True:
             if _tighter(nodes[0].area, best):
                 best = nodes[0].area
@@ -384,7 +447,7 @@ def _refine[R: _PanelRule, monitor: Bool](
 
 def integrate[f: _Evaluator](
     a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
-    context: Optional[BallContext] = None,
+    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
 ) raises -> IntegralResult:
     """Enclose a real integral by adaptively subdividing the interval.
 
@@ -408,26 +471,30 @@ def integrate[f: _Evaluator](
             default is `max(32, abs_bits + 16)` bits, capped by any explicit
             limit. If refinement stalls, precision doubles up to that
             limit or the default `max(8*p, p + 4096)` for starting bits `p`.
+        breakpoints: Strictly increasing exact points inside `(a, b)`.
+            All pieces share one evaluation budget and radius goal.
 
     Returns:
         An IntegralResult with a complete bound or the first missing
         interval, the stopping reason and the work used.
 
     Raises:
-        For invalid endpoints, goals or budgets, checked arithmetic failures
+        For invalid endpoints, breakpoints, goals or budgets, checked arithmetic failures
         or errors raised by the callback.
     """
     var rule = _RealRule[f, f, False]()
-    return _integrate(rule, a, b, abs_bits, max_evaluations, context)
+    return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)
 
 
 def integrate[f: _Evaluator, fourth: _Evaluator](
     a: Rational, b: Rational, *, abs_bits: Int, max_evaluations: Int,
-    context: Optional[BallContext] = None,
+    context: Optional[BallContext] = None, breakpoints: List[Rational] = List[Rational](),
 ) raises -> IntegralResult:
     """Use Simpson's rule with a signed fourth-derivative remainder.
 
-    The function must have four continuous derivatives on the interval.
+    The function must have four continuous derivatives on each closed
+    piece, allowing one-sided derivatives at its ends. Adjacent pieces
+    must agree on the function value at their shared endpoint.
     The solver reuses shared point samples at the same precision. It tries
     the range rule if a required enclosure is nonfinite or too few calls
     remain for a full Simpson panel.
@@ -443,6 +510,8 @@ def integrate[f: _Evaluator, fourth: _Evaluator](
         abs_bits: Nonnegative absolute radius goal in bits.
         max_evaluations: Positive limit counting both callbacks.
         context: Starting and maximum precision as for the range rule.
+        breakpoints: Strictly increasing exact points inside `(a, b)`.
+            All pieces share one evaluation budget and radius goal.
 
     Returns:
         An IntegralResult retaining the best complete bound found.
@@ -451,4 +520,4 @@ def integrate[f: _Evaluator, fourth: _Evaluator](
         For invalid arguments, checked arithmetic failures or callback errors.
     """
     var rule = _RealRule[f, fourth, True]()
-    return _integrate(rule, a, b, abs_bits, max_evaluations, context)
+    return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)
