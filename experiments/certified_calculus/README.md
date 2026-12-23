@@ -1,6 +1,6 @@
 # Certified real integration and root finding
 
-**Implementation status, 2026-12-22.** The [shared evaluator](../../src/apn_mojo/calculus/_evaluation.mojo)
+**Implementation status, 2026-12-23.** The [shared evaluator](../../src/apn_mojo/calculus/_evaluation.mojo)
 supports both [bracketed roots](../../src/apn_mojo/calculus/roots.mojo)
 and [adaptive integration](../../src/apn_mojo/calculus/integration.mojo).
 [The probe](probe.mojo) calls both public solvers in `apn_mojo.calculus`.
@@ -377,3 +377,36 @@ For the sanitizer build, replace `-O2` with `-O1 --sanitize=address`.
 14. **Higher-precision tables, compared.** The [grid comparison](gauss/GRIDS.md)
     measures when 256-bit cells recover missed goals, what a middle
     grid costs and how much work is spent switching grids.
+15. **Order and remainder, compared.** The [selection study](gauss/POLICIES.md)
+    separates the scheduling margin from the certified remainder. The
+    [promotion study](gauss/PROMOTION.md) delays wider cells when the
+    scaling of a root panel permits it.
+16. **Exact breakpoints, implemented.** Both public overloads accept a
+    list of rational cuts under one budget and global radius goal.
+    See the [piecewise linear example](../../docs/examples/integrate_breakpoints.mojo).
+17. **Mapped nodes, prototyped.** The [node and solver timings](gauss/NODES.md)
+    support opt-in mapping for expensive functions on larger panels.
+18. **Endpoint substitutions, prototyped.** The [adapter](substitution.mojo)
+    removes a known inverse square-root weight on the unit interval.
+    The [worked example](../../docs/examples/integrate_endpoint.mojo)
+    uses only public operations.
+
+## Checking endpoint substitutions
+
+For a continuous factor `g`, substitute `x = t²` in the integral of
+`g(x)/sqrt(x)` from ε to 1, then take ε down to zero. The omitted
+part in the new coordinate has magnitude at most `2 sqrt(ε) max |g|`
+and tends to zero. The transformed callback evaluates `2g(t²)` over
+the whole interval, including zero. For the right endpoint use
+`2g(1 − t²)` after reversing the limits. No tail is discarded.
+The adapter takes only the regular factor. A derivative bound, when
+available, must apply to the transformed integrand.
+
+The checks cover both orientations, an unresolved factor, a one-call
+range enclosure, two four-call Simpson integrals and π/2 from the
+factor `1/(1+x)`. The derivative bound in the last check follows from
+the partial fractions of `2/(1+t²)`. Run them from the repository root.
+
+```sh
+pixi run --locked mojo run --fp-mode=contract=off -I src experiments/certified_calculus/substitution.mojo
+```

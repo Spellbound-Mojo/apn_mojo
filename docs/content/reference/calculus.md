@@ -116,6 +116,25 @@ ball, including their one-sided limits. At a jump use `integrate[f]`
 and enclose all values on each argument ball. A breakpoint does not
 prevent a rounded ball from extending across the boundary.
 
+### Remove a square-root singularity
+
+For a continuous factor `g` on [0, 1], the integral of `g(x)/sqrt(x)`
+converges even though the expression can be undefined at zero.
+Set `x = t²` and simplify the product with `dx = 2t dt` before writing
+the callback. The new integrand `2g(t²)` has the finite value `2g(0)`
+at zero. For `g(x)/sqrt(1 − x)`, set `x = 1 − t²` and reverse the
+limits to obtain `2g(1 − t²)` on [0, 1].
+
+Here `g(x) = 1 + x`, so the transformed integrand is quadratic.
+The fourth derivative you supply must bound the derivative **after**
+substitution. Use the range rule if you only know continuity.
+
+<!-- example: docs/examples/integrate_endpoint.mojo -->
+
+This argument depends on the known weight and the continuous factor.
+Check that the substitution accounts for the full interval and that
+your callback encloses the continuous extension on rounded inputs.
+
 ## Write a reliable callback
 
 - Use the same real function for every evaluation. Enclose
