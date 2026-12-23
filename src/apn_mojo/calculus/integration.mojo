@@ -180,6 +180,10 @@ trait _PanelRule:
     """Bound one entire panel. The tree owns the sample cache and budget."""
     comptime uses_points: Bool
 
+    def begin_precision(mut self):
+        """Start a new tree, including when cuts replace the root evaluation."""
+        pass
+
     def should_stop(mut self, area: Ball, next_panel: _Panel, leaves: Int, mut work: _Work) raises -> Bool:
         """Allow a monitored solve to return its best cover between splits."""
         return False
@@ -416,6 +420,7 @@ def _refine[R: _PanelRule, monitor: Bool](
     while True:
         # Rebuild the cover at a new precision so no low-precision samples
         # or sums can limit the retry. Keep the last complete certificate.
+        rule.begin_precision()
         var samples = _Samples()
         var nodes = _partition(a, b, breakpoints, rule, samples, work)
         var splits_before_retry = max(2, len(breakpoints) + 1)

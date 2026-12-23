@@ -140,6 +140,8 @@ def parse_signature(text):
             if item == '//':
                 inferred = False
                 continue
+            if item == '*':
+                continue  # A keyword-only separator has no parameter to document.
             name_, _, kind = item.partition(':')
             parameters.append(dict(name=name_.strip().lstrip('*'), variadic=name_.strip().startswith('*'),
                                    type=_without_default(kind), inferred=inferred))

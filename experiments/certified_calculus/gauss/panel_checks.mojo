@@ -11,6 +11,7 @@ from limits import _late
 from measure import Callback
 from panels import _delayed, _inflated, _scaled
 from probe import _exponential, _fifth, _fourth_of_fifth
+from review import _at_16, _loose as _loose_range
 from rule import Adaptive, Certificate, RangeAdaptive, Selection, _Progress, _cell_bits, _choose, _evaluate_order, _panel
 from worker import _exp_limit, _fifth_limit
 import _gauss_table as table
@@ -116,6 +117,25 @@ def test_rounding_limited_panels_and_precision_retries() raises:
     var raised = _integrate(retry, 0, 1, 20, 512, BallContext(8, max_precision=64))
     _check(raised, Rational(1, 3), 20, 512)
     assert_true(raised.stop() == IntegralStop.goal_met and raised.precision() > 8)
+
+
+def test_precision_retry_restarts_probes_even_without_a_root_evaluation() raises:
+    for cut_count in range(3):
+        var cuts = List[Rational]()
+        if cut_count == 2:
+            cuts.append(Rational(1, 4))
+        if cut_count:
+            cuts.append(Rational(1, 2))
+        var budget = 20 if cut_count == 1 else 64
+        var rule = RangeAdaptive[_loose_range, _at_16](10, selection=.guarded, delay_grid=True)
+        var result = _integrate(rule, 0, 1, 10, budget, BallContext(8, max_precision=16), cuts)
+        _check(result, 1, 10, budget)
+        assert_true(result.stop() == IntegralStop.goal_met)
+        assert_equal(result.precision(), 16)
+        assert_equal(rule.accepted, cut_count + 1)
+        assert_true(rule.attempts > rule.accepted)
+        if cut_count == 1:
+            assert_equal(result.evaluations(), 20)
 
 
 def test_invalid_contracts_and_empty_intervals() raises:

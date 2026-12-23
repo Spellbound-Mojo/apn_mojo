@@ -276,6 +276,7 @@ struct _Adaptive[
     var _skip: Int
     var _spacing: Int
     var _progress: _Progress
+    var _previous_hits: Int
     var patience: Int
     var _lookahead: Bool
     var previews: Int
@@ -300,12 +301,21 @@ struct _Adaptive[
         self._skip = 0
         self._spacing = 0
         self._progress = _Progress(0)
+        self._previous_hits = 0
         self.patience = patience
         self._lookahead = lookahead
         self.previews = 0
         self._selection = selection
         self.expansions = 0
         self.upgrades = 0
+
+    def begin_precision(mut self):
+        # Preserve cumulative statistics and grid promotion. A proof, an
+        # unsuccessful probe or a plateau belongs to just one tree.
+        self._previous_hits = self.retained + self.upgrades
+        self._progress = _Progress(0)
+        self._skip = 0
+        self._spacing = 0
 
     def _select(
         mut self, lo: Rational, hi: Rational, depth: Int, mut work: _Work,
@@ -328,7 +338,7 @@ struct _Adaptive[
             # Give subdivision a chance before spending on a larger box.
             # Allow one full split here and at each level along this path.
             var remaining = work.max_calls - work.calls
-            if not (self.retained or self.upgrades) or remaining // (2 * panel_cost) <= depth:
+            if self.retained + self.upgrades == self._previous_hits or remaining // (2 * panel_cost) <= depth:
                 return original
         # A fit must save at least one order step. Estimate the new
         # exponent at unchanged M, then require an independent proof.
@@ -347,7 +357,7 @@ struct _Adaptive[
         return original
 
     def should_stop(mut self, area: Ball, next_panel: _Panel, leaves: Int, mut work: _Work) raises -> Bool:
-        var tracked = self.retained + self.upgrades
+        var tracked = self.retained + self.upgrades - self._previous_hits
         if self.patience <= 0 or not tracked or work.bits < self.goal + 16 or not next_panel.area.is_finite():
             return False
         if self._progress.pending or not self._progress.stalled(area, leaves, tracked, self.patience):
@@ -421,11 +431,6 @@ struct _Adaptive[
         mut samples: _Samples, mut work: _Work,
     ) raises -> Ball:
         var fallback = Self.Fallback()
-        if depth == 0:
-            # A higher working precision may make the same box usable.
-            self._progress = _Progress(self.retained + self.upgrades)
-            self._skip = 0
-            self._spacing = 0
         if self._skip:
             self._skip -= 1
         else:
