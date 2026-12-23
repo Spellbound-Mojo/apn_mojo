@@ -127,9 +127,11 @@ solve. An incorrect proof can invalidate the result. Omitting the
 parameter keeps the real-only algorithm.
 
 The solver chooses the order and can request a new proof on a larger
-rectangle. It checks that it can still afford the first candidate
-before trying a cheaper one. Allow some headroom above the expected
-call count. The enclosure includes the analytic remainder, node and
+rectangle. If the first order costs too many calls on the whole
+interval, the solver can try a smaller order with a fresh proof.
+This extra attempt leaves one call for a range bound if a node fails.
+An affordable first order can still use the full budget.
+The enclosure includes the analytic remainder, node and
 weight uncertainty, and arithmetic rounding. Every proof attempt,
 real node and fallback evaluation counts toward the same limit. When a
 last node fails, the remaining budget can be too small for fallback.

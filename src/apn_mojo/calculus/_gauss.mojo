@@ -42,6 +42,7 @@ def _screen[
     certify: _AnalyticBound, log_rho: Int, first: Int, last: Int, stride: Int,
 ](
     a: Rational, b: Rational, goal: Int, mut work: _Work, *, tight: Bool = False, guarded: Bool = True,
+    try_smaller: Bool = False,
 ) raises -> Optional[_Order]:
     if not work.available(first + 1):
         return None
@@ -74,6 +75,23 @@ def _screen[
     var error: Rational
     while True:
         if not work.available(n):
+            comptime if log_rho == 2:
+                if try_smaller and work.available(first + 2):
+                    # This root would go straight to real fallback. Allow a
+                    # new proof only with room for one range call afterwards,
+                    # even if the last node fails. An affordable first order
+                    # never enters this branch and can still spend every call.
+                    var room = work.max_calls - work.calls - 2
+                    var target = first + (room - first) // stride * stride
+                    # The first bound only predicts cost. Require an
+                    # independent proof on the larger rectangle.
+                    var estimate = scale / Rational(Integer(1) << (6 * target))
+                    if _narrow_enough(estimate, goal):
+                        var other = _screen[certify, 3, first, last, stride](
+                            a, b, goal, work, tight=tight, guarded=guarded,
+                        )
+                        if other and other.value().fits and other.value().n <= target:
+                            return other
             return None
         error = scale / Rational(Integer(1) << (decay * n))
         var fits = error == 0 or _narrow_enough(error, goal)
@@ -272,8 +290,10 @@ struct _Gauss[f: _Evaluator, fourth: _Evaluator, certify: _AnalyticBound, smooth
         mut self, lo: Rational, hi: Rational, depth: Int, mut work: _Work,
     ) raises -> Optional[_Order]:
         var local = self.goal + min(depth, Int.max - self.goal)
-        var original = _screen[Self.certify, 2, table.first, table.last, table.stride](lo, hi, local, work)
-        if original:
+        var original = _screen[Self.certify, 2, table.first, table.last, table.stride](
+            lo, hi, local, work, try_smaller=depth == 0,
+        )
+        if original and original.value().log_rho == 2:
             var other = _expand[Self.certify, Self.smooth, table.first, table.last, table.stride](
                 lo, hi, local, depth, original.value(), self.probes.recent, work,
             )

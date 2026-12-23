@@ -18,7 +18,7 @@ def exp_bound(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rat
 
 def main() raises:
     var r = calculus.integrate[exponential, analytic_bound=exp_bound](
-        0, 1, abs_bits=112, max_evaluations=40,
+        0, 1, abs_bits=112, max_evaluations=32,
     )
     print("Goal met", r.stop() == calculus.IntegralStop.goal_met)
     if r.enclosure():

@@ -1,0 +1,105 @@
+"""Compare public solvers at equal budgets, validating both witnesses independently."""
+
+import argparse
+from collections import defaultdict
+import csv
+from fractions import Fraction
+from pathlib import Path
+import subprocess
+
+from measure import check
+from policies import grid_requests
+
+
+def requests():
+    for _, name, goals, budget in grid_requests():
+        for goal in goals:
+            yield "grid", name, 0, 1, budget, goal
+    # Cover every cost up to the largest compiled order plus two certificates.
+    for name in ("exp", "complex", "scaled", "narrow", "loose", "pole", "cut"):
+        for budget in range(4, 43):
+            for goal in (8, 12, 16, 20, 24, 32, 40, 56, 64, 80, 96, 112, 128, 144, 155, 176, 202, 224):
+                yield "short", name, 0, 1, budget, goal
+
+
+def validate(line, name, method, budget, goal):
+    fields = line.split()
+    if fields[0] == "gap":
+        _, calls, bits, left, right = fields
+        start = Fraction(1, 256) if name in ("cut", "pole") else 0
+        if (int(calls) != budget or int(bits) < max(32, goal + 16)
+                or not start <= Fraction(left) < Fraction(right) <= 1):
+            raise ValueError(line)
+        return "gap", None, int(calls), int(bits)
+    reference = "exp" if name == "narrow" else name
+    return check((reference, method, goal), fields, budget)
+
+
+def results(binary, cases):
+    groups = defaultdict(list)
+    for label, name, n, d, budget, goal in cases:
+        groups[label, name, n, d].append((budget, goal))
+    for (label, name, n, d), jobs in groups.items():
+        for offset in range(0, len(jobs), 64):
+            part = jobs[offset:offset + 64]
+            args = [str(x) for job in part for x in job]
+            lines = subprocess.check_output([binary, name, str(n), str(d), *args],
+                                            text=True, timeout=120).splitlines()
+            if len(lines) != 2 * len(part):
+                raise ValueError(f"Missing witnesses for {name}")
+            for i, (budget, goal) in enumerate(part):
+                for j, method in enumerate(("simpson", "range")):
+                    row = label, name, n, d, method, budget, goal
+                    line = lines[2*i + j]
+                    yield row, validate(line, name, method, budget, goal), line
+
+
+def compare(before, after):
+    for (key, a, x), (other, b, y) in zip(before, after, strict=True):
+        if key != other:
+            raise ValueError((key, other))
+        yield (*key, *a, *b, int(x != y))
+
+
+def summarize(rows):
+    groups = defaultdict(list)
+    for r in rows:
+        groups[r[0], r[1]].append(r)
+        groups[r[0], "all"].append(r)
+    for key, items in groups.items():
+        yield (*key, len(items), sum(r[-1] for r in items),
+               sum(r[7] == "met" for r in items), sum(r[11] == "met" for r in items),
+               sum(r[7] != "met" and r[11] == "met" for r in items),
+               sum(r[7] == "met" and r[11] != "met" for r in items),
+               sum(r[7] == "gap" for r in items), sum(r[11] == "gap" for r in items),
+               sum(r[7] != "gap" and r[11] == "gap" for r in items),
+               sum(r[9] for r in items), sum(r[13] for r in items))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("after", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    cases = list(requests())
+    rows = list(compare(results(args.before.resolve(), cases), results(args.after.resolve(), cases)))
+    args.output.mkdir(parents=True, exist_ok=True)
+    with (args.output / "requests.csv").open("w", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(("group", "case", "n", "d", "fallback", "budget", "goal",
+                         "old_stop", "old_bits", "old_calls", "old_precision",
+                         "new_stop", "new_bits", "new_calls", "new_precision", "changed"))
+        writer.writerows(rows)
+    with (args.output / "summary.csv").open("w", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(("group", "case", "requests", "changed", "old_met", "new_met",
+                         "gained", "lost", "old_gaps", "new_gaps", "lost_cover", "old_calls", "new_calls"))
+        for row in summarize(rows):
+            writer.writerow(row)
+            if row[1] == "all":
+                print(*row)
+
+
+if __name__ == "__main__":
+    main()

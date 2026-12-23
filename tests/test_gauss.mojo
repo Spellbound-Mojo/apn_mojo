@@ -120,6 +120,53 @@ def test_exact_fit_and_failed_last_node() raises:
             assert_true(result.stop() == IntegralStop.goal_met)
 
 
+def _exp(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.exp(x, context=context)
+
+
+def _exp_bound(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    var right = Ball(z.real().upper_rational(), precision=context.precision())
+    return ball.exp(right, context=context).upper_rational()
+
+
+def _only_small(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    if z.imag().upper_rational() > 1:
+        return None
+    return Rational(1)
+
+
+def _last_unknown(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.lower_rational() > Rational(9, 10):
+        return Ball.indeterminate()
+    return _one(x, context=context)
+
+
+def test_alternate_root_order_respects_budget_and_uses_a_fresh_proof() raises:
+    # The first screen needs 32 nodes. The larger box needs only 24.
+    var reference = ball.subtract(ball.euler_e_ball(192), 1, context=BallContext(192))
+    for budget in [25, 26, 27, 32, 33]:
+        var r = integrate[_exp, analytic_bound=_exp_bound](0, 1, abs_bits=112, max_evaluations=budget)
+        assert_true(ball.contains_ball(r.enclosure().value(), reference))
+        assert_true(r.evaluations() <= budget)
+        assert_equal(r.stop() == IntegralStop.goal_met, budget >= 27)
+        if budget == 27 or budget == 32:
+            assert_equal(r.evaluations(), 26)
+        if budget == 33:
+            assert_equal(r.evaluations(), 33)
+    var refused = integrate[_one, _zero, analytic_bound=_only_small](0, 1, abs_bits=12, max_evaluations=7)
+    _check(refused, 1, 12, 7)
+    assert_equal(refused.evaluations(), 6)
+
+
+def test_extra_root_probe_leaves_a_range_call_for_a_failed_last_node() raises:
+    for budget in [6, 7]:
+        var r = integrate[_last_unknown, analytic_bound=_unit](0, 1, abs_bits=12, max_evaluations=budget)
+        assert_true(r.enclosure())
+        _check(r, 1, 12, budget)
+        assert_true(r.stop() == IntegralStop.goal_met)
+        assert_equal(r.evaluations(), 2 if budget == 6 else 7)
+
+
 def _fifth(x: Ball, /, *, context: BallContext) raises -> Ball:
     return ball.pow_int(x, 5, context=context)
 

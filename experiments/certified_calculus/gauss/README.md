@@ -8,6 +8,9 @@ same [screening, summation and fallback code](../../../src/apn_mojo/calculus/_ga
 as the package. The comparison settings, plateau monitor and mapped
 node evaluation remain experimental.
 
+The [scheduling comparison](SCHEDULING.md) measures how a second
+proof can recover a cheaper order under a tight call limit.
+
 The package includes certified cells for orders 4 through 40 in steps
 of four on 128-, 192- and 256-bit grids. To check the committed table
 against the generator and verify all even moments, run from the root
