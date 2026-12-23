@@ -1,0 +1,156 @@
+--- a/src/apn_mojo/calculus/integration.mojo
++++ b/src/apn_mojo/calculus/integration.mojo
+@@ -95,19 +95,57 @@
+
+
+-def _sample[f: _Evaluator](
+-    q: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
+-) raises -> Ball:
+-    # Each table belongs to one function at one working precision.
+-    if q not in samples:
+-        samples[q] = work.point[f](q)
+-    return samples[q]
++@fieldwise_init
++struct _Site(ImplicitlyCopyable):
++    # The midpoint sample is indexed by panel. The two ends reference
++    # ancestor midpoints or one of the two original boundaries.
++    var left: Int
++    var right: Int
++    var value: Optional[Ball]
++
++
++def _sample[f: _Evaluator](mut slot: Optional[Ball], q: Rational, mut work: _Work) raises -> Ball:
++    if not slot:
++        slot = work.point[f](q)
++    return slot.value()
++
++
++struct _Samples:
++    var start: Optional[Ball]
++    var end: Optional[Ball]
++    var sites: List[_Site]
++
++    def __init__(out self):
++        self.start = None
++        self.end = None
++        self.sites = List[_Site]()
++
++    def missing(self, index: Int) -> Bool:
++        if index == -1:
++            return not self.start
++        if index == -2:
++            return not self.end
++        return not self.sites[index].value
++
++    def point[f: _Evaluator](mut self, index: Int, q: Rational, mut work: _Work) raises -> Ball:
++        if index == -1:
++            return _sample[f](self.start, q, work)
++        if index == -2:
++            return _sample[f](self.end, q, work)
++        return _sample[f](self.sites[index].value, q, work)
++
++    def split(mut self, parent: Int):
++        var left = self.sites[parent].left
++        var right = self.sites[parent].right
++        self.sites.append(_Site(left, parent, None))
++        self.sites.append(_Site(parent, right, None))
+
+
+ def _simpson[f: _Evaluator, fourth: _Evaluator](
+-    lo: Rational, hi: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
++    lo: Rational, hi: Rational, panel: Int, mut samples: _Samples, mut work: _Work,
+ ) raises -> Optional[Ball]:
+-    var mid = (lo + hi) / 2
++    var left = samples.sites[panel].left
++    var right = samples.sites[panel].right
+     # Reserve the derivative and any point evaluations missing from the cache.
+-    var needed = 1 + Int(lo not in samples) + Int(mid not in samples) + Int(hi not in samples)
++    var needed = 2 + Int(samples.missing(left)) + Int(samples.missing(right))
+     if not work.available(needed):
+         return None
+@@ -115,11 +153,11 @@
+     if not d4.is_finite():
+         return None
+-    var a = _sample[f](lo, samples, work)
++    var a = samples.point[f](left, lo, work)
+     if not a.is_finite():
+         return None
+-    var m = _sample[f](mid, samples, work)
++    var m = samples.point[f](panel, (lo + hi) / 2, work)
+     if not m.is_finite():
+         return None
+-    var b = _sample[f](hi, samples, work)
++    var b = samples.point[f](right, hi, work)
+     if not b.is_finite():
+         return None
+@@ -136,9 +174,9 @@
+
+ def _area[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
+-    lo: Rational, hi: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
++    lo: Rational, hi: Rational, panel: Int, mut samples: _Samples, mut work: _Work,
+ ) raises -> Ball:
+     """A nonfinite result marks a panel needing subdivision."""
+     comptime if smooth:
+-        var bound = _simpson[f, fourth](lo, hi, samples, work)
++        var bound = _simpson[f, fourth](lo, hi, panel, samples, work)
+         if bound:
+             return bound.value()
+@@ -222,5 +260,5 @@
+
+ def _split[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
+-    mut nodes: List[_Panel], mut samples: Dict[Rational, Ball], mut work: _Work,
++    mut nodes: List[_Panel], mut samples: _Samples, mut work: _Work,
+ ) raises:
+     var i = nodes[0].candidate
+@@ -229,7 +267,9 @@
+     var depth = nodes[i].depth + 1
+     var mid = (lo + hi) / 2
+-    var left = _area[f, fourth, smooth](lo, mid, samples, work)
+-    var right = _area[f, fourth, smooth](mid, hi, samples, work)
+     var index = len(nodes)
++    comptime if smooth:
++        samples.split(i)
++    var left = _area[f, fourth, smooth](lo, mid, index, samples, work)
++    var right = _area[f, fourth, smooth](mid, hi, index + 1, samples, work)
+     nodes[i].left = index
+     nodes.append(_Panel(lo, mid, left^, depth, i, 0, index))
+@@ -251,6 +291,8 @@
+         # Rebuild the cover at a new precision so no low-precision samples
+         # or sums can limit the retry. Keep the last complete certificate.
+-        var samples = Dict[Rational, Ball]()
+-        var initial = _area[f, fourth, smooth](a, b, samples, work)
++        var samples = _Samples()
++        comptime if smooth:
++            samples.sites.append(_Site(-1, -2, None))
++        var initial = _area[f, fourth, smooth](a, b, 0, samples, work)
+         var nodes = List[_Panel]()
+         nodes.append(_Panel(a, b, initial^, 0, 0, 0, 0))
+--- a/experiments/certified_calculus/storage.mojo
++++ b/experiments/certified_calculus/storage.mojo
+@@ -7,5 +7,5 @@
+ from apn_mojo.calculus import IntegralResult, integrate
+ from apn_mojo.calculus._evaluation import _Work
+-from apn_mojo.calculus.integration import _Panel, _area, _split
++from apn_mojo.calculus.integration import _Panel, _Samples, _Site, _area, _split
+ from measure import Callback, Outcome, _decay, _decay_fourth, _missing
+ from probe import _exponential, _fifth, _fourth_of_fifth
+@@ -27,6 +27,8 @@
+     var hi = Rational(1)
+     external_call["profile_begin", NoneType]()
+-    var samples = Dict[Rational, Ball]()
+-    var initial = _area[f, d, smooth](lo, hi, samples, work)
++    var samples = _Samples()
++    comptime if smooth:
++        samples.sites.append(_Site(-1, -2, None))
++    var initial = _area[f, d, smooth](lo, hi, 0, samples, work)
+     var nodes = List[_Panel]()
+     nodes.append(_Panel(lo, hi, initial^, 0, 0, 0, 0))
+@@ -36,5 +38,7 @@
+     var count = len(nodes)
+     var reserved = nodes.capacity() * size_of[_Panel]()
+-    var points = len(samples)
++    var points = Int(Bool(samples.start)) + Int(Bool(samples.end))
++    for site in samples.sites:
++        points += Int(Bool(site.value))
+     var peak = external_call["profile_peak", Int]()
+     var live = external_call["profile_live", Int]()

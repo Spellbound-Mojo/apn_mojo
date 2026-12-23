@@ -1,0 +1,15 @@
+case,method,goal,baseline_us,trial_us,ratio
+exp,simpson,12,13.674,12.76,1.072
+exp,simpson,40,565.973,523.446,1.081
+exp,simpson,64,22379.579,21954.688,1.019
+exp,simpson,80,216835.144,208259.226,1.041
+fifth,simpson,12,17.669,16.087,1.098
+fifth,simpson,40,748.064,662.164,1.13
+fifth,simpson,64,34513.151,32217.236,1.071
+fifth,simpson,80,153595.324,141679.9,1.084
+decay,simpson,12,86.416,80.68,1.071
+decay,simpson,40,4448.494,4119.084,1.08
+decay,simpson,64,174104.154,165670.954,1.051
+decay,simpson,80,257115.363,247206.02,1.04
+exp,fallback,40,130799.796,127973.516,1.022
+exp,range,40,224063.41,224673.682,0.997

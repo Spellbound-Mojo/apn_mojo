@@ -1,0 +1,151 @@
+--- a/src/apn_mojo/calculus/integration.mojo
++++ b/src/apn_mojo/calculus/integration.mojo
+@@ -95,19 +95,40 @@
+
+
+-def _sample[f: _Evaluator](
+-    q: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
+-) raises -> Ball:
+-    # Each table belongs to one function at one working precision.
+-    if q not in samples:
+-        samples[q] = work.point[f](q)
+-    return samples[q]
++struct _Samples:
++    # Slots 0 and 1 hold the input endpoints. Panel i owns midpoint i+2.
++    # Allocate only pages touched by actual point evaluations.
++    comptime page_size = 256
++    var pages: List[List[Optional[Ball]]]
++
++    def __init__(out self):
++        self.pages = List[List[Optional[Ball]]]()
++
++    def missing(self, index: Int) -> Bool:
++        var page = index // Self.page_size
++        var slot = index % Self.page_size
++        return (
++            page >= len(self.pages) or slot >= len(self.pages[page])
++            or not self.pages[page][slot]
++        )
++
++    def point[f: _Evaluator](mut self, index: Int, q: Rational, mut work: _Work) raises -> Ball:
++        var page = index // Self.page_size
++        var slot = index % Self.page_size
++        while len(self.pages) <= page:
++            self.pages.append(List[Optional[Ball]]())
++        ref block = self.pages[page]
++        while len(block) <= slot:
++            block.append(None)
++        if not block[slot]:
++            block[slot] = work.point[f](q)
++        return block[slot].value()
+
+
+ def _simpson[f: _Evaluator, fourth: _Evaluator](
+-    lo: Rational, hi: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
++    lo: Rational, hi: Rational, indices: Tuple[Int, Int, Int], mut samples: _Samples, mut work: _Work,
+ ) raises -> Optional[Ball]:
+-    var mid = (lo + hi) / 2
++    var left, center, right = indices
+     # Reserve the derivative and any point evaluations missing from the cache.
+-    var needed = 1 + Int(lo not in samples) + Int(mid not in samples) + Int(hi not in samples)
++    var needed = 2 + Int(samples.missing(left)) + Int(samples.missing(right))
+     if not work.available(needed):
+         return None
+@@ -115,11 +136,11 @@
+     if not d4.is_finite():
+         return None
+-    var a = _sample[f](lo, samples, work)
++    var a = samples.point[f](left, lo, work)
+     if not a.is_finite():
+         return None
+-    var m = _sample[f](mid, samples, work)
++    var m = samples.point[f](center, (lo + hi) / 2, work)
+     if not m.is_finite():
+         return None
+-    var b = _sample[f](hi, samples, work)
++    var b = samples.point[f](right, hi, work)
+     if not b.is_finite():
+         return None
+@@ -136,9 +157,9 @@
+
+ def _area[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
+-    lo: Rational, hi: Rational, mut samples: Dict[Rational, Ball], mut work: _Work,
++    lo: Rational, hi: Rational, indices: Tuple[Int, Int, Int], mut samples: _Samples, mut work: _Work,
+ ) raises -> Ball:
+     """A nonfinite result marks a panel needing subdivision."""
+     comptime if smooth:
+-        var bound = _simpson[f, fourth](lo, hi, samples, work)
++        var bound = _simpson[f, fourth](lo, hi, indices, samples, work)
+         if bound:
+             return bound.value()
+@@ -221,6 +242,17 @@
+
+
++def _endpoint(nodes: List[_Panel], panel: Int, left: Bool) -> Int:
++    # Find the ancestor that first split at this endpoint.
++    var i = panel
++    while i != 0:
++        var parent = nodes[i].parent
++        if (nodes[parent].left == i) != left:
++            return parent + 2
++        i = parent
++    return Int(not left)
++
++
+ def _split[f: _Evaluator, fourth: _Evaluator, smooth: Bool](
+-    mut nodes: List[_Panel], mut samples: Dict[Rational, Ball], mut work: _Work,
++    mut nodes: List[_Panel], mut samples: _Samples, mut work: _Work,
+ ) raises:
+     var i = nodes[0].candidate
+@@ -229,7 +261,12 @@
+     var depth = nodes[i].depth + 1
+     var mid = (lo + hi) / 2
+-    var left = _area[f, fourth, smooth](lo, mid, samples, work)
+-    var right = _area[f, fourth, smooth](mid, hi, samples, work)
+     var index = len(nodes)
++    var a = 0
++    var b = 1
++    comptime if smooth:
++        a = _endpoint(nodes, i, True)
++        b = _endpoint(nodes, i, False)
++    var left = _area[f, fourth, smooth](lo, mid, (a, index + 2, i + 2), samples, work)
++    var right = _area[f, fourth, smooth](mid, hi, (i + 2, index + 3, b), samples, work)
+     nodes[i].left = index
+     nodes.append(_Panel(lo, mid, left^, depth, i, 0, index))
+@@ -251,6 +288,6 @@
+         # Rebuild the cover at a new precision so no low-precision samples
+         # or sums can limit the retry. Keep the last complete certificate.
+-        var samples = Dict[Rational, Ball]()
+-        var initial = _area[f, fourth, smooth](a, b, samples, work)
++        var samples = _Samples()
++        var initial = _area[f, fourth, smooth](a, b, (0, 2, 1), samples, work)
+         var nodes = List[_Panel]()
+         nodes.append(_Panel(a, b, initial^, 0, 0, 0, 0))
+--- a/experiments/certified_calculus/storage.mojo
++++ b/experiments/certified_calculus/storage.mojo
+@@ -7,5 +7,5 @@
+ from apn_mojo.calculus import IntegralResult, integrate
+ from apn_mojo.calculus._evaluation import _Work
+-from apn_mojo.calculus.integration import _Panel, _area, _split
++from apn_mojo.calculus.integration import _Panel, _Samples, _area, _split
+ from measure import Callback, Outcome, _decay, _decay_fourth, _missing
+ from probe import _exponential, _fifth, _fourth_of_fifth
+@@ -27,6 +27,6 @@
+     var hi = Rational(1)
+     external_call["profile_begin", NoneType]()
+-    var samples = Dict[Rational, Ball]()
+-    var initial = _area[f, d, smooth](lo, hi, samples, work)
++    var samples = _Samples()
++    var initial = _area[f, d, smooth](lo, hi, (0, 2, 1), samples, work)
+     var nodes = List[_Panel]()
+     nodes.append(_Panel(lo, hi, initial^, 0, 0, 0, 0))
+@@ -36,5 +36,8 @@
+     var count = len(nodes)
+     var reserved = nodes.capacity() * size_of[_Panel]()
+-    var points = len(samples)
++    var points = 0
++    for page in samples.pages:
++        for slot in page:
++            points += Int(Bool(slot))
+     var peak = external_call["profile_peak", Int]()
+     var live = external_call["profile_live", Int]()
