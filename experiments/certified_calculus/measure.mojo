@@ -58,6 +58,12 @@ enum Method:
     case eager
     case adaptive
     case gauss_range
+    case retain
+    case retain_range
+    case monitor
+    case monitor_range
+    case ellipse_range
+    case finest_range
 
 
 @fieldwise_init
@@ -72,6 +78,7 @@ struct Job(ImplicitlyCopyable):
 union Outcome(ImplicitlyCopyable):
     case root(RootResult)
     case integral(IntegralResult)
+    case plateau(Tuple[Ball, Int, Int])
 
     def calls(self) -> Int:
         match self:
@@ -79,16 +86,24 @@ union Outcome(ImplicitlyCopyable):
                 return r.evaluations()
             case .integral(i):
                 return i.evaluations()
+            case .plateau(p):
+                return p[1]
 
-    def report(self) raises:
+    def report(self, *, allow_gap: Bool = False) raises:
         match self:
             case .root(r):
                 if r.stop() != RootStop.goal_met or not r.unique_on_input():
                     raise Error("The root benchmark requires a unique, certified bracket.")
                 var lo, hi = r.bounds().value()
                 print("met", self.calls(), r.precision(), lo, hi)
+            case .plateau(p):
+                print("plateau", p[1], p[2], p[0].lower_rational(), p[0].upper_rational())
             case .integral(i):
                 if not i.enclosure():
+                    if allow_gap and i.stop() == IntegralStop.evaluation_limit:
+                        var lo, hi = i.unresolved_panel().value()
+                        print("gap", i.evaluations(), i.precision(), lo, hi)
+                        return
                     raise Error("No complete enclosure for the benchmark integral.")
                 var bound = i.enclosure().value()
                 var status = String("met")

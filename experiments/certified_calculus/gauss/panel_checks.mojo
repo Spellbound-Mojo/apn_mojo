@@ -4,13 +4,16 @@ from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 from apn_mojo import Ball, BallContext, ComplexBall, Integer, Rational, ball
 from apn_mojo.calculus import IntegralResult, IntegralStop, integrate
 from apn_mojo.calculus._evaluation import _Work
-from apn_mojo.calculus.integration import _Samples, _initial_cover, _integrate, _split
+from apn_mojo.calculus.integration import _Samples, _initial_cover, _integrate, _refine, _split
 from cases import _inverse_fourth, _inverse_limit, _inverse_square, _sqrt, _sqrt_box, _sqrt_fourth
 from checks import _exception, _fail, _negative, _one, _one_box, _reject, _unknown, _zero
-from panels import _delayed
+from limits import _late
+from measure import Callback
+from panels import _delayed, _inflated, _scaled
 from probe import _exponential, _fifth, _fourth_of_fifth
-from rule import Adaptive, RangeAdaptive
-from worker import _fifth_limit
+from rule import Adaptive, Certificate, RangeAdaptive, _Progress, _cell_bits, _choose, _panel
+from worker import _exp_limit, _fifth_limit
+import _gauss_table as table
 
 
 def _check(result: IntegralResult, exact: Rational, goal: Int, budget: Int) raises:
@@ -184,6 +187,345 @@ def test_order_limit_is_not_a_goal_certificate() raises:
     var exact = _integrate(constant, 0, 1, 256, 5, None)
     assert_true(exact.stop() == IntegralStop.goal_met)
     assert_equal(exact.evaluations(), 2)
+
+
+def _loose_unit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    return Rational(4294967296)
+
+
+def test_grid_choice_and_invalid_widths() raises:
+    assert_equal(_cell_bits(table.bits - 16), table.bits)
+    assert_equal(_cell_bits(table.bits - 15), table.select_bits(table.bits + 1))
+    assert_equal(_cell_bits(Int.max), table.max_bits)
+    with assert_raises(contains="Unsupported quadrature cell width"):
+        _ = table.pairs(table.first, table.bits - 1)
+
+
+def test_high_order_can_promote_before_any_retry() raises:
+    var width = _cell_bits(96)
+    var work = _Work(96, 80, None)
+    # A loose but valid certificate for one needs order 36. Only the
+    # larger order set can use it. Width promotion costs no callbacks.
+    var value = _panel[_one, _loose_unit](0, 1, 96, width, work)
+    comptime if table.last < 36:
+        assert_true(not value)
+        assert_equal(work.calls, 1)
+    else:
+        assert_true(ball.contains(value.value(), Rational(1)))
+        assert_equal(work.bits, 112)
+        assert_equal(work.calls, 37)
+        assert_equal(width, table.select_bits(144))
+        var small = _panel[_one, _unit](0, 1, 96, width, work)
+        assert_true(ball.contains(small.value(), Rational(1)))
+        assert_equal(width, table.select_bits(144))
+
+
+def test_working_precision_promotes_low_order_panels() raises:
+    var width = _cell_bits(8)
+    var work = _Work(8, 10, BallContext(128, max_precision=256))
+    var initial = _panel[_one, _unit](0, 1, 8, width, work)
+    assert_true(ball.contains(initial.value(), Rational(1)))
+    assert_equal(width, table.bits)
+    assert_true(work.increase())
+    var retry = _panel[_one, _unit](0, 1, 8, width, work)
+    assert_true(ball.contains(retry.value(), Rational(1)))
+    assert_equal(width, table.max_bits)
+    assert_equal(work.calls, 10)
+
+
+def test_intermediate_grid_and_precision_retry() raises:
+    comptime if table.bits == 128 and table.max_bits == 256 and table.last == 40:
+        var middle = table.select_bits(129)
+        assert_true(middle == 192 or middle == 256)
+        assert_equal(_cell_bits(112), 128)
+        assert_equal(_cell_bits(113), middle)
+        assert_equal(_cell_bits(176), middle)
+        assert_equal(_cell_bits(177), 256)
+        # A large magnitude bound raises the grid before the first
+        # node. A precision retry can raise it again, even at order 4.
+        var rule = RangeAdaptive[_one, _loose_unit](96)
+        var work = _Work(96, 42, BallContext(112, max_precision=224))
+        var high = _choose[_loose_unit](0, 1, 96, work).value()
+        var first = rule._evaluate(0, 1, high, work).value()
+        assert_true(ball.contains(first, Rational(1)))
+        assert_equal(rule.cell_bits, middle)
+        assert_equal(rule.promotions, 1)
+        assert_true(work.increase())
+        var low = _choose[_unit](0, 1, 8, work).value()
+        var second = rule._evaluate(0, 1, low, work).value()
+        assert_true(ball.contains(second, Rational(1)))
+        assert_equal(rule.cell_bits, 256)
+        var expected: Int = 2 if middle == 192 else 1
+        assert_equal(rule.promotions, expected)
+        assert_equal(work.calls, 42)
+
+
+def test_monitor_allows_scaled_integrals_to_retry_at_higher_precision() raises:
+    comptime if table.last == 40 and table.max_bits >= 192:
+        comptime Rule = RangeAdaptive[_scaled, _inflated[32]]
+        for goal in [128, 200]:
+            if goal == 200 and table.max_bits < 256:
+                continue
+            var rule = Rule(goal, keep_wider=True, patience=2, expand=True)
+            var work = _Work(goal, 4095, None)
+            var best = Ball.indeterminate()
+            var result = _refine[Rule, True](rule, 0, 1, goal, work, best).value()
+            assert_true(result.stop() == IntegralStop.goal_met)
+            assert_true(best.accuracy_bits() >= goal and work.bits > goal + 16)
+            assert_equal(rule.cell_bits, table.max_bits)
+
+
+def test_retention_reserves_the_baseline_and_every_node() raises:
+    var goal = 4 * table.last
+    for budget in range(table.last, table.last + 7):
+        var plain = RangeAdaptive[_fifth, _fifth_limit](goal, keep_wider=True)
+        var smooth = Adaptive[_fifth, _fourth_of_fifth, _fifth_limit](goal, keep_wider=True)
+        var a = _integrate(plain, 0, 1, goal, budget, None)
+        var b = _integrate(smooth, 0, 1, goal, budget, None)
+        _check(a, Rational(1, 6), goal, budget)
+        _check(b, Rational(1, 6), goal, budget)
+        assert_true(a.stop() == IntegralStop.evaluation_limit and b.stop() == IntegralStop.evaluation_limit)
+        assert_equal(plain.retained, Int(budget >= table.last + 2))
+        assert_equal(smooth.retained, Int(budget >= table.last + 5))
+        if plain.retained:
+            assert_true(a.enclosure().value().accuracy_bits() >= goal - 16)
+        if smooth.retained:
+            assert_true(b.enclosure().value().accuracy_bits() >= goal - 16)
+
+
+def _failed_pair(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.lower_rational() > Rational(9, 10):
+        return Ball.indeterminate()
+    if x.radius() > Rational(1, 4):
+        return Ball.from_interval(0, 2, precision=context.precision().value())
+    return _one(x, context=context)
+
+
+def test_failed_extra_node_cannot_erase_a_finite_baseline() raises:
+    var goal = 4 * table.last
+    var rule = RangeAdaptive[_failed_pair, _unit](goal, keep_wider=True)
+    var work = _Work(goal, table.last + 2, None)
+    var samples = _Samples()
+    var root = _initial_cover(Rational(0), Rational(1), rule, samples, work)
+    assert_equal(rule.retained, 0)
+    assert_true(work.calls > 3 and work.calls <= work.max_calls)
+    assert_true(root[0].area.is_finite())
+    assert_equal(root[0].area.lower_rational(), Rational(0))
+    assert_equal(root[0].area.upper_rational(), Rational(2))
+
+
+def _imprecise_nodes(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.radius() > Rational(1, 4):
+        return Ball.from_interval(0, 2, precision=context.precision().value())
+    return Ball.from_interval(-10, 10, precision=context.precision().value())
+
+
+def test_actual_radius_decides_even_after_the_screen_passes() raises:
+    var goal = 4 * table.last
+    var rule = RangeAdaptive[_imprecise_nodes, _unit](goal, keep_wider=True)
+    var result = _integrate(rule, 0, 1, goal, table.last + 2, None)
+    _check(result, 1, goal, table.last + 2)
+    assert_equal(rule.retained, 0)
+    assert_equal(result.enclosure().value().upper_rational(), Rational(2))
+    var exact = RangeAdaptive[_one, _unit](goal, keep_wider=True)
+    var one = _integrate(exact, 0, 1, goal, table.last + 2, None)
+    assert_equal(one.evaluations(), 2)
+    assert_true(one.stop() == IntegralStop.goal_met)
+
+
+def test_retention_can_close_a_gap_without_claiming_the_goal() raises:
+    var goal = 4 * table.last
+    var rule = RangeAdaptive[_nodes_only, _unit](goal, keep_wider=True)
+    var result = _integrate(rule, 0, 1, goal, table.last + 2, None)
+    _check(result, 1, goal, table.last + 2)
+    assert_equal(rule.retained, 1)
+    assert_true(result.stop() == IntegralStop.evaluation_limit)
+
+
+def _nodes_only(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.radius() > Rational(1, 4):
+        return Ball.indeterminate()
+    return _one(x, context=context)
+
+
+def test_progress_requires_new_retention_and_small_radius_changes() raises:
+    var progress = _Progress(0)
+    var wide = Ball(0, 15)
+    var narrow = Ball(0, 13)
+    assert_true(not progress.stalled(wide, 1, 1, 2))
+    assert_true(not progress.stalled(wide, 2, 3, 2))
+    assert_true(not progress.stalled(wide, 3, 4, 2))  # Incomplete sweep.
+    assert_true(not progress.stalled(narrow, 4, 5, 2))  # Same bits, > 1/8 gain.
+    assert_true(not progress.stalled(narrow, 8, 7, 2))
+    assert_true(not progress.stalled(narrow, 16, 7, 2))  # Only real fallback.
+    assert_true(not progress.stalled(narrow, 32, 9, 2))
+    assert_true(progress.stalled(narrow, 64, 11, 2))
+
+
+def test_plateau_returns_a_complete_bound_and_charges_the_preview() raises:
+    comptime Rule = RangeAdaptive[_fifth, _fifth_limit]
+    var goal = 4 * table.last + 32
+    var rule = Rule(goal, keep_wider=True, patience=2)
+    var work = _Work(goal, 65535, None)
+    var best = Ball.indeterminate()
+    var result = _refine[Rule, True](rule, 0, 1, goal, work, best)
+    assert_true(not result and work.available() and rule.retained > 1)
+    assert_true(ball.contains(best, Rational(1, 6)) and best.accuracy_bits() < goal)
+    assert_equal(rule.previews, 1)
+    var blind = Rule(goal, keep_wider=True, patience=2, lookahead=False)
+    var other = _Work(goal, 65535, None)
+    var bound = Ball.indeterminate()
+    assert_true(not _refine[Rule, True](blind, 0, 1, goal, other, bound))
+    assert_equal(work.calls, other.calls + 1)
+    assert_true(best.same_representation(bound))
+
+
+def test_monitor_respects_goal_budget_and_gap() raises:
+    comptime Rule = RangeAdaptive[_fifth, _fifth_limit]
+    for goal in [40, 4 * table.last + 32]:
+        var rule = Rule(goal, keep_wider=True, patience=2)
+        var work = _Work(goal, 64, None)
+        var best = Ball.indeterminate()
+        var result = _refine[Rule, True](rule, 0, 1, goal, work, best).value()
+        _check(result, Rational(1, 6), goal, 64)
+        assert_equal(result.stop() == IntegralStop.goal_met, goal == 40)
+        assert_equal(rule.previews, 0)
+    comptime Missing = RangeAdaptive[_unknown, _unit]
+    var missing = Missing(40, keep_wider=True, patience=2)
+    var calls = _Work(40, 64, None)
+    var area = Ball.indeterminate()
+    var gap = _refine[Missing, True](missing, 0, 1, 40, calls, area).value()
+    assert_true(not gap.enclosure() and gap.stop() == IntegralStop.evaluation_limit)
+    assert_equal(gap.evaluations(), 64)
+
+
+def test_monitor_preserves_precision_retries() raises:
+    comptime Rule = Adaptive[_third, _zero, _unit]
+    var rule = Rule(20, keep_wider=True, patience=2)
+    var work = _Work(20, 512, BallContext(8, max_precision=64))
+    var best = Ball.indeterminate()
+    var result = _refine[Rule, True](rule, 0, 1, 20, work, best).value()
+    _check(result, Rational(1, 3), 20, 512)
+    assert_true(result.stop() == IntegralStop.goal_met and result.precision() > 8)
+
+
+def test_preview_protects_a_late_certificate() raises:
+    comptime if table.last == 40 and table.max_bits == 192:
+        comptime Rule = RangeAdaptive[_exponential, _late[6]]
+        var rule = Rule(128, keep_wider=True, patience=2)
+        # With this budget one extra certificate would cost the goal.
+        var work = _Work(128, 5014, None)
+        var best = Ball.indeterminate()
+        var result = _refine[Rule, True](rule, 0, 1, 128, work, best).value()
+        assert_true(result.stop() == IntegralStop.goal_met and rule.previews > 0)
+        assert_equal(result.evaluations(), 5014)
+
+
+def _expanded_box(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    assert_equal(z.real().lower_rational(), Rational(-49, 32))
+    assert_equal(z.real().upper_rational(), Rational(81, 32))
+    assert_equal(z.imag().lower_rational(), Rational(-63, 32))
+    assert_equal(z.imag().upper_rational(), Rational(63, 32))
+    return Rational(1)
+
+
+def test_ellipse_uses_the_right_box_and_exponent() raises:
+    var goal = 4 * table.last
+    var work = _Work(goal, 128, None)
+    var small = _choose[_one_box](0, 1, goal, work).value()
+    var large = _choose[_expanded_box, 3](0, 1, goal, work).value()
+    assert_true(not small.fits and large.fits and large.n < small.n)
+    assert_equal(small.error, Rational(25, Integer(1) << (4 * small.n)))
+    assert_equal(large.error, Rational(25, Integer(1) << (6 * large.n)))
+    assert_equal(work.calls, 2)
+
+
+def _refused_expansion[f: Callback, certify: Certificate](exact: Rational) raises:
+    # On [4, 9] the first rectangle stays positive. The second contains zero.
+    var goal = 4 * table.last
+    var baseline = RangeAdaptive[f, certify](goal, keep_wider=True)
+    var enlarged = RangeAdaptive[f, certify](goal, keep_wider=True, expand=True)
+    var a = _Work(goal, 128, None)
+    var b = _Work(goal, 128, None)
+    var samples = _Samples()
+    var x = _initial_cover(4, 9, baseline, samples, a)
+    var y = _initial_cover(4, 9, enlarged, samples, b)
+    assert_true(ball.contains(y[0].area, exact))
+    assert_true(x[0].area.same_representation(y[0].area))
+    assert_equal(enlarged.retained, 1)
+    assert_equal(enlarged.expansions, 1)
+    assert_equal(enlarged.upgrades, 0)
+    assert_equal(b.calls, a.calls + 1)
+
+
+def test_larger_box_crossing_a_pole_or_cut_preserves_the_first_proof() raises:
+    _refused_expansion[_inverse_square, _inverse_limit](Rational(5, 36))
+    _refused_expansion[_sqrt, _sqrt_box](Rational(38, 3))
+
+
+def _poor_expansion[mode: Int](z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    if z.imag().upper_rational() <= 1:
+        return Rational(1)
+    comptime if mode == 1:
+        return Rational(-1)
+    elif mode == 2:
+        raise Error("expanded proof failed")
+    else:
+        return Rational(Integer(1) << 128)
+
+
+def test_worse_proof_does_not_replace_the_original_and_errors_propagate() raises:
+    var goal = 4 * table.last
+    var work = _Work(goal, 128, None)
+    var weak = RangeAdaptive[_one, _poor_expansion[0]](goal, expand=True)
+    var order = weak._order(0, 1, 0, work).value()
+    assert_equal(order.log_rho, 2)
+    assert_equal(work.calls, 2)
+    var bad = RangeAdaptive[_one, _poor_expansion[1]](goal, expand=True)
+    with assert_raises(contains="nonnegative"):
+        _ = bad._order(0, 1, 0, work)
+    var throwing = RangeAdaptive[_one, _poor_expansion[2]](goal, expand=True)
+    with assert_raises(contains="expanded proof failed"):
+        _ = throwing._order(0, 1, 0, work)
+    assert_equal(work.calls, 6)
+
+
+def test_expansion_protects_the_original_node_and_fallback_budget() raises:
+    var goal = 4 * table.last
+    for budget in range(table.last + 1, table.last + 7):
+        var plain = RangeAdaptive[_fifth, _fifth_limit](goal, keep_wider=True, expand=True)
+        var smooth = Adaptive[_fifth, _fourth_of_fifth, _fifth_limit](goal, keep_wider=True, expand=True)
+        var a = _integrate(plain, 0, 1, goal, budget, None)
+        var b = _integrate(smooth, 0, 1, goal, budget, None)
+        _check(a, Rational(1, 6), goal, budget)
+        _check(b, Rational(1, 6), goal, budget)
+        assert_equal(plain.expansions, Int(budget >= table.last + 3))
+        assert_equal(smooth.expansions, Int(budget >= table.last + 6))
+        assert_equal(plain.retained, Int(budget == table.last + 2))
+        assert_equal(smooth.retained, Int(budget == table.last + 5))
+
+
+def test_expansion_meets_the_exp_goal_and_honors_a_rounding_floor() raises:
+    comptime if table.last == 40 and table.max_bits >= 192:
+        comptime Rule = RangeAdaptive[_exponential, _exp_limit]
+        var rule = Rule(155, keep_wider=True, patience=2, expand=True)
+        var solved = _integrate(rule, 0, 1, 155, 1023, None)
+        assert_true(solved.stop() == IntegralStop.goal_met)
+        assert_true(solved.enclosure().value().accuracy_bits() >= 155)
+        assert_equal(solved.evaluations(), 30)
+        assert_equal(rule.attempts, 2)
+        assert_equal(rule.upgrades, 1)
+        var limited = Rule(192, keep_wider=True, patience=2, expand=True)
+        var work = _Work(192, 65535, None)
+        var best = Ball.indeterminate()
+        var result = _refine[Rule, True](limited, 0, 1, 192, work, best)
+        comptime if table.max_bits == 192:
+            assert_true(not result and work.available() and limited.upgrades > 1)
+            assert_true(best.accuracy_bits() >= 180 and best.accuracy_bits() < 192)
+        elif table.max_bits == 256:
+            assert_true(result.value().stop() == IntegralStop.goal_met)
+            assert_true(best.accuracy_bits() >= 192 and limited.upgrades == 1)
+            assert_equal(work.calls, 38)
 
 
 def main() raises:

@@ -4,9 +4,11 @@ set -euo pipefail
 here=$(dirname "$0")
 common=$(dirname "$here")
 out=build/gauss
+mode=${2:-single}
+cpu=${1:?Pass a logical CPU}
 table_dir=$out
 mkdir -p "$out"
-python3 "$here/table.py" "$out/_gauss_table.mojo"
+table_flags=()
 build_gauss() {
     local source=$1 name=$2
     shift 2
@@ -14,19 +16,73 @@ build_gauss() {
         -I src -I "$common" -I "$here" -I "$table_dir" "$@" \
         "$here/$source.mojo" -o "$out/$name"
 }
-case "${2:-single}" in
+check_gauss() {
+    local source=$1 name=$2
+    build_gauss "$source" "$name" -O3
+    "$out/$name"
+    build_gauss "$source" "${name}_asan" -O1 --sanitize=address
+    "$out/${name}_asan"
+}
+case "$mode" in
+    grids)
+        for grid in pair wide triple; do
+            case "$grid" in
+                pair) table_flags=(--wide-bits 192) ;;
+                wide) table_flags=(--wide-bits 256) ;;
+                triple) table_flags=(--wide-bits 192 --wide-bits 256) ;;
+            esac
+            table_dir="$out/$grid"
+            python3 "$here/table.py" "$table_dir/_gauss_table.mojo" --max-order 40 "${table_flags[@]}"
+            check_gauss panel_checks "$grid/checks"
+            build_gauss limits "$grid/limits" -O3
+            build_gauss panels "$grid/panels" -O3
+        done
+        PYTHONPATH="$common" python3 "$here/grids.py" "$out" --cpu "$cpu"
+        exit 0
+        ;;
     single) checks=checks; worker=worker; options=() ;;
     panels) checks=panel_checks; worker=panels; options=(--panels) ;;
     fallback) checks=panel_checks; worker=panels; options=(--fallback) ;;
-    *) echo "Choose single, panels or fallback" >&2; exit 1 ;;
+    selection|retention|plateau|ellipse)
+        checks=panel_checks
+        worker=panels
+        options=(--selection)
+        table_dir="$out/dual"
+        table_flags=(--max-order 40 --wide-bits 192)
+        ;;
+    *) echo "Choose single, panels, fallback, selection, retention, plateau, ellipse or grids" >&2; exit 1 ;;
 esac
-build_gauss "$checks" "$checks" -O3
-"$out/$checks"
-build_gauss "$checks" "${checks}_asan" -O1 --sanitize=address
-"$out/${checks}_asan"
-build_gauss "$worker" "$worker" -O3
-if [[ ${2:-} == fallback ]]; then
-    for order in 28 40; do
+python3 "$here/table.py" "$table_dir/_gauss_table.mojo" "${table_flags[@]}"
+check_gauss "$checks" "$checks"
+if [[ $mode == retention || $mode == plateau || $mode == ellipse ]]; then
+    build_gauss limits limits_dual -O3
+    build_gauss panels ret_panels -O3
+    PYTHONPATH="$common" python3 "$here/$mode.py" "$out/limits_dual" "$out/$mode.csv"
+    if [[ $mode == ellipse ]]; then
+        table_dir="$out/wide256"
+        python3 "$here/table.py" "$table_dir/_gauss_table.mojo" --max-order 40 --wide-bits 256
+        build_gauss limits limits_256 -O3
+        PYTHONPATH="$common" python3 "$here/ellipse.py" "$out/limits_dual" \
+            "$out/ellipse_widths.csv" --width-control "$out/limits_256"
+    fi
+    if [[ $mode != retention ]]; then
+        PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$cpu" "--$mode"
+        exit 0
+    fi
+    for trial in retention retention_repeat retention_check; do
+        PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$cpu" --retention --output "$out/$trial"
+    done
+    exit 0
+elif [[ $mode == selection ]]; then
+    build_gauss panels panels_dual -O3
+    build_gauss limits limits_dual -O3
+else
+    build_gauss "$worker" "$worker" -O3
+fi
+if [[ $mode == fallback || $mode == selection ]]; then
+    orders=(40)
+    if [[ $mode == fallback ]]; then orders=(28 40); fi
+    for order in "${orders[@]}"; do
         for bits in 128 192; do
             table_dir="$out/t${order}_${bits}"
             python3 "$here/table.py" "$table_dir/_gauss_table.mojo" --max-order "$order" --bits "$bits"
@@ -36,15 +92,22 @@ if [[ ${2:-} == fallback ]]; then
             fi
         done
     done
-    PYTHONPATH="$common" python3 "$here/limits.py" "$out"
+    limit_flags=()
+    if [[ $mode == selection ]]; then limit_flags=(--selection); fi
+    PYTHONPATH="$common" python3 "$here/limits.py" "$out" "${limit_flags[@]}"
     table_dir="$out/t40_192"
-    build_gauss panel_checks wide_asan -O1 --sanitize=address
-    "$out/wide_asan"
+    if [[ $mode == fallback ]]; then
+        build_gauss panel_checks wide_asan -O1 --sanitize=address
+        "$out/wide_asan"
+    fi
     build_gauss panels panels_wide -O3
 fi
-PYTHONPATH="$common" python3 "$here/compare.py" --cpu "${1:?Pass a logical CPU}" "${options[@]}"
-if [[ ${2:-} == fallback ]]; then
-    PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$1" --fallback \
+PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$cpu" "${options[@]}"
+if [[ $mode == fallback ]]; then
+    PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$cpu" --fallback \
         --worker "$out/panels_wide" --output "$out/fallback_wide"
-    PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$1" --tables
+    PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$cpu" --tables
+elif [[ $mode == selection ]]; then
+    PYTHONPATH="$common" python3 "$here/compare.py" --cpu "$cpu" --selection \
+        --output "$out/selection_repeat"
 fi

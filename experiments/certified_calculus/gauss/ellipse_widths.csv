@@ -1,0 +1,11 @@
+case,method,goal,precision,stop_192,bits_192,calls_192,stop_256,bits_256,calls_256
+exp,adaptive,155,171,met,159,30,met,159,30
+exp,gauss_range,155,171,met,159,30,met,159,30
+exp,adaptive,187,203,met,187,38,met,198,38
+exp,gauss_range,187,203,met,187,38,met,198,38
+exp,adaptive,188,204,met,188,114,met,199,38
+exp,gauss_range,188,204,met,188,114,met,199,38
+exp,adaptive,189,205,plateau,188,571,met,200,38
+exp,gauss_range,189,205,plateau,188,571,met,200,38
+exp,adaptive,192,208,plateau,188,571,met,203,38
+exp,gauss_range,192,208,plateau,188,571,met,203,38

@@ -8,6 +8,15 @@ the package's existing solver for fallback. The [adaptive comparison](PANELS.md)
 tests the same certificate on individual panels when the first box fails.
 The [derivative-free version](FALLBACK.md) uses a range enclosure
 when no certificate is available and tests larger tables.
+The [combined build](SELECTION.md) chooses between two precisions
+without changing the public solver.
+The [retention study](RETENTION.md) tests spending extra calls on
+a complete Gauss bound when every available order misses its allowance.
+The [plateau study](PLATEAU.md) tests when to stop repeating that work.
+The [ellipse study](ELLIPSE.md) tests a second analytic domain when
+the original bound misses the goal even at maximum order.
+The [grid comparison](GRIDS.md) measures the accuracy, runtime and
+binary size of two ways to add 256-bit cells to that solver.
 
 ## What a caller must prove
 

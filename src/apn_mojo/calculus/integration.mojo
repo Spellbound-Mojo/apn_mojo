@@ -180,6 +180,10 @@ trait _PanelRule:
     """Bound one entire panel. The tree owns the sample cache and budget."""
     comptime uses_points: Bool
 
+    def should_stop(mut self, area: Ball, next_panel: _Panel, leaves: Int, mut work: _Work) raises -> Bool:
+        """Allow a monitored solve to return its best cover between splits."""
+        return False
+
     def area(
         mut self, lo: Rational, hi: Rational, depth: Int, indices: Tuple[Int, Int, Int],
         mut samples: _Samples, mut work: _Work,
@@ -329,12 +333,19 @@ def _integrate[R: _PanelRule](
     mut rule: R, a: Rational, b: Rational, goal: Int, max_evaluations: Int, context: Optional[BallContext],
 ) raises -> IntegralResult:
     var work = _Work(goal, max_evaluations, context)
+    var best = Ball.indeterminate()
+    return _refine[R, False](rule, a, b, goal, work, best).value()
+
+
+def _refine[R: _PanelRule, monitor: Bool](
+    mut rule: R, a: Rational, b: Rational, goal: Int, mut work: _Work, mut best: Ball,
+) raises -> Optional[IntegralResult]:
+    """None means a private monitor stopped with a complete bound in best."""
     if a > b:
         raise Error("Choose ordered endpoints for integrate.")
     if a == b:
         return IntegralResult(_coverage=.bounded(Ball(0)), _stop=.goal_met, _work=work)
 
-    var best = Ball.indeterminate()
     while True:
         # Rebuild the cover at a new precision so no low-precision samples
         # or sums can limit the retry. Keep the last complete certificate.
@@ -356,6 +367,11 @@ def _integrate[R: _PanelRule](
                         return IntegralResult(_coverage=.bounded(best), _stop=.precision_limit, _work=work)
                     break
                 splits_before_retry = len(nodes) // 2 + 1
+            comptime if monitor:
+                if nodes[0].area.is_finite() and rule.should_stop(
+                    nodes[0].area, nodes[nodes[0].candidate], len(nodes) // 2 + 1, work,
+                ):
+                    return None
             var previous = nodes[0].area
             _split(nodes, rule, samples, work)
             # Allow at least one sweep's worth of splits without improvement.

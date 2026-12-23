@@ -361,3 +361,19 @@ For the sanitizer build, replace `-O2` with `-O1 --sanitize=address`.
 9. **Derivative-free fallback, prototyped.** The [range comparison](gauss/FALLBACK.md)
    covers a square-root endpoint without a finite fourth derivative,
    repeated refusals and four combinations of order and table precision.
+10. **Adaptive table precision, prototyped.** The [combined build](gauss/SELECTION.md)
+    starts with one of two grids and can switch to the finer one
+    when the quadrature order or working precision increases.
+11. **Retaining wider Gauss bounds, prototyped.** The [paired study](gauss/RETENTION.md)
+    measures when a maximum-order enclosure helps and when the
+    extra evaluations leave too few calls for other panels.
+12. **Stopping on slow progress, prototyped.** The [plateau study](gauss/PLATEAU.md)
+    measures the whole integral after successive rounds of subdivision.
+    It tests how a single certificate on a smaller box can protect
+    goals that become reachable only after several more splits.
+13. **Adaptive Bernstein ellipses, prototyped.** The [ellipse study](gauss/ELLIPSE.md)
+    tries a second analytic certificate before subdividing. The exp
+    integral on `[0, 1]` reached 159 bits in 30 calls at a 155-bit goal.
+14. **Higher-precision tables, compared.** The [grid comparison](gauss/GRIDS.md)
+    measures when 256-bit cells recover missed goals, what a middle
+    grid costs and how much work is spent switching grids.

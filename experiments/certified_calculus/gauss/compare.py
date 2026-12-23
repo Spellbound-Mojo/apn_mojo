@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from functools import partial
 import os
 from pathlib import Path
 
@@ -14,22 +15,27 @@ TABLES = {"28_128": "panels", "28_192": "panels_28_192",
 
 def table_sample(binary, case, target_ns):
     name, table, goal = case
-    return sample(binary.with_name(TABLES[table]), (name, "gauss_range", goal), target_ns)
+    worker = binary if table == "dual" else binary.with_name(TABLES[table])
+    return sample(worker, (name, "gauss_range", goal), target_ns)
 
 
-def table_comparison(binary, folder):
-    # Shuffle all four builds together at the same goal and working precision.
+def table_comparison(binary, folder, selection=False):
+    # Interleave the builds and match each comparison at the same goal.
     names = ("exp", "pole", "cut", "endpoint")
-    cases = [(name, table, 80) for name in names for table in TABLES]
+    grids = {80: TABLES}
+    if selection:
+        grids = {80: ("40_128", "dual", "40_192"), 128: ("40_192", "dual")}
+    cases = [(name, table, goal) for goal, tables in grids.items() for name in names for table in tables]
     run(binary, folder, 9, 20, workloads=cases, sample_case=table_sample)
     with (folder / "results.csv").open() as stream:
         rows = list(csv.DictReader(stream))
-    for name in names:
-        group = [r for r in rows if r["case"] == name]
-        matched = {(r["achieved"], r["calls"], r["precision"]) for r in group}
-        if len(matched) != 1 or any(r["stop"] != "met" for r in group):
-            raise ValueError(f"Unmatched table controls for {name}")
-        print(name, *(f"{r['method']} {r['median_us']} us" for r in group))
+    for goal, tables in grids.items():
+        for name in names:
+            group = [r for r in rows if r["case"] == name and int(r["goal"]) == goal]
+            matched = {(r["achieved"], r["calls"], r["precision"]) for r in group}
+            if len(group) != len(tables) or len(matched) != 1 or any(r["stop"] != "met" for r in group):
+                raise ValueError(f"Unmatched table controls for {name} at {goal} bits")
+            print(name, goal, *(f"{r['method']} {r['median_us']} us" for r in group))
 
 
 def workloads():
@@ -40,6 +46,25 @@ def workloads():
         for bits in sorted((12, 40, 64, 80) + other):
             for rule in ("simpson", "gauss"):
                 yield name, rule, bits
+
+
+def retention_workloads():
+    for name, goals in (("exp", (80, 153, 154, 155)), ("pole", (136, 140, 144)), ("cut", (155,))):
+        for goal in goals:
+            for method in ("adaptive", "retain", "gauss_range", "retain_range"):
+                yield name, method, goal
+
+
+def plateau_workloads(ellipse=False):
+    methods = ("monitor_range", "ellipse_range") if ellipse else ("retain_range", "monitor_range")
+    targets = {"exp": (154, 155), "pole": (144, 152), "cut": (155,)}
+    if ellipse:
+        targets["exp"] = (80, 153, 154, 155, 192)
+        targets["cut"] = (154, 155)
+    for name, goals in targets.items():
+        for goal in goals:
+            for method in methods:
+                yield name, method, goal
 
 
 def panel_workloads():
@@ -108,14 +133,30 @@ if __name__ == "__main__":
     mode.add_argument("--panels", action="store_true")
     mode.add_argument("--fallback", action="store_true")
     mode.add_argument("--tables", action="store_true")
+    mode.add_argument("--selection", action="store_true")
+    mode.add_argument("--retention", action="store_true")
+    mode.add_argument("--plateau", action="store_true")
+    mode.add_argument("--ellipse", action="store_true")
     parser.add_argument("--worker", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
     os.sched_setaffinity(0, {args.cpu})
     base = Path("build/gauss")
-    if args.tables:
-        table_comparison((args.worker or base / "panels").resolve(), args.output or base / "tables")
+    if args.plateau or args.ellipse:
+        worker = (args.worker or base / "ret_panels").resolve()
+        target = base / ("ellipse" if args.ellipse else "plateau")
+        run(worker, args.output or target, 9, 20, workloads=plateau_workloads(args.ellipse))
+        raise SystemExit
+    if args.retention:
+        worker = (args.worker or base / "ret_panels").resolve()
+        run(worker, args.output or base / "retention", 9, 20, workloads=retention_workloads(),
+            sample_case=partial(sample, budget=1023))
+        raise SystemExit
+    if args.tables or args.selection:
+        worker = args.worker or base / ("panels_dual" if args.selection else "panels")
+        folder = args.output or base / ("selection" if args.selection else "tables")
+        table_comparison(worker.resolve(), folder, args.selection)
         raise SystemExit
     panel_mode = args.panels or args.fallback
     worker = args.worker or base / ("panels" if panel_mode else "worker")

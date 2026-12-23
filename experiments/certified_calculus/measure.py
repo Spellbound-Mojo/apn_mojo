@@ -56,14 +56,17 @@ def reference(name):
     n = 60
     lo = sum(Q(1, math.factorial(k)) for k in range(n + 1))
     hi = lo + Q(1, n * math.factorial(n))
-    if name in ("exp", "complex", "refused", "delayed"):
+    if name in ("exp", "complex", "refused", "delayed", "loose", "marginal", "vacuous",
+                "late4", "late6", "late8"):
         return lo - 1, hi - 1
+    if name == "scaled":
+        return (lo - 1) * 2**32, (hi - 1) * 2**32
     if name == "decay":
         return 1 - 1 / lo**16, 1 - 1 / hi**16
     raise ValueError(name)
 
 
-def check(case, witness, budget=BUDGET):
+def check(case, witness, budget=BUDGET, *, monitor=False):
     name, _, goal = case
     status, calls, precision, left, right = witness
     lo, hi = Q(left), Q(right)
@@ -84,22 +87,25 @@ def check(case, witness, budget=BUDGET):
         achieved -= 1
     if (status == "met") != (achieved >= goal):
         raise ValueError(f"Wrong goal status for {case}")
+    if status == "plateau" and monitor and name not in ROOTS and calls < budget:
+        return status, achieved, calls, precision
     if status != "met" and (name in ROOTS or status != "calls" or calls != budget):
         raise ValueError(f"Unexpected early termination for {case}")
     return status, achieved, calls, precision
 
 
-def sample(binary, case, target_ns):
+def sample(binary, case, target_ns, *, budget=BUDGET):
     name, method, bits = case
     proc = subprocess.run(
-        [binary, name, method, str(bits), str(BUDGET), str(target_ns)],
+        [binary, name, method, str(bits), str(budget), str(target_ns)],
         text=True, stdout=subprocess.PIPE, timeout=90, check=True,
     )
     metrics, proof = proc.stdout.strip().splitlines()
     number, elapsed, before, peak = map(int, metrics.split())
     if not (number > 0 and elapsed > 0 and peak >= before > 0):
         raise ValueError((case, metrics))
-    verdict = check(case, proof.split())
+    monitored = method in ("monitor", "monitor_range", "ellipse_range", "finest_range")
+    verdict = check(case, proof.split(), budget, monitor=monitored)
     return proof, verdict, (number, elapsed, before, peak)
 
 

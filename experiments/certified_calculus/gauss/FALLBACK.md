@@ -127,12 +127,11 @@ limit. Supporting the extra orders shifted the medians by less than
 1% when cell precision was fixed. This experiment measures the total
 cost of using wider cells, including conversion and ball arithmetic.
 
-**Next experiment.** Keep orders through 40 and try a choice of
-128-bit or 192-bit cells per solve. Check that the smaller table
-retains its 80-bit speed and that the wider cells still meet the
-128-bit goals. Separately test retaining the best available Gauss
-bound when no order passes the truncation screen. A wide bound can
-be useful without implying that the requested accuracy was reached.
+The [adaptive table comparison](SELECTION.md) keeps orders through
+40 and switches from 128-bit to 192-bit cells when needed. It also
+tests the effect of a large integrand on an absolute error goal.
+Retaining a wider Gauss bound when no order passes the truncation
+screen remains a separate experiment.
 
 ## Reproduction
 
