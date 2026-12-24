@@ -500,10 +500,11 @@ For a nonempty native run, a Float dot product borrows a read-only pointer
 to the first selected element. The step combines the tensor and selection
 strides, including negative strides.
 
-Sparse storage and some reduction lanes still use `_borrow_values` to tie
-a span to a retaining owner through an explicit origin cast. Each caller
-must keep the list alive and leave its storage and borrowed elements
-unchanged until the borrow ends.
+A reduction lane borrows a dense element, a stored sparse element or the
+sparse fill value. The return type names all three origins. A linear fold
+indexes the dense storage with the lane's base and signed step. A sparse
+cursor borrows the list of positions or the permutation keys from the lane
+plan. Each lookup borrows a list element only for that lookup.
 
 When a mapping lends a Float or Complex significand to an argument record,
 it copies two words using the alignment of `Integer`. A significand inside

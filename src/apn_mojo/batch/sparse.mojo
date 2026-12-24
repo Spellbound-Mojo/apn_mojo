@@ -11,7 +11,7 @@ from ._layout import _index, _FlatLayout, _BroadcastPlan
 from ._alignment import _Alignment, _AlignedSlots, _Expansion, _expanded_count, _sparse_failure
 from ._parallel import _ElementErrors, _ElementKernel, _IndexedKernel, _execute_values
 from .mapping import _Context, _scalar_argument, _without_context
-from ._values import _Values, _borrow_values
+from ._values import _Values
 from .shape_errors import shape_size
 from .value import Batch, _UnaryBatch, _coordinates, _set_formats
 from ..float.context import FloatFormat
@@ -111,9 +111,9 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
         return result
 
     @always_inline
-    def _read(self, slot: Int) -> ref[self] Self.T:
+    def _read(self, slot: Int) -> ref[self._owner[].values[slot]] Self.T:
         """Borrow the original payload, including through a composed view."""
-        return _borrow_values[origin_of(self)](self._owner[].values)[self._data[].slot(slot)]
+        return self._owner[].values[self._data[].slot(slot)]
 
     def __init__(
         out self, *, shape: List[Int], fill: Self.T,

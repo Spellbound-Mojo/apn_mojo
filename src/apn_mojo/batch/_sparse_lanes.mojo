@@ -5,7 +5,6 @@ from ._lanes import _LanePlan
 from ._layout import _FlatLayout
 from ._sparse_layout import _first_gap, _ordered_positions, _work_slot
 from .sparse import SparseBatch
-from ._values import _borrow_values
 
 
 @fieldwise_init
@@ -27,8 +26,8 @@ struct _RunCursor[origin: ImmOrigin, sparse: Bool](ImplicitlyCopyable, Iterable,
     comptime IteratorOwnedType: Iterator = Self
 
     var current: _Segment
-    var positions: ImmSpan[Int, Self.origin]
-    var keys: ImmSpan[Tuple[Int, Int], Self.origin]
+    var positions: Optional[ImmPointer[List[Int], Self.origin]]
+    var keys: Optional[ImmPointer[List[Tuple[Int, Int]], Self.origin]]
     var next: Int
     var stop: Int
     var base: Int
@@ -36,8 +35,8 @@ struct _RunCursor[origin: ImmOrigin, sparse: Bool](ImplicitlyCopyable, Iterable,
 
     def __init__(out self, start: Int, end: Int):
         self.current = _Segment(start, start, None)
-        self.positions = ImmSpan[Int, Self.origin]()
-        self.keys = ImmSpan[Tuple[Int, Int], Self.origin]()
+        self.positions = None
+        self.keys = None
         self.next = 0
         self.stop = 0
         self.base = 0
@@ -45,7 +44,7 @@ struct _RunCursor[origin: ImmOrigin, sparse: Bool](ImplicitlyCopyable, Iterable,
 
     @always_inline
     def position(self, i: Int) -> Int:
-        return self.keys[i][0] if len(self.keys) else self.positions[i]
+        return self.keys.value()[][i][0] if self.keys else self.positions.value()[][i]
 
     @always_inline
     def at(mut self, index: Int) -> _Segment:
@@ -58,7 +57,7 @@ struct _RunCursor[origin: ImmOrigin, sparse: Bool](ImplicitlyCopyable, Iterable,
             if index < at:
                 self.current = _Segment(index, at, None)
             else:
-                var slot = self.keys[i][1] if len(self.keys) else i
+                var slot = self.keys.value()[][i][1] if self.keys else i
                 self.current = _Segment(index, index + 1, slot)
                 self.next += 1
         else:
@@ -137,18 +136,32 @@ struct _SparseRuns[T: _BatchElement & ImplicitlyCopyable & Deinitable](Movable):
         self.offsets.append(count)
         self.gap = _first_gap(self.indices, plan.count())
 
+    @always_inline
+    def read(self, slot: Optional[Int]) -> ref[self.source._read(0), self.fill] Self.T:
+        if case .some(i) = slot:
+            return self.source._read(i)
+        return self.fill
+
     def work(self, lanes: Int) -> Int:
         """Each scheduled lane has at most one more gap than stored positions."""
         var count = self.source.stored_count()
         return count + min(count + lanes, len(self.source) - count)
 
+    def _ordered_keys(self) -> ref[self] List[Tuple[Int, Int]]:
+        return self.keys
+
+    def _positions(self) -> ref[self] List[Int]:
+        return self.source._data[].indices()
+
     def cursor[o: ImmOrigin](ref[o] self, j: Int, start: Int, end: Int) -> _RunCursor[o, True]:
         """Only a partial chunk starting inside a lane needs a search."""
         var result = _RunCursor[o, True](start, end)
         if case .some(slot) = _work_slot(j, self.gap):
-            # The plan retains both immutable lists for the entire borrow.
-            result.positions = _borrow_values[o](self.source._data[].indices())
-            result.keys = _borrow_values[o](self.keys)
+            # Borrow the selected list. Each lookup borrows its element locally.
+            if len(self.keys):
+                result.keys = Pointer(to=self._ordered_keys())
+            else:
+                result.positions = Pointer(to=self._positions())
             result.base = self.indices[slot] * self.width
             result.next = self.offsets[slot]
             result.stop = self.offsets[slot + 1]

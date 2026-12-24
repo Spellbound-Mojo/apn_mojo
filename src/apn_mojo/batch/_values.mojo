@@ -15,26 +15,6 @@ from ..common._threads import _Context, _parallel_each
 comptime _RELEASE_MIN = 1024
 
 
-@always_inline
-def _borrow_values[
-    T: ImplicitlyCopyable & Deinitable, //, origin: ImmOrigin,
-](values: List[T]) -> Span[T, origin]:
-    """Read-only access to storage the caller retains for `origin`.
-
-    The caller must own this list directly or retain its owner, such as
-    _Values or the sparse _Payload. Its storage and elements must stay
-    unchanged until the borrow ends.
-    Prefer the actual element origin when it can be named, as in
-    __getitem__ below. Use this only for the remaining lane and sparse
-    readers that still require a common enclosing origin.
-
-    Span indexing checks bounds. Layout walkers may use unsafe_get only for
-    validated positions. This view neither copies elements nor retains an
-    additional owner. A raw pointer, when needed, keeps the same origin.
-    """
-    return Span(unsafe_ptr=values.unsafe_ptr().as_imm().unsafe_origin_cast[origin](), length=len(values))
-
-
 @fieldwise_init
 struct _Ownership(Copyable, Movable):
     """Who computed which elements of a parallel run.

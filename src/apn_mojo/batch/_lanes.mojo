@@ -14,7 +14,7 @@ from ._layout import _FlatLayout, _axis
 from ._parallel import _map_tensor, _parallel_ready, _PARALLEL_MIN
 from ..common._threads import _parallel_workers
 from ._tensor import _Tensor
-from ._values import _Values, _borrow_values
+from ._values import _Values
 from .mask import Mask
 from .value import Batch, _UnaryBatch
 from .sparse import _Stored, _Sparse, SparseBatch, _collect_values
@@ -227,8 +227,19 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable, sparse: Bool = False](Copyable
     def coordinates(self, j: Int, k: Int) -> List[Int]:
         return self.plan.coordinates(j, k)
 
+    # Name both possible numeric owners in the borrow below. Only the
+    # selected accessor is instantiated. Mask lanes read a Bool by value.
     @always_inline
-    def at(self, base: Int, k: Int) -> ref[self] Self.T:
+    def _dense(self) -> ref[self] _Values[Self.T]:
+        return rebind[ArcPointer[_Values[Self.T]]](self.values)[]
+
+    @always_inline
+    def _sparse(self) -> ref[self] _SparseRuns[downcast[Self.T, _BatchElement & ImplicitlyCopyable & Deinitable]]:
+        comptime Runs = _SparseRuns[downcast[Self.T, _BatchElement & ImplicitlyCopyable & Deinitable]]
+        return rebind[ArcPointer[Runs]](self.values)[]
+
+    @always_inline
+    def at(self, base: Int, k: Int) -> ref[self.piece(base, _Segment(k, k + 1, None))] Self.T:
         comptime if Self.compressed:
             var cursor = self.pieces(base, k, k + 1)
             return self.piece(base, cursor.at(k))
@@ -243,15 +254,11 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable, sparse: Bool = False](Copyable
             return _RunCursor[o, Self.compressed](start, end)
 
     @always_inline
-    def piece(self, base: Int, p: _Segment) -> ref[self] Self.T:
+    def piece(self, base: Int, p: _Segment) -> ref[self._dense()[p.start], self._sparse().read(p.slot)] Self.T:
         comptime if Self.compressed:
-            if case .some(i) = p.slot:
-                return self.values[].source._read(i)
-            return self.values[].fill
+            return self._sparse().read(p.slot)
         else:
-            var position = self.plan.position(base, p.start)
-            ref owner = rebind[ArcPointer[_Values[Self.T]]](self.values)
-            return _borrow_values[origin_of(self)](owner[].list).unsafe_get(position)
+            return self._dense()[self.plan.position(base, p.start)]
 
     @always_inline
     def value(self, base: Int, k: Int) -> Self.T:
@@ -260,12 +267,6 @@ struct _Lanes[T: ImplicitlyCopyable & Deinitable, sparse: Bool = False](Copyable
             return rebind[Self.T](rebind[Mask](self.values)._read(self.plan.position(base, k)))
         else:
             return self.at(base, k)
-
-    @always_inline
-    def run(self, base: Int) -> Pointer[Self.T, origin_of(self)]:
-        """Element 0 of a linear lane; element k is `plan.step * k` further on."""
-        ref owner = rebind[ArcPointer[_Values[Self.T]]](self.values)
-        return _borrow_values[origin_of(self)](owner[].list).unsafe_ptr().unsafe_offset(base)
 
 
 trait _LaneKernel(Copyable, Movable, Deinitable):

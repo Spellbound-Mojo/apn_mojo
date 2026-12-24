@@ -167,12 +167,11 @@ struct _LiftFold[
         try:
             comptime if Self.T != Bool:
                 if lanes.plan.linear and k < end:
-                    # The common numeric case: one pointer and a fixed step.
+                    # Keep the fixed step, including for a reversed lane.
                     var step = lanes.plan.step
-                    var element = lanes.run(base).unsafe_offset(k * step)
+                    ref elements = lanes._dense()
                     while k < end:
-                        result = Self.function(result, element[], context=self.context)
-                        element = element.unsafe_offset(step)
+                        result = Self.function(result, elements[base + k * step], context=self.context)
                         k += 1
                     return result^
             while k < end:

@@ -1,13 +1,46 @@
 """Sparse reduction lanes agree with logical dense traversal."""
 
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
+from std.memory import ArcPointer
 import apn_mojo as math
+from apn_mojo.batch._lanes import _LanePlan, _Lanes
+from apn_mojo.batch._layout import _FlatLayout
+from apn_mojo.batch._sparse_lanes import _SparseRuns
 from apn_mojo.batch.value import _UnaryBatch
 from apn_mojo.batch._exact_reduce import _exact_fold
 from apn_mojo import (
     ArithmeticContext, Ball, Batch, Complex, Float, FloatFormat, Integer, Rational,
     RoundingMode, SparseBatch, SparseMask, batch, get_num_threads, set_num_threads,
 )
+
+
+def test_sparse_lane_borrows_outlive_source_and_keep_payload_counts() raises:
+    var fill = Integer(1) << 193
+    var stored = fill + 1
+    for axis in [0, 1]:
+        var source = SparseBatch[Integer](
+            shape=[3, 4], fill=fill, indices=[0, 7, 8], values=[stored, stored, stored],
+        )
+        var plan = _LanePlan.over(_FlatLayout(source.shape()), [axis])
+        var runs = ArcPointer(_SparseRuns[Integer](source, plan))
+        var lanes = _Lanes[Integer, True](runs^, plan^)
+        _ = source^
+        var explicit_count = stored._storage[Integer._Shared].count()
+        var fill_count = fill._storage[Integer._Shared].count()
+        var cursor = lanes.pieces(0, 0, lanes.length())
+        ref first = lanes.piece(0, cursor.at(0))
+        ref second = lanes.piece(0, cursor.at(1))
+        comptime assert not origin_of(first).mut and not origin_of(second).mut
+        assert_equal(first, stored)
+        assert_equal(second, fill)
+        assert_equal(first._storage[Integer._Shared].count(), explicit_count)
+        assert_equal(second._storage[Integer._Shared].count(), fill_count)
+        # Start inside a lane, including a permuted lane ending in a stored slot.
+        var tail = lanes.pieces(0, 1, lanes.length())
+        assert_equal(lanes.piece(0, tail.at(1)), fill)
+        assert_equal(lanes.piece(0, tail.at(2)), stored if axis == 0 else fill)
+        assert_equal(first, lanes.at(0, 0))
+        assert_equal(second, lanes.at(0, 1))
 
 
 def test_exact_sparse_reductions() raises:

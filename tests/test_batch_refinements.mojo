@@ -193,10 +193,10 @@ def test_storage_borrows_do_not_retain_elements() raises:
     ref last = lanes.at(lanes.base(0), 1)
     assert_equal(last, wide)
     assert_equal(last._storage[Integer._Shared].count(), owners)
-    var run = lanes.run(lanes.base(0))
-    comptime assert not type_of(run).origin.mut
-    assert_equal(run[], wide + 1)
-    assert_equal(run.unsafe_offset(lanes.plan.step)[], wide)
+    ref elements = lanes._dense()
+    comptime assert not origin_of(elements).mut
+    assert_equal(elements[lanes.base(0)], wide + 1)
+    assert_equal(elements[lanes.base(0) + lanes.plan.step], wide)
     assert_equal(wide._storage[Integer._Shared].count(), owners)
     # Keep all three owners live through the count above; Mojo releases locals
     # after their last use, rather than at the closing brace.
