@@ -38,17 +38,18 @@ whose binary exponents leave its range, the caller sums the balls.
 """
 
 from std.collections import Array
+from std.builtin.builtin_slice import ContiguousSlice
 from std.memory import bitcast
 from std.bit import count_trailing_zeros
 from ..integer._limbs import (
     _add_limbs, _add_one, _subtract_one, _subtract_limbs, _multiply_by_limb, _divide_limbs_by_limb,
-    _multiply_limbs, _shift_left_limbs, _shift_right_limbs, _used, _compare,
+    _multiply_limbs, _shift_left_limbs, _shift_right_limbs, _used, _compare, _divide_normalized,
 )
 from ..float.value import Float
 from std.bit import count_leading_zeros
 from .value import Ball, _FINITE
 from ._radius import _Radius
-from ._medium import _Limbs, _fixed_ball, _fixed_from_float, _copy, _divide_fixed
+from ._medium import _Limbs, _fixed_ball, _fixed_from_float
 
 comptime _BLOCK = 4096
 """Limbs of the stack block, as the medium kernels' scratch."""
@@ -210,12 +211,11 @@ def _fixed_terms(
         widest = max(widest, _room(l, n, w))
         deepest = max(deepest, _dyadic_shift(l._midpoint).value())
     var term_room = limbs + widest + (deepest >> 6) + 4
-    var largest_divisor = 1
-    for l in lowers:
-        largest_divisor = max(largest_divisor, _room(l, n, w))
-    var work_room = 2 * term_room + largest_divisor + 6
+    # Keep both alternating terms, accumulators and factors before
+    # division scratch so neither input can overlap the quotient.
     var accumulator = limbs + 2
-    var total = 2 * term_room + work_room + factor_room + z_room + 2 * accumulator
+    var work_start = 2 * term_room + 2 * accumulator + factor_room + z_room
+    var total = work_start + 2 * (term_room + 1)
     if total > _BLOCK:
         return None
     var radii = not z._radius.is_zero()
@@ -224,13 +224,13 @@ def _fixed_terms(
     for l in lowers:
         radii = radii or not l._radius.is_zero()
     var store = Array[UInt64, _BLOCK](uninitialized=True)
-    var block = Span(store).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var storage = Span(store)[:total]
+    var block = storage.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     var v = block
     var spare = v.unsafe_offset(term_room)
-    var work = spare.unsafe_offset(term_room)
-    var positive = work.unsafe_offset(work_room)
+    var positive = spare.unsafe_offset(term_room)
     var negative_sum = positive.unsafe_offset(accumulator)
-    var at = 2 * term_room + work_room + 2 * accumulator
+    var at = 2 * term_room + 2 * accumulator
     var zf = _place(z, 0, at, block, w).value()
     at += zf.size
     var ups = List[_Factor]()
@@ -243,6 +243,7 @@ def _fixed_terms(
         var f = _place(l, n, at, block, w).value()
         at += f.size
         lows.append(f)
+    debug_assert(at == work_start)
     var z_limbs = block.unsafe_offset(zf.at)
     var z_used = _used(z_limbs, zf.size)
     var z_magnitude = _limbs_upper(z_limbs, zf.size, -zf.shift)
@@ -305,6 +306,8 @@ def _fixed_terms(
         var flip = z._midpoint._negative
         # z: multiply by |N_z|, then the floor of 2**-d_z.
         if vn:
+            if vn + z_used > term_room:
+                return None
             if z_used == 1:
                 v.unsafe_offset(vn)[] = _multiply_by_limb(v, vn, z_limbs[])
                 vn += 1
@@ -332,6 +335,8 @@ def _fixed_terms(
                 var a = f.radius / m_low
                 delta = (delta + a + delta * a) * _MARGIN
             if vn:
+                if vn + fu > term_room:
+                    return None
                 if fu == 1:
                     v.unsafe_offset(vn)[] = _multiply_by_limb(v, vn, fl[])
                     vn += 1
@@ -362,14 +367,21 @@ def _fixed_terms(
                 delta = (delta + a + delta * a) * _MARGIN
             if vn:
                 if f.shift:
+                    if vn + (f.shift + 63) // 64 > term_room:
+                        return None
                     vn = _shift_left_limbs(v, vn, f.shift)
                 if fu == 1:
                     _ = _divide_limbs_by_limb(v, vn, fl[])
                 elif vn < fu:
                     vn = 0
                 else:
-                    _divide_fixed(v, vn, fl, fu, v, vn - fu + 1, work)
-                    vn = vn - fu + 1
+                    var start = 0 if v == block else term_room
+                    var term = ContiguousSlice(start, start + vn, None)
+                    var factor = ContiguousSlice(f.at, f.at + fu, None)
+                    var q, _, _ = _divide_normalized(storage, work_start, term, factor)
+                    vn = len(q)
+                    for j in range(vn):
+                        storage[start + j] = q[j]
                 vn = _used(v, vn)
             error = (error / m_low + 1.0) * _MARGIN
         # k! : the floor of V / (k + 1).

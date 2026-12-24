@@ -69,6 +69,23 @@ def main() raises:
 MOJO
 reject "error: use of uninitialized value 'words'" 'print(result, target[])'
 
+# The quotient and remainder must each borrow the division workspace.
+for digit in q r; do
+    cat > "$out/reject.mojo" <<MOJO
+from std.builtin.builtin_slice import ContiguousSlice
+from apn_mojo.integer._limbs import _divide_normalized
+
+def main():
+    var storage: List[UInt64] = [17, 5, 0, 0, 0, 0]
+    var q, r, _ = _divide_normalized(
+        Span(storage), 2, ContiguousSlice(0, 1, None), ContiguousSlice(1, 2, None),
+    )
+    storage.append(0)
+    print(${digit}[0])
+MOJO
+    reject 'error: use of invalidated interior reference' 'storage["element"]'
+done
+
 # Compile these independently. One failed specialization can otherwise
 # prevent all later calls in the same file from being checked.
 sparse_reject() {

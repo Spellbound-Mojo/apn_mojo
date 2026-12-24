@@ -14,6 +14,7 @@ from apn_mojo.float.context import _exact_context
 from apn_mojo.float._rounding import _RoundedBinary
 from apn_mojo.float._elementary import _real_rounded, _sin_cos_rounded, _pow_rounded, _atan2_rounded
 from apn_mojo.float._functions import _rootn_float
+from apn_mojo.ball._medium import _reduce_fixed
 from apn_mojo.ball._kernels import (
     _EXP, _EXPM1, _EXP2, _LOG, _LOG1P, _LOG2, _LOG10, _SIN, _COS, _TAN, _ATAN, _ASIN, _ACOS,
     _SINH, _COSH, _TANH, _ASINH, _ACOSH, _ATANH,
@@ -174,6 +175,25 @@ def _bounds(name: String, t: Float) raises -> Tuple[Float, Float]:
     var up = ArithmeticContext(format=FloatFormat(300), rounding=RoundingMode.toward_positive)
     var code = _code(name)
     return (Float(_rounded=_real_rounded(code, t, down)), Float(_rounded=_real_rounded(code, t, up)))
+
+
+def test_fixed_reduction_quotients() raises:
+    # Check both reductions as exact integer ratios at the table edges.
+    for wn in [1, 8, 9, 72]:
+        var scale = Integer(1) << (64 * wn)
+        for qbits in [5, 8, 10, 14]:
+            var big_q = 1 << qbits
+            for top in [0, 1, big_q - 1]:
+                var w = ((scale >> qbits) * (top + 1)) - 1
+                comptime for mode in range(2):
+                    var storage = List[UInt64](length=4096, fill=UInt64.max)
+                    storage[wn - 1] = (UInt64(top + 1) << UInt64(64 - qbits)) - 1
+                    _reduce_fixed[atan=mode == 0](Span(storage), wn, UInt64(top), qbits)
+                    var actual = Integer(0)
+                    for i in range(wn - 1, -1, -1):
+                        actual = (actual << 64) + Integer(storage[i])
+                    var divisor = scale * big_q + w * top if mode == 0 else w * big_q + scale * (top + 2 * big_q)
+                    assert_equal(actual, ((w * big_q - scale * top) * scale) // divisor)
 
 
 def test_ball_inclusion() raises:

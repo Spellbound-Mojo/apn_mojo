@@ -3,9 +3,10 @@
 from std.testing import TestSuite, assert_equal, assert_true, assert_raises
 from std.memory import ArcPointer, bitcast
 from std.sys import size_of
-from std.builtin.builtin_slice import StridedSlice
+from std.builtin.builtin_slice import ContiguousSlice, StridedSlice
 from apn_mojo.common._memory import _MemoryCensus
 from apn_mojo.integer._division import _load_limbs
+from apn_mojo.integer._limbs import _divide_normalized
 from apn_mojo.integer._multiplication import _multiply_into, _product_scratch_size, _high_product_into
 from apn_mojo.float._multiplication import _try_high_product
 from apn_mojo.float._multiplication import _binary_product
@@ -425,6 +426,45 @@ def test_load_limbs_padding_and_truncation() raises:
                     assert_equal(Integer(output[i + 1]), (shifted >> (64 * i)) & mask)
 
 
+def _limb_value(limbs: ImmSpan[UInt64, _]) raises -> Integer:
+    var value = Integer(0)
+    for i in range(len(limbs) - 1, -1, -1):
+        value = (value << 64) + Integer(limbs[i])
+    return value^
+
+
+def test_normalized_division_borrowed_ranges() raises:
+    # All shifts, including the largest possible carry into the top limb.
+    # Give the kernel exactly its advertised scratch capacity.
+    for shift in range(64):
+        for dn in [1, 2, 3]:
+            for nn in [dn, dn + 2]:
+                var start = dn + 1 + nn
+                var end = start + 2 * (nn + 1)
+                var storage = List[UInt64](length=end + 2, fill=UInt64.max)
+                var block = Span(storage)[1:end + 1]
+                block[dn - 1] = UInt64(1) << UInt64(63 - shift)
+                block[dn] = 42
+                var numerator = ContiguousSlice(dn + 1, start, None)
+                var denominator = ContiguousSlice(0, dn, None)
+                var x = _limb_value(block[numerator])
+                var y = _limb_value(block[denominator])
+                var q, r, norm = _divide_normalized(block, start, numerator, denominator)
+                assert_equal(Int(norm), shift)
+                assert_equal(len(q), nn + 1 - dn)
+                assert_equal(len(r), dn)
+                var shifted = _limb_value(r)
+                var rest = shifted >> shift
+                assert_equal(rest << shift, shifted)
+                assert_true(rest < y)
+                assert_equal(_limb_value(q) * y + rest, x)
+                assert_equal(_limb_value(block[numerator]), x)
+                assert_equal(_limb_value(block[denominator]), y)
+                assert_equal(block[dn], UInt64(42))
+                assert_equal(storage[0], UInt64.max)
+                assert_equal(storage[end + 1], UInt64.max)
+
+
 def test_long_division_zero_high_limb() raises:
     # With a zero high limb, estimates are zero or one. Equal top limbs
     # can require either correction by the next limb or a final add-back.
@@ -655,6 +695,12 @@ def test_integer_root_staging_and_native_boundaries() raises:
             assert_true((floor + 1) ** degree > x)
             assert_equal(x, saved)
             assert_equal(iroot(x, bits), 1)
+    # The last stack and first heap cube roots reuse division scratch
+    # for the certification product after each level.
+    for bits in [3328, 3329]:
+        var x = (Integer(1) << bits) - 1
+        var root = iroot(x, 3)
+        assert_true(root ** 3 <= x and (root + 1) ** 3 > x)
     for value in range(2, 128):
         for degree in [3, 5, 7]:
             var root = iroot(value, degree)
@@ -6257,6 +6303,14 @@ def test_gcd_matches_euclid_across_sizes() raises:
 
 
 def test_lehmer_gcd_edge_cases() raises:
+    # Last stack size and first heap size. Exercise both division directions
+    # and a remainder that clears most of the larger operand.
+    for bits in [6336, 6337]:
+        var large = (Integer(1) << (bits - 1)) + 5
+        var small = (Integer(1) << 128) + 3
+        assert_equal(gcd(large, large - 1), 1)
+        assert_equal(gcd(large, small), _euclid_gcd(large, small))
+        assert_equal(gcd(small, large), _euclid_gcd(large, small))
     # Consecutive Fibonacci numbers make every quotient 1, the longest run of
     # small steps; with a planted factor the gcd spans several limbs.
     var f = Integer(0)

@@ -13,13 +13,14 @@ about 62 bits.
 
 from std.bit import count_leading_zeros, count_trailing_zeros
 from std.collections import Array
+from std.builtin.builtin_slice import ContiguousSlice
 from std.sys import bit_width_of
 from ._division import _load_limbs, _store_words
-from ._limbs import _compare, _divide_normalized, _used
+from ._limbs import _compare_used, _divide_normalized, _used
 from .value import Integer
 
 comptime _GCD_STACK_LIMBS = 400
-"""Scratch limbs on the stack: operands up to 64 limbs (4096 bits)."""
+"""Scratch limbs on the stack: operands up to 99 limbs (6336 bits)."""
 
 
 def _native_gcd[dtype: DType](var a: Scalar[dtype], var b: Scalar[dtype]) -> Scalar[dtype]:
@@ -303,32 +304,32 @@ def _hgcd2(ah: UInt64, al: UInt64, bh: UInt64, bl: UInt64, mut m: _Matrix) -> Bo
 
 
 @always_inline
-def _apply_inverse(
-    m: _Matrix, a: Pointer[mut=True, UInt64, _], b: Pointer[mut=True, UInt64, _],
-    t: Pointer[mut=True, UInt64, _], n: Int,
-):
-    """t = u11 a - u01 b and b = u00 b - u10 a over n limbs, in one pass. Both
+def _apply_inverse(m: _Matrix, pair: MutSpan[UInt64, _], n: Int):
+    """Apply (u11 a - u01 b, u00 b - u10 a) over n limbs in one pass. Both
     are nonnegative and fit n limbs (_hgcd2's guarantee), so the products'
     high parts cancel against the borrows."""
-    var t_carry = UInt64(0)
-    var t_debt = UInt64(0)
-    var t_borrow = UInt64(0)
+    # Each step reads both old limbs before writing either result.
+    var a = pair[:len(pair) // 2]
+    var b = pair[len(pair) // 2:]
+    var a_carry = UInt64(0)
+    var a_debt = UInt64(0)
+    var a_borrow = UInt64(0)
     var b_carry = UInt64(0)
     var b_debt = UInt64(0)
     var b_borrow = UInt64(0)
     for i in range(n):
-        var x = a.unsafe_offset(i)[]
-        var y = b.unsafe_offset(i)[]
-        var plus = UInt128(m.u11) * UInt128(x) + UInt128(t_carry)
-        var minus = UInt128(m.u01) * UInt128(y) + UInt128(t_debt)
-        t_carry = UInt64(plus >> 64)
-        t_debt = UInt64(minus >> 64)
+        var x = a[i]
+        var y = b[i]
+        var plus = UInt128(m.u11) * UInt128(x) + UInt128(a_carry)
+        var minus = UInt128(m.u01) * UInt128(y) + UInt128(a_debt)
+        a_carry = UInt64(plus >> 64)
+        a_debt = UInt64(minus >> 64)
         var high = UInt64(plus)
         var low = UInt64(minus)
         var difference = high - low
-        var borrow = UInt64(high < low) | UInt64(difference < t_borrow)
-        t.unsafe_offset(i)[] = difference - t_borrow
-        t_borrow = borrow
+        var borrow = UInt64(high < low) | UInt64(difference < a_borrow)
+        a[i] = difference - a_borrow
+        a_borrow = borrow
         plus = UInt128(m.u00) * UInt128(y) + UInt128(b_carry)
         minus = UInt128(m.u10) * UInt128(x) + UInt128(b_debt)
         b_carry = UInt64(plus >> 64)
@@ -337,26 +338,24 @@ def _apply_inverse(
         low = UInt64(minus)
         difference = high - low
         borrow = UInt64(high < low) | UInt64(difference < b_borrow)
-        b.unsafe_offset(i)[] = difference - b_borrow
+        b[i] = difference - b_borrow
         b_borrow = borrow
 
 
-def _reduce(
-    x: Pointer[mut=True, UInt64, _], xn: Int, y: Pointer[mut=True, UInt64, _], yn: Int,
-    work: Pointer[mut=True, UInt64, _],
-):
-    """x = x mod y for x of xn limbs and nonzero y of yn limbs: the general
-    long division, on normalized copies in work (yn + xn + 2 + xn + 2 limbs)."""
-    var w = work.unsafe_origin_cast[MutUntrackedOrigin]()
-    var u = w.unsafe_offset(yn)
-    var norm = _divide_normalized(x, xn, y, yn, u.unsafe_offset(xn + 2), w)
-    for i in range(xn):
-        var limb = UInt64(0)
-        if i < yn:
-            limb = u.unsafe_offset(i)[] >> norm
-            if norm and i + 1 < yn:
-                limb |= u.unsafe_offset(i + 1)[] << (64 - norm)
-        x.unsafe_offset(i)[] = limb
+def _reduce(block: MutSpan[UInt64, _], capacity: Int, xn: Int, yn: Int, *, reverse: Bool):
+    """Replace x with x mod y, clearing the high limbs for the next step."""
+    var left = capacity if reverse else 0
+    var right = 0 if reverse else capacity
+    var numerator = ContiguousSlice(left, left + xn, None)
+    var denominator = ContiguousSlice(right, right + yn, None)
+    var _, rest, norm = _divide_normalized(block, 2 * capacity, numerator, denominator)
+    var x = block[numerator]
+    for i in range(len(rest)):
+        var limb = rest[i] >> norm
+        if norm and i + 1 < len(rest):
+            limb |= rest[i + 1] << (64 - norm)
+        x[i] = limb
+    x[len(rest):].fill(0)
 
 
 def _limb_gcd(x: Span[mut=False, UInt32, _], y: Span[mut=False, UInt32, _]) raises -> Integer:
@@ -364,64 +363,56 @@ def _limb_gcd(x: Span[mut=False, UInt32, _], y: Span[mut=False, UInt32, _]) rais
     64-bit limbs in one scratch block, a division when a step makes no
     progress, and the binary gcd once both fit two limbs."""
     var n = max((len(x) + 1) // 2, (len(y) + 1) // 2)
-    # a, b, the step's output, and the division's dividend, divisor and quotient.
-    var size = 3 * n + (n + 2) + n + (n + 2)
+    # Two in-place operands followed by the packed division workspace.
+    var capacity = n
+    var size = 2 * n + 2 * (n + 1)
     var stack = Array[UInt64, _GCD_STACK_LIMBS](uninitialized=True)
     var heap = List[UInt64]()
-    var scratch: Pointer[UInt64, MutUntrackedOrigin]
-    if size <= _GCD_STACK_LIMBS:
-        scratch = Span(stack).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    else:
+    if size > _GCD_STACK_LIMBS:
         heap = List[UInt64](unsafe_uninit_length=size)
-        scratch = heap.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var a = scratch
-    var b = scratch.unsafe_offset(n)
-    var t = scratch.unsafe_offset(2 * n)
-    var work = scratch.unsafe_offset(3 * n)
-    _load_limbs(x, 0, a, n)
-    _load_limbs(y, 0, b, n)
+    var scratch = Span(stack)[:size] if size <= _GCD_STACK_LIMBS else Span(heap)
+    var a = scratch[:n]
+    var b = scratch[n:2 * n]
+    _load_limbs(x, 0, a)
+    _load_limbs(y, 0, b)
     var result: Integer
     while True:
-        var an = _used(a, n)
-        var bn = _used(b, n)
+        var an = _used(a[:n])
+        var bn = _used(b[:n])
         if not an or not bn:
             # The other operand is the gcd.
             var source = b if not an else a
             var used = bn if not an else an
             var owner = Integer._Shared.uninitialized(2 * used, False)
-            var words = _store_words(source, used, 0, owner[].words.unsafe_ptr())
+            var words = _store_words(source[:used], 0, owner[].words.span())
             result = Integer._from_product[False](owner^, words)
             break
         n = max(an, bn)
         if n <= 2:
             result = Integer._from_wide_magnitude128(
                 _native_gcd(
-                    UInt128(a.unsafe_offset(0)[]) | (UInt128(a.unsafe_offset(1)[]) << 64 if n > 1 else 0),
-                    UInt128(b.unsafe_offset(0)[]) | (UInt128(b.unsafe_offset(1)[]) << 64 if n > 1 else 0),
+                    UInt128(a[0]) | (UInt128(a[1]) << 64 if n > 1 else 0),
+                    UInt128(b[0]) | (UInt128(b[1]) << 64 if n > 1 else 0),
                 )
             )
             break
         # The leading 128 bits of both, at the larger's top bit.
-        var shift = UInt64(count_leading_zeros(a.unsafe_offset(n - 1)[] | b.unsafe_offset(n - 1)[]))
-        var ah = a.unsafe_offset(n - 1)[]
-        var al = a.unsafe_offset(n - 2)[]
-        var bh = b.unsafe_offset(n - 1)[]
-        var bl = b.unsafe_offset(n - 2)[]
+        var shift = UInt64(count_leading_zeros(a[n - 1] | b[n - 1]))
+        var ah = a[n - 1]
+        var al = a[n - 2]
+        var bh = b[n - 1]
+        var bl = b[n - 2]
         if shift:
             ah = (ah << shift) | (al >> (64 - shift))
-            al = (al << shift) | (a.unsafe_offset(n - 3)[] >> (64 - shift))
+            al = (al << shift) | (a[n - 3] >> (64 - shift))
             bh = (bh << shift) | (bl >> (64 - shift))
-            bl = (bl << shift) | (b.unsafe_offset(n - 3)[] >> (64 - shift))
+            bl = (bl << shift) | (b[n - 3] >> (64 - shift))
         var m = _Matrix(0, 0, 0, 0)
         if _hgcd2(ah, al, bh, bl, m):
-            _apply_inverse(m, a, b, t, n)
-            swap(a, t)
-        elif _compare(a, b, n) >= 0:
+            _apply_inverse(m, scratch[:2 * capacity], n)
+        elif _compare_used(a.unsafe_ptr(), an, b.unsafe_ptr(), bn) >= 0:
             # No safe step: a quotient past 64 bits, or nearly equal operands.
-            _reduce(a, an, b, bn, work)
+            _reduce(scratch, capacity, an, bn, reverse=False)
         else:
-            _reduce(b, bn, a, an, work)
-    # The scratch block lives until here.
-    _ = stack^
-    _ = heap^
+            _reduce(scratch, capacity, bn, an, reverse=True)
     return result^

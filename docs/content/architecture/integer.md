@@ -95,6 +95,14 @@ words move to a larger allocation only when there is none.
   allocating an Integer for the quotient. The floating-point rounder uses
   the same kernel and compares the remainder with half the divisor.
 
+  GCD, higher roots and fixed-point Ball arithmetic can start with
+  64-bit limbs already in a shared block. They keep the inputs in a
+  prefix and use the suffix for the same division kernel. For an
+  $n$-limb numerator the suffix takes $2(n+1)$ limbs. A left shift of
+  $s$ bits puts a carry below $2^s$ in the extra limb. Since $s$ is at
+  most 63, the carry is smaller than the normalized divisor's top limb.
+  The quotient and shifted remainder are read-only views into the suffix.
+
   When the divisor fits in 64 bits, Integer division needs no scratch
   block. One pass from the dividend's top pair normalizes each pair
   as it reads it and divides with the same reciprocal.
@@ -123,7 +131,10 @@ words move to a larger allocation only when there is none.
   integer gcd computation*, Mathematics of Computation 77, 2008). It stops while the
   remainders' high limbs are still at least 2, so its quotients are those of the
   full operands, and applying the matrix's inverse, in one pass over the limbs,
-  leaves both nonnegative and about 62 bits shorter. A step that cannot proceed
+  leaves both nonnegative and about 62 bits shorter. Each iteration reads
+  the two input limbs before replacing either one. This keeps both operands
+  and division scratch on the stack through 99 limbs (6,336 bits).
+  A step that cannot proceed
   (a quotient past 64 bits, or nearly equal operands) takes one division, as do
   operands more than a limb apart; once both fit two limbs, the binary gcd
   finishes. Rational normalization relies directly on this kernel.
@@ -203,9 +214,10 @@ words move to a larger allocation only when there is none.
   - Longer radicands start from a native seed: up to $\lfloor 256/k \rfloor$
     bits for degrees up to 8, the largest whose prefix fits 256 bits, and 30
     bits, within a unit of the estimate, for higher degrees, certified on limbs.
-    The levels then run on 64-bit limbs in one scratch block (on the stack for
-    cube roots of up to 2,880 bits), with the word kernels' products and the
-    limb division.
+    The levels then run on 64-bit limbs in one scratch block. Each level
+    consumes the quotient before reusing the division workspace for the
+    product that certifies the root. Cube roots of radicands up to 3,328
+    bits fit on the stack.
 - **Exact scaled addition (`axpy`)**: Computes $a \cdot x_i + y_i$ exactly across
   all elements of vector batches, pairing elements by logical index across any
   stride or slice selection. The scalar coefficient broadcasts across elements,

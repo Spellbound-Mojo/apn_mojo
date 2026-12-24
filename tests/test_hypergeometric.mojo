@@ -8,6 +8,7 @@ from std.testing import TestSuite, assert_equal, assert_true, assert_false, asse
 from apn_mojo import Integer, Rational, Float, Ball, FloatFormat, ArithmeticContext, RoundingMode, Batch, vmap
 from apn_mojo import float
 from apn_mojo import ball
+from apn_mojo.ball._fixed_series import _fixed_terms
 from apn_mojo import hyp1f1, gammainc, hyp2f1, betainc
 from apn_mojo.float.status import NumericStatus
 from apn_mojo.float._rounding import _RoundedBinary
@@ -75,6 +76,21 @@ def _evaluate(name: String, fields: List[String], context: ArithmeticContext) ra
     if name == "betainc":
         return _betainc_rounded(_input(fields, 4), _input(fields, 8), _input(fields, 12), context)
     return _gammainc_rounded(_input(fields, 4), _input(fields, 8), name == "gammaincc", context)
+
+
+def test_fixed_series_division_in_both_term_buffers() raises:
+    # Each multi-limb product switches buffers. The equal lower factor
+    # cancels it, leaving the first three terms of exp(1) exactly.
+    var factor = Ball((Integer(1) << 80) + 1, precision=128)
+    var params: List[Ball] = [factor]
+    var result = _fixed_terms(params, params, Ball(1), 3, 128, 0.0, 2.0, 8)
+    assert_true(Bool(result))
+    assert_true(_contains(result.value()[0], Float("2.5")))
+    assert_true(result.value()[0].accuracy_bits() >= 120)
+    # The partial product can exceed the space planned for the final
+    # term even when all the factors cancel. Fall back before writing it.
+    var many = List[Ball](length=12, fill=factor)
+    assert_false(Bool(_fixed_terms(many, many, Ball(1), 3, 128, 0.0, 2.0, 8)))
 
 
 def test_correct_rounding() raises:

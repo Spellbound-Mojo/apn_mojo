@@ -1,9 +1,9 @@
-"""Arithmetic on little-endian 64-bit limbs behind raw pointers, shared by
-the limb-level kernels: greatest common divisors, square roots and k-th
-roots. Callers own the buffers and their sizes; nothing here allocates."""
+"""Arithmetic on little-endian 64-bit limbs for integer and fixed-point
+kernels. Callers own the buffers. Nothing here allocates."""
 
 from std.bit import count_leading_zeros
-from ._division import _divide_limbs, _divide_by_limb_in_place
+from std.builtin.builtin_slice import ContiguousSlice
+from ._division import _divide_ranges, _divide_by_limb_in_place
 from ._multiplication import _multiply_with_scratch, _product_scratch_size
 
 
@@ -120,8 +120,14 @@ def _divide_limbs_by_limb(x: Pointer[mut=True, UInt64, _], n: Int, d: UInt64) ->
 
 
 @always_inline
-def _used(limbs: Pointer[mut=True, UInt64, _], var n: Int) -> Int:
-    while n and not limbs.unsafe_offset(n - 1)[]:
+def _used(limbs: Pointer[mut=True, UInt64, _], n: Int) -> Int:
+    return _used(Span(unsafe_ptr=limbs, length=n))
+
+
+@always_inline
+def _used(limbs: ImmSpan[UInt64, _]) -> Int:
+    var n = len(limbs)
+    while n and not limbs[n - 1]:
         n -= 1
     return n
 
@@ -273,29 +279,36 @@ def _power_limbs(
     return length
 
 
-def _divide_normalized(
-    num: Pointer[mut=False, UInt64, _], nn: Int, den: Pointer[mut=False, UInt64, _], dn: Int,
-    q: Pointer[mut=True, UInt64, _], work: Pointer[mut=True, UInt64, _],
-) -> UInt64:
-    """Long division of num[0, nn) by den[0, dn), nn >= dn and den's top limb
-    nonzero, through _divide_limbs on copies shifted left until den's top
-    bit is set: work holds the divisor's dn limbs, then the dividend's
-    nn + 2. Writes the nn + 2 - dn quotient limbs to q and leaves the
-    remainder, shifted left by the returned count, in work[dn, 2 dn)."""
-    var norm = UInt64(count_leading_zeros(den.unsafe_offset(dn - 1)[]))
-    var d = work.unsafe_origin_cast[MutUntrackedOrigin]()
-    var u = d.unsafe_offset(dn)
-    for i in range(dn):
-        var limb = den.unsafe_offset(i)[] << norm
-        if norm and i:
-            limb |= den.unsafe_offset(i - 1)[] >> (64 - norm)
-        d.unsafe_offset(i)[] = limb
-    var below = UInt64(0)
-    for i in range(nn):
-        var limb = num.unsafe_offset(i)[]
-        u.unsafe_offset(i)[] = (limb << norm) | below if norm else limb
-        below = limb >> (64 - norm) if norm else 0
-    u.unsafe_offset(nn)[] = below
-    u.unsafe_offset(nn + 1)[] = 0
-    _divide_limbs(u, nn + 2, d, dn, q)
-    return norm
+def _divide_normalized[o: MutOrigin](
+    block: MutSpan[UInt64, o], scratch_start: Int, numerator: ContiguousSlice, denominator: ContiguousSlice,
+) -> Tuple[ImmSpan[UInt64, ImmOrigin(o)], ImmSpan[UInt64, ImmOrigin(o)], UInt64]:
+    """Return the quotient, shifted remainder and shift, borrowing block.
+
+    Both inputs lie in the prefix before scratch_start. The divisor has a
+    nonzero top limb. The suffix needs 2 * (len(num) + 1) limbs for the
+    normalized dividend followed by the divisor and quotient.
+    """
+    var inputs = block[:scratch_start].as_imm()
+    var num = inputs[numerator]
+    var den = inputs[denominator]
+    var nn = len(num)
+    var dn = len(den)
+    debug_assert(0 < dn <= nn and den[dn - 1] != 0)
+    debug_assert(len(block) - scratch_start >= 2 * (nn + 1))
+    var norm = UInt64(count_leading_zeros(den[dn - 1]))
+    var size = nn + 1
+    var work = block[scratch_start:scratch_start + 2 * size]
+    comptime for part in range(2):
+        var source = num if part == 0 else den
+        var target = work[:nn] if part == 0 else work[size:size + dn]
+        var carry = UInt64(0)
+        for i in range(len(source)):
+            var limb = source[i]
+            target[i] = (limb << norm) | carry
+            carry = limb >> (64 - norm) if norm else 0
+        comptime if part == 0:
+            # Carry < 2**norm <= 2**63, strictly below the normalized
+            # divisor's top limb. No additional zero limb is needed.
+            work[nn] = carry
+    _divide_ranges[packed=True](work, dn)
+    return (work[size + dn:].as_imm(), work[:dn].as_imm(), norm)

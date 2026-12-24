@@ -16,6 +16,7 @@ exactness depends neither on it nor on the seed.
 
 from std.bit import count_leading_zeros
 from std.collections import Array
+from std.builtin.builtin_slice import ContiguousSlice
 from std.math import exp2, log2
 from std.memory import bitcast
 from std.sys import bit_width_of
@@ -42,7 +43,7 @@ comptime _MAX_LEVELS = 64
 """Schedule entries: the root's bit count about halves per level."""
 
 comptime _ROOT_STACK_LIMBS = 640
-"""Scratch limbs on the stack: cube roots of radicands up to 2,880 bits."""
+"""Scratch limbs on the stack: cube roots of radicands up to 3,328 bits."""
 
 
 def _schedule(xnb: Int, k: Int, mut sizes: Array[Int, _MAX_LEVELS]) -> Int:
@@ -373,28 +374,32 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
     var wide = big + rootn + 3
     var prefix_limbs = max(un, 4)
     var root_limbs = max(rootn + 2, 4)
-    # u, the prefix, the root, the remainder, k s**(k - 1), products and
-    # quotients, power scratch, the dividend, the division's work.
-    var limbs = un + prefix_limbs + root_limbs + big + (big + 1) + (wide + 2) + big + wide + (big + wide + 4)
+    # The final region holds the derivative, dividend and packed division
+    # workspace. _certify can reuse the workspace for its product because
+    # the quotient is consumed before the next certification.
+    var offset = un + prefix_limbs + root_limbs + 2 * big
+    var denom_size = big + 1
+    var work_start = denom_size + wide
+    var limbs = offset + work_start + 2 * (wide + 1)
     var stack = Array[UInt64, _ROOT_STACK_LIMBS](uninitialized=True)
     var heap = List[UInt64]()
-    var scratch: Pointer[UInt64, MutUntrackedOrigin]
-    if limbs <= _ROOT_STACK_LIMBS:
-        scratch = Span(stack).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    else:
+    if limbs > _ROOT_STACK_LIMBS:
         heap = List[UInt64](unsafe_uninit_length=limbs)
-        scratch = heap.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var u = scratch
+    var scratch = Span(stack)[:limbs] if limbs <= _ROOT_STACK_LIMBS else Span(heap)
+    var division = scratch[offset:]
+    var dividend = division[denom_size:work_start]
+    var root_digits = scratch[un + prefix_limbs:un + prefix_limbs + root_limbs]
+    # The shift and certification kernels still take multiple pointers
+    # into one allocation. Limit the origin cast to those disjoint regions.
+    var u = scratch.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     var p = u.unsafe_offset(un)
     var s = p.unsafe_offset(prefix_limbs)
     var rest = s.unsafe_offset(root_limbs)
-    var w = rest.unsafe_offset(big)
-    var q = w.unsafe_offset(big + 1)
-    var other = q.unsafe_offset(wide + 2)
-    var dividend = other.unsafe_offset(big)
-    var work = dividend.unsafe_offset(wide)
+    var other = rest.unsafe_offset(big)
+    var w = u.unsafe_offset(offset)
+    var product = w.unsafe_offset(work_start)
     var small = magnitude._inline_words()
-    _load_limbs(magnitude._words_span(small), 0, u, un)
+    _load_limbs(magnitude._words_span(small), 0, scratch[:un])
     # The seed: the root of u >> k t, which has sizes[level] + 1 bits.
     var t = xnb - sizes[level]
     var low = UInt128(1) << UInt128(sizes[level])
@@ -425,7 +430,7 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         s.unsafe_offset(0)[] = UInt64(estimate)
         var pn = (nb - k * t + 63) // 64
         _shift_right_limbs(u, un, k * t, p, pn)
-        var certified = _certify(s, sn, p, pn, k, w, q, other, rest)
+        var certified = _certify(s, sn, p, pn, k, w, product, other, rest)
         rn = certified[0]
         wn = certified[1]
     while level:
@@ -433,51 +438,51 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         # current prefix.
         var b = sizes[level - 1] - sizes[level]
         var bn = (b + 63) // 64
-        for i in range(bn):
-            dividend.unsafe_offset(i)[] = 0
+        dividend[:bn].fill(0)
         for i in range(rn):
-            dividend.unsafe_offset(i)[] = rest.unsafe_offset(i)[]
-        var nn = max(_shift_left_limbs(dividend, rn, b), bn)
+            dividend[i] = rest.unsafe_offset(i)[]
+        var nn = max(_shift_left_limbs(dividend.unsafe_ptr(), rn, b), bn)
         _shift_right_limbs(u, un, k * t - b, other, bn)
         if b & 63:
             other.unsafe_offset(bn - 1)[] &= (UInt64(1) << UInt64(b & 63)) - 1
         for i in range(bn):
-            dividend.unsafe_offset(i)[] |= other.unsafe_offset(i)[]
-        nn = _used(dividend, nn)
+            dividend[i] |= other.unsafe_offset(i)[]
+        nn = _used(dividend[:nn])
         # The next b root bits: the quotient by k s**(k - 1), below 2**b.
-        var qn = 0
-        if _compare_used(dividend, nn, w, wn) >= 0:
-            _ = _divide_normalized(dividend, nn, w, wn, q, work)
-            qn = _used(q, nn + 2 - wn)
-        if qn > bn or (qn == bn and (b & 63) != 0 and (q.unsafe_offset(bn - 1)[] >> UInt64(b & 63)) != 0):
-            for i in range(bn):
-                q.unsafe_offset(i)[] = UInt64.max
-            if b & 63:
-                q.unsafe_offset(bn - 1)[] = (UInt64(1) << UInt64(b & 63)) - 1
-            qn = bn
         sn = _shift_left_limbs(s, sn, b)
-        for i in range(qn):
-            s.unsafe_offset(i)[] |= q.unsafe_offset(i)[]
+        if _compare_used(dividend.unsafe_ptr(), nn, w, wn) >= 0:
+            var numerator = ContiguousSlice(denom_size, denom_size + nn, None)
+            var denominator = ContiguousSlice(0, wn, None)
+            var q, _, _ = _divide_normalized(division, work_start, numerator, denominator)
+            var qn = _used(q)
+            if qn > bn or (qn == bn and (b & 63) != 0 and q[bn - 1] >> UInt64(b & 63) != 0):
+                # Saturate to b ones, preserving the root bits above them.
+                root_digits[:b // 64].fill(UInt64.max)
+                if b & 63:
+                    root_digits[bn - 1] |= (UInt64(1) << UInt64(b & 63)) - 1
+            else:
+                for i in range(qn):
+                    root_digits[i] |= q[i]
         level -= 1
         t = xnb - sizes[level]
         if t:
             var pn = (nb - k * t + 63) // 64
             _shift_right_limbs(u, un, k * t, p, pn)
-            var certified = _certify(s, sn, p, pn, k, w, q, other, rest)
+            var certified = _certify(s, sn, p, pn, k, w, product, other, rest)
             rn = certified[0]
             wn = certified[1]
         else:
-            var certified = _certify(s, sn, u, un, k, w, q, other, rest)
+            var certified = _certify(s, sn, u, un, k, w, product, other, rest)
             rn = certified[0]
             wn = certified[1]
     var root: Integer
     if sn == 1:
-        root = Integer(s.unsafe_offset(0)[])
+        root = Integer(root_digits[0])
     elif sn == 2:
-        root = Integer._from_wide_magnitude128((UInt128(s.unsafe_offset(1)[]) << 64) | UInt128(s.unsafe_offset(0)[]))
+        root = Integer._from_wide_magnitude128((UInt128(root_digits[1]) << 64) | UInt128(root_digits[0]))
     else:
         var owner = Integer._Shared.uninitialized(2 * sn, False)
-        var used = _store_words(s, sn, 0, owner[].words.unsafe_ptr())
+        var used = _store_words(root_digits[:sn], 0, owner[].words.span())
         root = Integer._from_product[False](owner^, used)
     _ = heap^
     _ = stack^

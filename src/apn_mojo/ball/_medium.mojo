@@ -20,6 +20,7 @@ kernels take over."""
 from std.bit import count_leading_zeros, byte_swap
 from std.memory import bitcast
 from std.collections import Array
+from std.builtin.builtin_slice import ContiguousSlice
 from ..integer.value import Integer
 from ..integer.number_theory import isqrt
 from ..integer._division import _divide_limbs, _load_limbs
@@ -901,17 +902,16 @@ def _atan_medium(x: Float, prec: Int) raises -> Optional[Ball]:
         return None
     var wn = (wp + 63) // 64
     var scratch = Array[UInt64, _SCRATCH](uninitialized=True)
-    var block = Span(scratch).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var result = _atan_fixed(x, prec, wp, wn, block)
+    var result = _atan_fixed(x, prec, wp, wn, Span(scratch))
     _ = scratch^
     return result
 
 
-def _atan_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: _Limbs) raises -> Ball:
-    var w = block
+def _atan_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: MutSpan[UInt64, _]) raises -> Ball:
+    # The series and table kernels still share disjoint raw buffers.
+    var w = block.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     var t = w.unsafe_offset(wn + 2)
-    var u = t.unsafe_offset(wn + 2)
-    var work = u.unsafe_offset(2 * wn + 2)
+    var work = w.unsafe_offset(_fixed_work_start(wn))
     var reciprocal = x._exponent > 0
     var error: UInt64
     if not reciprocal:
@@ -927,13 +927,13 @@ def _atan_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: _Limbs) raises -> 
     var p1 = w.unsafe_offset(wn - 1)[] >> UInt64(64 - q1bits)
     # atan(w) = atan(p/q) + atan((q w - p)/(q + p w)), within 1 more unit.
     if p1 != 0:
-        _atan_step(w, wn, p1, q1bits, t, u, work)
+        _reduce_fixed[atan=True](block, wn, p1, q1bits)
         error += 1
     var p2 = UInt64(0)
     if wp > _SHORT_PREC:
         p2 = w.unsafe_offset(wn - 1)[] >> 54
         if p2 != 0:
-            _atan_step(w, wn, p2, 10, t, u, work)
+            _reduce_fixed[atan=True](block, wn, p2, 10)
             error += 1
     var r = _leading_zeros(w, wn)
     var big_n = (wp - r + (2 * r - 1)) // (2 * r)
@@ -963,30 +963,43 @@ def _atan_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: _Limbs) raises -> 
     return _fixed_ball(t, tn, wn, x._negative, 0, error, truncation, prec)
 
 
-def _atan_step(w: _Limbs, wn: Int, p: UInt64, qbits: Int, t: _Limbs, u: _Limbs, work: _Limbs) raises:
-    """w = (q w - p) / (q + p w) for q = 2**qbits and p the top qbits of w,
-    truncated."""
-    # t = q + p w, with its integer part in t[wn].
-    _copy(t, w, wn)
-    t.unsafe_offset(wn)[] = (UInt64(1) << UInt64(qbits)) + _multiply_by_limb(t, wn, p)
-    # u = (q w - p) 2**(64 wn), 2 wn + 1 limbs.
-    _zero(u, wn)
-    _copy(u.unsafe_offset(wn), w, wn)
-    u.unsafe_offset(2 * wn)[] = 0
-    _ = _shift_left_limbs(u.unsafe_offset(wn), wn, qbits)
-    u.unsafe_offset(2 * wn)[] -= p
-    _divide_fixed(u, 2 * wn + 1, t, wn + 1, w, wn, work)
+@always_inline
+def _fixed_work_start(wn: Int) -> Int:
+    # w, t and u precede the shared division and series workspace.
+    return 2 * (wn + 2) + (2 * wn + 2)
 
 
-def _divide_fixed(num: _Limbs, nn: Int, den: _Limbs, dn: Int, target: _Limbs, tn: Int, work: _Limbs) raises:
-    """target[0, tn) = floor(num / den) for a quotient below 2**(64 tn)."""
-    var dn_used = dn
-    while dn_used > 1 and den.unsafe_offset(dn_used - 1)[] == 0:
-        dn_used -= 1
-    var q = work
-    var scratch = q.unsafe_offset(nn + 3)
-    _ = _divide_normalized(num, nn, den, dn_used, q, scratch)
-    _copy(target, q, tn)
+def _reduce_fixed[atan: Bool](block: MutSpan[UInt64, _], wn: Int, p: UInt64, qbits: Int):
+    """Reduce the fraction w for atan or log with Q = 2**qbits.
+
+    Both use the numerator Q w - p. The divisor is Q + p w for atan
+    and Q w + p + 2 Q for log. Its integer part is always nonzero.
+    """
+    debug_assert(0 < qbits <= 14 and p == block[wn - 1] >> UInt64(64 - qbits))
+    var t_start = wn + 2
+    var u_start = 2 * t_start
+    var denominator = ContiguousSlice(t_start, t_start + wn + 1, None)
+    var numerator = ContiguousSlice(u_start, u_start + 2 * wn + 1, None)
+    var t = block[denominator]
+    var u = block[numerator]
+    # The low wn zero limbs scale the quotient back to fixed point.
+    u[:wn].fill(0)
+    for i in range(wn):
+        u[wn + i] = block[i]
+    _ = _shift_left_limbs(u[wn:].unsafe_ptr(), wn, qbits)
+    comptime if atan:
+        for i in range(wn):
+            t[i] = block[i]
+        t[wn] = (UInt64(1) << UInt64(qbits)) + _multiply_by_limb(t.unsafe_ptr(), wn, p)
+    else:
+        for i in range(wn + 1):
+            t[i] = u[wn + i]
+        t[wn] += p + (UInt64(1) << UInt64(qbits + 1))
+    u[2 * wn] -= p
+    var q, _, _ = _divide_normalized(block, _fixed_work_start(wn), numerator, denominator)
+    debug_assert(len(q) == wn + 1 and q[wn] == 0)
+    for i in range(wn):
+        block[i] = q[i]
 
 
 # ---------------------------------------------------------------- log
@@ -1012,17 +1025,16 @@ def _log_medium(x: Float, prec: Int) raises -> Optional[Ball]:
         return None
     var wn = (wp + 63) // 64
     var scratch = Array[UInt64, _SCRATCH](uninitialized=True)
-    var block = Span(scratch).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var result = _log_fixed(x, prec, wp, wn, block)
+    var result = _log_fixed(x, prec, wp, wn, Span(scratch))
     _ = scratch^
     return result
 
 
-def _log_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: _Limbs) raises -> Ball:
-    var w = block
+def _log_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: MutSpan[UInt64, _]) raises -> Ball:
+    # The series and table kernels still share disjoint raw buffers.
+    var w = block.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     var t = w.unsafe_offset(wn + 2)
-    var u = t.unsafe_offset(wn + 2)
-    var work = u.unsafe_offset(2 * wn + 2)
+    var work = w.unsafe_offset(_fixed_work_start(wn))
     var exp = x._exponent
     # w = 2 m - 1 for x = m 2**exp, m in [1/2, 1): the fraction of x 2**(1 - exp).
     var error = UInt64(Int(_fixed_from_float(x, w, wn + 1, 64 * wn + 1 - exp)))
@@ -1048,14 +1060,7 @@ def _log_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: _Limbs) raises -> B
         # w = (Q w - p2) / (Q w + p2 + 2 Q), Q = 2**q2bits, 3 more units.
         var q2bits = 14 if wp <= _SHORT_PREC else 10
         p2 = w.unsafe_offset(wn - 1)[] >> UInt64(64 - q2bits)
-        _zero(u, wn)
-        _copy(u.unsafe_offset(wn), w, wn)
-        u.unsafe_offset(2 * wn)[] = 0
-        _ = _shift_left_limbs(u.unsafe_offset(wn), wn, q2bits)
-        _copy(t, u.unsafe_offset(wn), wn + 1)
-        t.unsafe_offset(wn)[] += p2 + (UInt64(1) << UInt64(q2bits + 1))
-        u.unsafe_offset(2 * wn)[] -= p2
-        _divide_fixed(u, 2 * wn + 1, t, wn + 1, w, wn, work)
+        _reduce_fixed[atan=False](block, wn, p2, q2bits)
         error += 3
         r = _leading_zeros(w, wn)
         big_n = max((wp - r + (2 * r - 1)) // (2 * r), 0)
