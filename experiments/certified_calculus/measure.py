@@ -110,10 +110,10 @@ def check(case, witness, budget=BUDGET, *, monitor=False):
     return status, achieved, calls, precision
 
 
-def sample(binary, case, target_ns, *, budget=BUDGET):
+def sample(binary, case, target_ns, *, budget=BUDGET, extra=()):
     name, method, bits = case
     proc = subprocess.run(
-        [binary, name, method, str(bits), str(budget), str(target_ns)],
+        [binary, name, method, str(bits), str(budget), str(target_ns), *extra],
         text=True, stdout=subprocess.PIPE, timeout=90, check=True,
     )
     metrics, proof = proc.stdout.strip().splitlines()

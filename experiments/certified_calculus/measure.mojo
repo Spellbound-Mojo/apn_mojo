@@ -155,6 +155,12 @@ def _measure[f: Callback, d: Callback, root: Bool](job: Job, target_ns: Int) rai
 def _time_case[solve: def(Job, /) raises thin -> Outcome](job: Job, target_ns: Int) raises:
     var warm = job
     warm.goal = 4
+    _time_solve[Job, solve](warm, job, target_ns)
+
+
+def _time_solve[T: Movable, solve: def(T, /) raises thin -> Outcome](
+    warm: T, job: T, target_ns: Int,
+) raises:
     keep(solve(warm).calls())
     var before = _peak_kib()
     var start = perf_counter_ns()

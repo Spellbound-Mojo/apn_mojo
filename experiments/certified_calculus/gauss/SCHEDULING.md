@@ -109,6 +109,44 @@ The [policy comparison](width_summary.csv) explains the choice.
   uses 20 calls under a cap of 21 with range fallback. With only the
   first cut, Simpson can finish in seven calls under a cap of eight.
 
+## Runtime at matched accuracy
+
+The [timing study](schedule_times.csv) compares `03ddcd7` with `b64c438`
+on a Linux x86-64 Core i9-9980HK using Mojo 1.3.0. Both builds must meet
+the requested absolute radius for every timed pair. Extra accuracy can
+differ. The first 26 pairs also use identical call limits. In the final
+three, the baseline gets a higher limit so both builds finish.
+
+| Integrand and fallback | Bits | Cap before / after | Median µs before / after |
+|---|---:|---:|---:|
+| exp, range, cuts at 1, 2 and 3 over 128 | 8 | 25 / 25 | 225 / 180 |
+| scaled exp, range, same cuts | 8 | 512 / 512 | 4,308 / 2,476 |
+| loose exp bound, Simpson, cuts at 125, 126 and 127 over 128 | 8 | 41 / 41 | 397 / 39 |
+| loose exp bound, Simpson, whole interval | 8 | 27 / 27 | 10 / 439 |
+| loose exp bound, Simpson, whole interval | 16 | 33 / 33 | 29 / 441 |
+| exp, Simpson, whole interval | 112 | 33 / 32 | 405 / 314 |
+
+The controls without cuts moved by about 1–2%. Several unequal
+partitions got substantially faster. The largest regression came from
+recovering an expensive order when the first analytic proof was very
+loose. The `loose` and `marginal` callbacks deliberately multiply a
+valid exp bound by 2^110 and 2^139 respectively. At eight bits and
+27 calls the solver replaced one Simpson panel with two proofs and
+24 Gauss nodes. At 24 bits and 33 calls, it reduced the call count
+from 33 to 26 but took five times as long. The dyadic Simpson arguments
+and narrow Gauss node balls cost different amounts to evaluate.
+
+The [driver](schedule_time.py) pins the workers to one logical CPU,
+warms it for two seconds, then shuffles both builds and all inputs
+in each of 21 rounds. Each worker warms the method, times a pilot,
+then targets 20 ms of repeated solves. The timer excludes process
+startup, construction of the cuts and validation of exact endpoints.
+The driver checks every sample against independent rational bounds
+and requires a stable witness for each build. Times are separate
+medians. Ratios are quartiles of the within-round new/old times.
+These cases probe specific changes and controls. Their frequencies
+do not represent an application workload.
+
 ## Reproduction
 
 The [worker](schedule.mojo) runs the public API with both fallbacks.
@@ -135,6 +173,15 @@ for variant in before after; do
         "$here/schedule.mojo" -o "$out/$variant"
 done
 PYTHONPATH="$common" python3 "$here/schedule.py" "$out/before" "$out/after" "$out/results"
+```
+
+To reproduce the first runtime comparison, use the same worker from
+the checkout for both builds. Compile the second against a separate
+archive of `b64c438` if the current package has changed. On Linux run
+the following with an available logical CPU.
+
+```sh
+PYTHONPATH="$common" python3 "$here/schedule_time.py" "$out/before" "$out/after" "$out/times" --cpu 2
 ```
 
 For the unreserved control in a scratch copy, give the second screen
