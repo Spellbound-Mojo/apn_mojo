@@ -38,11 +38,19 @@ struct _Order(ImplicitlyCopyable):
         return self.error == 0 or (bits >= 0 and _narrow_enough(self.error * self.n, bits))
 
 
+def _fits(error: Rational, goal: Int, discount: Optional[Rational]) raises -> Bool:
+    if error == 0 or _narrow_enough(error, goal):
+        return True
+    if discount:
+        return _narrow_enough(error * discount.value(), goal)
+    return False
+
+
 def _screen[
     certify: _AnalyticBound, log_rho: Int, first: Int, last: Int, stride: Int,
 ](
     a: Rational, b: Rational, goal: Int, mut work: _Work, *, tight: Bool = False, guarded: Bool = True,
-    try_smaller: Bool = False,
+    try_smaller: Bool = False, discount: Optional[Rational] = None,
 ) raises -> Optional[_Order]:
     if not work.available(first + 1):
         return None
@@ -94,7 +102,9 @@ def _screen[
                             return other
             return None
         error = scale / Rational(Integer(1) << (decay * n))
-        var fits = error == 0 or _narrow_enough(error, goal)
+        # An order enabled only by the width allowance must leave a
+        # range call if its last node fails. Preserve existing exact fits.
+        var fits = _fits(error, goal, discount if work.available(n + 1) else None)
         if fits or n == last:
             return _Order(n, error^, fits, log_rho, guarded)
         n += stride
@@ -104,7 +114,7 @@ def _expand[
     certify: _AnalyticBound, smooth: Bool, first: Int, last: Int, stride: Int,
 ](
     a: Rational, b: Rational, goal: Int, depth: Int, original: _Order, recent: Bool,
-    mut work: _Work, *, tight: Bool = False,
+    mut work: _Work, *, tight: Bool = False, discount: Optional[Rational] = None,
 ) raises -> Optional[_Order]:
     """Probe a larger ellipse only when the first candidate remains affordable."""
     if original.fits and (depth > 0 or original.n == first):
@@ -116,10 +126,10 @@ def _expand[
         return None
     var target = original.n - stride if original.fits else original.n
     var gain = 6 * target - 4 * original.n
-    if gain <= 0 or not _narrow_enough(original.error / Rational(Integer(1) << gain), goal):
+    if gain <= 0 or not _fits(original.error / Rational(Integer(1) << gain), goal, discount):
         return None
     var other = _screen[certify, 3, first, last, stride](
-        a, b, goal, work, tight=tight, guarded=original.guarded,
+        a, b, goal, work, tight=tight, guarded=original.guarded, discount=discount,
     )
     if other and other.value().fits and other.value().n <= target:
         return other
@@ -268,11 +278,21 @@ struct _Gauss[f: _Evaluator, fourth: _Evaluator, certify: _AnalyticBound, smooth
     var goal: Int
     var cell_bits: Int
     var probes: _Probes
+    var partition_width: Optional[Rational]
 
     def __init__(out self, goal: Int):
         self.goal = goal
         self.cell_bits = table.select_bits(min(goal, table.max_bits) + 8)
         self.probes = _Probes()
+        self.partition_width = None
+
+    def set_partition_width(mut self, width: Optional[Rational]):
+        self.partition_width = width
+
+    def initial_reserve(self) -> Int:
+        # A Gauss panel can leave both endpoints of the next piece
+        # unsampled. Allow a fourth derivative and three fresh points.
+        return 4 if Self.smooth else 1
 
     def begin_precision(mut self):
         self.probes = _Probes()
@@ -290,12 +310,20 @@ struct _Gauss[f: _Evaluator, fourth: _Evaluator, certify: _AnalyticBound, smooth
         mut self, lo: Rational, hi: Rational, depth: Int, mut work: _Work,
     ) raises -> Optional[_Order]:
         var local = self.goal + min(depth, Int.max - self.goal)
+        # Give initial pieces the larger of their tree share (2^-depth)
+        # and their width share. Scale the screening comparison only.
+        # The certified remainder always uses the full panel half-width.
+        var discount: Optional[Rational] = None
+        if self.partition_width:
+            var scaled = (hi - lo) * Rational(Integer(1) << depth)
+            if scaled > self.partition_width.value():
+                discount = self.partition_width.value() / scaled
         var original = _screen[Self.certify, 2, table.first, table.last, table.stride](
-            lo, hi, local, work, try_smaller=depth == 0,
+            lo, hi, local, work, try_smaller=depth == 0, discount=discount,
         )
         if original and original.value().log_rho == 2:
             var other = _expand[Self.certify, Self.smooth, table.first, table.last, table.stride](
-                lo, hi, local, depth, original.value(), self.probes.recent, work,
+                lo, hi, local, depth, original.value(), self.probes.recent, work, discount=discount,
             )
             if other:
                 return other

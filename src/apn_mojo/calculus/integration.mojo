@@ -188,6 +188,14 @@ trait _PanelRule:
         """Start a new tree, including when cuts replace the root evaluation."""
         pass
 
+    def set_partition_width(mut self, width: Optional[Rational]):
+        """Supply the total width while seeding cuts. Clear it before adaptive splits."""
+        pass
+
+    def initial_reserve(self) -> Int:
+        """Preferred calls per untouched piece when the budget permits."""
+        return 1
+
     def should_stop(mut self, area: Ball, next_panel: _Panel, leaves: Int, mut work: _Work) raises -> Bool:
         """Allow a monitored solve to return its best cover between splits."""
         return False
@@ -340,6 +348,8 @@ def _partition[R: _PanelRule](
 
     var nodes = List[_Panel]()
     nodes.append(_Panel(a, b, Ball.indeterminate(), 0, 0, 0, 0))
+    rule.set_partition_width(b - a)
+    var cost = rule.initial_reserve()
     # Each stack entry owns a half-open range of cut indices. Visit leaves
     # from left to right so an exhausted budget has a deterministic gap.
     var pending: List[Tuple[Int, Int, Int]] = [(0, 0, len(cuts))]
@@ -357,15 +367,21 @@ def _partition[R: _PanelRule](
             comptime if R.uses_points:
                 left = _endpoint_slot(nodes, i, True)
                 right = _endpoint_slot(nodes, i, False)
-            # Reserve one range evaluation per remaining piece where
-            # possible. A Simpson attempt must not starve later leaves.
+            # Protect each initial fallback if all remaining pieces,
+            # including this one, can afford it. Otherwise allow a range
+            # call per later piece where possible. Divide before multiplying.
             var cap = work.max_calls
-            work.max_calls = max(work.calls + 1, cap - (len(cuts) - start))
+            var later = len(cuts) - start
+            var reserve = later
+            if cost > 1 and (cap - work.calls) // cost > later:
+                reserve = cost * later
+            work.max_calls = max(work.calls + 1, cap - reserve)
             var area = rule.area(
                 nodes[i].lo, nodes[i].hi, nodes[i].depth, (left, i + 2, right), samples, work,
             )
             work.max_calls = cap
             nodes[i].area = area^
+    rule.set_partition_width(None)
     # A parent always precedes its children. Combine once per internal
     # node, including gaps, before global refinement resumes.
     var context = work.context()

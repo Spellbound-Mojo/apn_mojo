@@ -148,6 +148,12 @@ derivatives are zero and the exact integral is 5/18.
 
 <!-- example: docs/examples/integrate_breakpoints.mojo -->
 
+With an analytic bound, the solver uses the widths of the initial pieces
+to choose Gauss orders. A wide piece may use more of the error allowance.
+When you also supply a fourth derivative and the budget permits, the
+solver sets aside enough calls to try Simpson's rule on each remaining
+piece. Only the radius of the complete enclosure determines success.
+
 For Simpson's rule the pieces must agree on their shared endpoint value.
 Enclose the fourth derivatives of all pieces touched by the argument
 ball, including their one-sided limits. At a jump use `integrate[f]`

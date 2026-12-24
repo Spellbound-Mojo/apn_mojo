@@ -158,13 +158,82 @@ def test_alternate_root_order_respects_budget_and_uses_a_fresh_proof() raises:
     assert_equal(refused.evaluations(), 6)
 
 
-def test_extra_root_probe_leaves_a_range_call_for_a_failed_last_node() raises:
+def test_extra_attempts_leave_a_range_call_for_a_failed_last_node() raises:
     for budget in [6, 7]:
         var r = integrate[_last_unknown, analytic_bound=_unit](0, 1, abs_bits=12, max_evaluations=budget)
         assert_true(r.enclosure())
         _check(r, 1, 12, budget)
         assert_true(r.stop() == IntegralStop.goal_met)
         assert_equal(r.evaluations(), 2 if budget == 6 else 7)
+    # The width allowance enables four nodes on the last piece. At
+    # exactly 20 calls a failed fourth node would leave no range call.
+    for budget in [20, 21]:
+        var r = integrate[_last_unknown, analytic_bound=_unit](
+            0, 1, abs_bits=10, max_evaluations=budget,
+            breakpoints=[Rational(1, 128), Rational(2, 128), Rational(3, 128)],
+        )
+        _check(r, 1, 10, budget)
+        assert_true(r.stop() == IntegralStop.goal_met)
+        assert_equal(r.evaluations(), 17 if budget == 20 else 21)
+
+
+def test_unequal_panels_preserve_later_fallbacks() raises:
+    var exact = ball.subtract(ball.euler_e_ball(192), 1, context=BallContext(192))
+    # A narrower allowance on the first tiny interval would spend too
+    # much of the shared budget before reaching the large one.
+    var small_first = integrate[_exp, analytic_bound=_exp_bound](
+        0, 1, abs_bits=64, max_evaluations=41, breakpoints=[Rational(1, 128)],
+    )
+    # A cheaper first panel can also make a later Gauss attempt affordable
+    # at the expense of the final Simpson panel. Check the whole result.
+    var large_first = integrate[_exp, _exp, analytic_bound=_exp_bound](
+        0, 1, abs_bits=40, max_evaluations=41,
+        breakpoints=[Rational(125, 128), Rational(126, 128), Rational(127, 128)],
+    )
+    for r in [small_first, large_first]:
+        assert_true(r.stop() == IntegralStop.goal_met)
+        assert_true(r.evaluations() <= 41)
+        assert_true(ball.contains_ball(r.enclosure().value(), exact))
+
+
+def test_initial_width_and_simpson_reserve_recover_tight_goals() raises:
+    var exact = ball.subtract(ball.euler_e_ball(192), 1, context=BallContext(192))
+    # The last, widest piece can use the same four-node order as the
+    # others. The depth allowance alone would ask for eight nodes there.
+    var wide = integrate[_exp, analytic_bound=_exp_bound](
+        0, 1, abs_bits=8, max_evaluations=21,
+        breakpoints=[Rational(1, 128), Rational(2, 128), Rational(3, 128)],
+    )
+    assert_true(wide.stop() == IntegralStop.goal_met)
+    assert_equal(wide.evaluations(), 20)
+    assert_true(ball.contains_ball(wide.enclosure().value(), exact))
+    # At exactly four calls per piece, two Simpson panels can share
+    # their endpoint. A first Gauss attempt would leave only three calls.
+    var smooth = integrate[_exp, _exp, analytic_bound=_exp_bound](
+        0, 1, abs_bits=8, max_evaluations=8, breakpoints=[Rational(1, 128)],
+    )
+    assert_true(smooth.stop() == IntegralStop.goal_met)
+    assert_equal(smooth.evaluations(), 7)
+    assert_true(ball.contains_ball(smooth.enclosure().value(), exact))
+
+
+def _inverse_square(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.divide(1, ball.square(x, context=context), context=context)
+
+
+def _inverse_limit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    if not z.real().certainly_positive():
+        return None
+    return Rational(1) / (z.real().lower_rational() ** 2)
+
+
+def test_initial_width_does_not_change_later_splits_near_a_pole() raises:
+    # Reapplying the width allowance to descendants spent the last
+    # calls on nodes before the whole domain could be enclosed.
+    var r = integrate[_inverse_square, analytic_bound=_inverse_limit](
+        Rational(1, 256), 1, abs_bits=16, max_evaluations=70, breakpoints=[Rational(1, 128)],
+    )
+    _check(r, 255, 16, 70)
 
 
 def _fifth(x: Ball, /, *, context: BallContext) raises -> Ball:

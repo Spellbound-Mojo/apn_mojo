@@ -34,12 +34,12 @@ def _run[f: Callback, fourth: Callback, certify: Certificate](
 def main() raises:
     var args = argv()
     if len(args) < 6 or len(args) % 2:
-        raise Error("Pass workload, cut numerator and denominator, then budget and goal pairs.")
+        raise Error("Pass workload, comma-separated cut numerators, denominator, then budget and goal pairs.")
     var cuts = List[Rational]()
-    var n = Int(args[2])
     var d = Int(args[3])
-    if n:
-        cuts.append(Rational(n, d))
+    if args[2] != "0":
+        for numerator in args[2].split(","):
+            cuts.append(Rational(Int(numerator), d))
     for i in range(4, len(args), 2):
         var budget = Int(args[i])
         var goal = Int(args[i + 1])

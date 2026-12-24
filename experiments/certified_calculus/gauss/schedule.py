@@ -22,6 +22,32 @@ def requests():
                 yield "short", name, 0, 1, budget, goal
 
 
+def partitions():
+    for name in ("exp", "scaled", "narrow", "loose", "cut", "pole"):
+        half = (257, 512) if name in ("cut", "pole") else (1, 2)
+        for n, d in ((1, 128), (1, 16), (1, 3), half, (2, 3), (15, 16), (127, 128)):
+            label = "half" if (n, d) == half else "unequal"
+            for budget in (13, 25, 33, 41, 49, 65, 81, 128, 256, 512):
+                for goal in (8, 12, 24, 40, 56, 64, 72, 80, 96, 104, 112, 128, 144, 153, 176, 200):
+                    yield label, name, n, d, budget, goal
+
+
+def meshes():
+    for name in ("exp", "scaled", "loose", "cut", "pole"):
+        for cuts in ("1,2,3", "125,126,127", "1,64,127", "16,32,48,64,80,96,112", "1,2,4,8,16,32,64"):
+            for budget in (25, 41, 65, 81, 129, 169, 256, 512):
+                for goal in (8, 12, 24, 40, 56, 64, 80, 96, 112, 128, 144, 153):
+                    yield "mesh", name, cuts, 128, budget, goal
+
+
+def dense():
+    for cuts in (1, 127, "1,2,3", "125,126,127", "1,2,4,8,16,32,64"):
+        for name in ("exp", "scaled", "cut", "pole"):
+            for budget in range(6, 86):
+                for goal in (8, 16, 24, 28, 40, 56, 64, 80):
+                    yield "dense", name, cuts, 128, budget, goal
+
+
 def validate(line, name, method, budget, goal):
     fields = line.split()
     if fields[0] == "gap":
@@ -81,8 +107,16 @@ def main():
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("output", type=Path)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--cuts", dest="cases", action="store_const", const=partitions,
+                       help="Compare two initial pieces")
+    group.add_argument("--meshes", dest="cases", action="store_const", const=meshes,
+                       help="Compare four or eight initial pieces")
+    group.add_argument("--dense", dest="cases", action="store_const", const=dense,
+                       help="Check every budget from 6 through 85 on unequal pieces")
+    parser.set_defaults(cases=requests)
     args = parser.parse_args()
-    cases = list(requests())
+    cases = list(args.cases())
     rows = list(compare(results(args.before.resolve(), cases), results(args.after.resolve(), cases)))
     args.output.mkdir(parents=True, exist_ok=True)
     with (args.output / "requests.csv").open("w", newline="") as f:

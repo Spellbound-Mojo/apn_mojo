@@ -45,6 +45,70 @@ calls it can try the nodes and still recover the range. The reserve
 applies only to newly attempted orders. The [previous comparison](API_REVIEW.md)
 found that reserving a call on every order loses existing goals.
 
+## Unequal breakpoints
+
+Revision `1d6c222` gives each panel at depth `d` a provisional fraction
+`2^-d` of the absolute radius goal. The initial tree balances the number
+of pieces. For cuts at 1/128, 2/128 and 3/128, that assigns a quarter
+to each piece even though the last covers 125/128 of the interval.
+
+The new rule gives each **initial** piece the larger of its depth
+fraction and its fraction of the total width. For a piece of width
+`w` in an interval of width `W`, the screen can multiply its estimate
+by `W / (w * 2^d)` when that factor is below one. All comparisons use
+exact rationals. The fractions can sum to as much as twice the target.
+They influence order selection only. The Gauss remainder still uses
+the actual half-width, and the final test still uses the full enclosure.
+Adaptive splits revert to depth. Each precision retry seeds the cuts
+again with the original width. An order enabled only by the width
+adjustment also needs one spare call for range fallback.
+
+With a fourth derivative and an analytic bound, protect four calls per
+untouched piece when every remaining piece including the current one
+can afford that many. Simpson may need three new point values and a
+derivative because Gauss leaves the endpoints unsampled. A shared point
+returns a call to the budget. With fewer calls the existing one-call
+range reserve applies where possible. Plain real integration is unchanged.
+
+| Sweep | Requests | Goals before | Goals after | Gaps closed | New gaps |
+|---|---:|---:|---:|---:|---:|
+| One unequal cut | 11,520 | 3,208 | 3,208 | 0 | 0 |
+| Midpoint control | 1,920 | 532 | 532 | 0 | 0 |
+| Four or eight pieces | 4,800 | 1,194 | 1,232 | 5 | 0 |
+| Every budget from 6 through 85 | 25,600 | 3,713 | 3,861 | 10 | 0 |
+
+No previously met goal was lost in these sweeps. The last two overlap.
+All 12,436 requests without cuts produced identical output to `1d6c222`.
+In the dense sweep, calls fell from 1,073,667 to 1,070,067. Of the
+requests that met the goal both times, 864 had up to eight fewer bits
+of extra accuracy. Among those that exhausted the budget with an
+enclosure both times, 238 lost one to four bits. These are counts of
+callbacks and outcomes. They do not establish a wall-time improvement.
+
+The [policy comparison](width_summary.csv) explains the choice.
+
+- Using only width throughout the tree (`width`) made tiny pieces more
+  expensive. It lost 27 goals and eight enclosures on the unequal
+  two-piece sweep.
+- Using the larger fraction throughout (`larger`) and protecting
+  Simpson alone (`reserve`) each lost one goal on the multi-cut sweep.
+- Combining them throughout (`larger_reserve`) gained 181 goals on
+  the dense sweep but lost 14 enclosures near a pole. For example,
+  integrating 1/x² from 1/256 to 1 with a cut at 1/128, a 16-bit goal
+  and 70 calls previously returned a coarse bound containing 255.
+  Changing the orders of later splits left a gap.
+- Restricting the width adjustment to the initial pieces
+  (`initial_only`) kept those enclosures. A separate [last-node
+  regression](../../../tests/test_gauss.mojo) still found a gap with 20
+  calls. Integrate one at ten bits on the four pieces above, with a
+  callback that returns an indeterminate ball near the right endpoint.
+  The last node exhausted the budget before range fallback.
+- Requiring one spare call for orders enabled by width (`initial_reserve`)
+  recovered that case in 17 calls. This cost 17 of the 165 potential
+  gains on the dense sweep. At eight bits, exp on the same four pieces
+  uses 20 calls under a cap of 21 with range fallback. With only the
+  first cut, Simpson can finish in seven calls under a cap of eight.
+
 ## Reproduction
 
 The [worker](schedule.mojo) runs the public API with both fallbacks.
@@ -78,3 +142,24 @@ one additional call by subtracting only the second proof from the
 remaining budget and requiring `first + 1` calls before probing.
 The summary counts each fallback separately. The raw request file
 records achieved bits, precision, calls and stop reason on both paths.
+
+For the breakpoint comparison, repeat the build in a fresh directory
+with `1d6c222` as the baseline. Run the default comparison as a control
+and then run each of the three additional sweeps.
+
+```sh
+for sweep in cuts meshes dense; do
+    PYTHONPATH="$common" python3 "$here/schedule.py" "$out/before" "$out/after" \
+        "$out/$sweep" "--$sweep"
+done
+```
+
+The `cuts` sweep includes midpoint controls. The other sweeps include
+clusters at either end and geometrically spaced cuts. To reproduce the
+alternative policies, pass the discount unconditionally to `_fits` in
+`_screen` to remove the spare-call check. Return one from `initial_reserve`
+to disable the Simpson reserve. Omit the width assignment for the depth control.
+For a width adjustment throughout the tree, keep the width when seeding
+finishes. For pure width, compare only the scaled estimate and allow
+the factor to exceed one. Keep the unscaled error in the returned order
+in every variant.
