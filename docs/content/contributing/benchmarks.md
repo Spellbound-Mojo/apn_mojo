@@ -1,8 +1,9 @@
 # Benchmarks
 
 Use the benchmark report to compare APN Mojo with GMP, MPFR and MPC through
-Rug, and FLINT and Arb through python-flint. It checks every case before
-timing it. [Benchmark results](../architecture/benchmark-results.md) summarizes
+Rug, and FLINT and Arb through python-flint. It checks each result against
+the available references before timing. The
+[benchmark results](../architecture/benchmark-results.md) page summarizes
 the published run and links to the full report. Record measurements that
 explain a design choice in the relevant architecture chapter.
 
@@ -38,11 +39,10 @@ thread under the suite's memory cap (about 85 s), and is cached under
 
 ## What is compared
 
-`tests/benchmarks/catalog.py` generates every case from one seed: about 480
-cases in twelve areas, from 64-bit Integer addition to 4096-bit Ball
-functions, text conversion and batches of 1000. Operands are exact text that
-every worker reads alike. A Float operand is already exact at its precision, so
-no backend rounds its inputs.
+`tests/benchmarks/catalog.py` generates 555 cases in 13 areas from fixed
+seeds. They range from 64-bit Integer addition to 4096-bit Ball functions,
+text conversion and batches of 1000. Workers read the same operands from a
+text file.
 
 | Area | Reference |
 |---|---|
@@ -50,10 +50,17 @@ no backend rounds its inputs.
 | Float arithmetic and functions | MPFR (Rug) |
 | Complex arithmetic and functions | MPC (Rug) |
 | Ball and ComplexBall arithmetic and functions | Arb (python-flint) |
-| Text conversion | GMP and MPFR; FLINT for Integers |
+| Hypergeometric functions | Arb (python-flint) for balls, APN Mojo alone for Floats |
+| Text conversion | GMP and MPFR, plus FLINT for Integers |
 | Batches | Loops over MPFR and GMP values (Rug) |
 
-Each backend computes every case once before any timing:
+The driver compares 527 cases with at least one external reference. Of the
+70 hypergeometric cases, 42 use balls and contribute to the ratio against
+Arb. The other 28 measure correctly rounded Float functions at 53 and 256
+bits. Arb returns an enclosure, so the report gives only APN Mojo timings
+for these Float cases.
+
+Before timing, each backend computes the cases it supports once.
 
 - Integer, Rational, Float and Complex results must be equal. Both libraries
   round Float and Complex results correctly, so equality is exact.

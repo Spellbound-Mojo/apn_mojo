@@ -7,8 +7,8 @@ a time.
 
 The run has two phases:
 
-- Correctness. Every backend computes every case once. Results must be
-  equal, or, for balls, overlap.
+- Correctness. APN Mojo and each available reference compute the case once.
+  Results must be equal, or, for balls, overlap.
 - Timing, in the timeit style and without checks. The number of calls steps
   1, 2, 5, 10, ... until one sample takes the target time; then `--repeats`
   samples. The report gives each median per call, absolute, with its
@@ -254,6 +254,24 @@ def write_catalog(path, cases):
             stream.write("\t".join([c["id"], c["family"], c["op"], str(c["bits"]), str(c["param"]), *c["operands"]]) + "\n")
 
 
+def case_count(n):
+    return f"{n} case{'s' if n != 1 else ''}"
+
+
+def check_summary(rows):
+    """Count external comparisons separately from APN-only runs and baselines."""
+    completed = sum("apn_mojo" not in r["errors"] for r in rows)
+    compared = [r for r in rows if r["case"]["references"]]
+    summary = f"APN Mojo completed {completed} of {case_count(len(rows))}."
+    if compared:
+        matched = sum(all(r["agrees"].get(b) for b in r["case"]["references"]) for r in compared)
+        summary += f" Results agreed in {matched} of {case_count(len(compared))} with an external reference."
+    unpaired = len(rows) - len(compared)
+    if unpaired:
+        summary += f" The driver had no external reference for {case_count(unpaired)}."
+    return summary
+
+
 def run(args, cases, output):
     every = catalog.cases()
     if not any(c["id"] == SENTINEL for c in cases):
@@ -294,7 +312,7 @@ def run(args, cases, output):
                       apn_worker=executables["apn_mojo"][0], parallel_cpus=len(allowed) if parallel else None, cases=[])
         print(f"apn_mojo worker: {executables['apn_mojo'][0]}; catalog: {output / 'cases.tsv'}", flush=True)
 
-        print(f"Checking {len(cases) - len(sentinel_only)} cases once per backend...", flush=True)
+        print(f"Checking {case_count(len(cases) - len(sentinel_only))} on supported backends...", flush=True)
         rows = []
         for case in cases:
             if case["id"] in sentinel_only:
@@ -318,8 +336,9 @@ def run(args, cases, output):
                             row["results"]["apn_mojo"] = answers["apn_mojo"]["result"]
             rows.append(row)
         failed = [r["case"]["id"] for r in rows if r["errors"] or not all(r["agrees"].values())]
-        print(f"{len(rows) - len(failed)} of {len(rows)} cases agree" + (f"; disagreements: {', '.join(failed)}" if failed else ""),
-              flush=True)
+        print(check_summary(rows), flush=True)
+        if failed:
+            print(f"Errors or disagreements: {', '.join(failed)}", flush=True)
         if args.check_only:
             report["cases"] = rows
             return report
@@ -431,6 +450,8 @@ def markdown(report, *, compact=False):
     versions = env["versions"]
     rug, flint = versions.get("rug", {}), versions.get("flint", {})
     empty = report.get("flint_empty_call", {})
+    revision = f" at commit `{env['commit'][:12]}`" if env.get("commit") else ""
+    variable = sum(any(t["iqr"] / 2 > 0.10 * t["median"] for t in r["timing"].values()) for r in rows)
     lines = [
         "# Benchmark results",
         "",
@@ -448,37 +469,40 @@ def markdown(report, *, compact=False):
         "",
         "## How these were measured",
         "",
-        f"- **Recorded:** {env['date']}. This is a snapshot of the stated build, not a measurement of the current checkout.",
-        f"- **Machine:** {env['cpu']}, CPU {env['pinned_cpu']} only, governor `{env['governor']}`"
-        + ("" if env["boost"] is None else f", turbo {'on' if env['boost'] else 'off'}") + f"; Linux {env['kernel']}.",
-        f"- **Software:** apn_mojo {env['version']}" + (" with local changes" if env["modified"] else "")
-        + f", {env['mojo']}; GMP {rug.get('gmp')}, MPFR {rug.get('mpfr')}, MPC {rug.get('mpc')} through Rug"
-        f" {rug.get('rug')}; FLINT {flint.get('flint')} through python-flint {flint.get('python-flint')}"
+        f"- **Recorded** {env['date']} for apn_mojo {env['version']}{revision}"
+        + (" with local changes" if env["modified"] else "") + f", built with {env['mojo']}.",
+        f"- **Single-CPU measurements** used CPU {env['pinned_cpu']} ({env['cpu']}) on Linux {env['kernel']}"
+        f" with the `{env['governor']}` governor"
+        + ("." if env["boost"] is None else f" and turbo {'on' if env['boost'] else 'off'}."),
+        f"- **Reference libraries** included GMP {rug.get('gmp')}, MPFR {rug.get('mpfr')} and MPC {rug.get('mpc')} through Rug"
+        f" {rug.get('rug')}, plus FLINT {flint.get('flint')} through python-flint {flint.get('python-flint')}"
         f" on Python {flint.get('python')}.",
-        f"- **Correctness:** each case ran once on every backend before timing. Integer, Rational, Float",
-        "  and Complex results must be equal; Float and Complex results are correctly rounded in",
-        "  both libraries. Balls must overlap. "
-        + f"{sum(1 for r in rows if not r['errors'] and all(r['agrees'].values()))} of {len(rows)} cases agree.",
-        f"- **Timing:** following the timeit protocol, calls increase through 1, 2, 5, 10, ...",
-        f"  until a sample takes {report['target_ns'] / 1e6:g} ms, then {report['repeats']} samples are collected.",
-        "  The full report gives medians per call; ± is half the interquartile range relative to the median.",
-        "  Inputs are prepared before timing, and each timed call creates and destroys its result",
-        "  without checks. Backends take turns case by case.",
+        "- **Correctness checks** require equal Integer, Rational, Float and Complex results,",
+        "  equal decimal values and overlapping balls. " + check_summary(rows),
+        *(["  See [independent references](verification.md#independent-references) for the separate",
+           "  Arb check of hypergeometric Float results."]
+          if compact and any(r["case"]["family"] == "hypergeometric_float" for r in rows) else []),
+        "- **Timing** follows the timeit protocol. The call count increases through 1, 2, 5, 10, …",
+        f"  until a sample takes at least {report['target_ns'] / 1e6:g} ms. The driver then collects {report['repeats']} samples.",
+        "  The full report gives medians per call. The ± figure is half the interquartile range relative to the median.",
+        *([f"  In {case_count(variable)}, this figure exceeded 10% for at least one timing."]
+          if variable else []),
+        "  Each timed call uses prepared inputs, creates a result and discards it without checking it.",
+        "  Backends take turns case by case.",
     ]
     if empty:
         lines += [
-            f"- **python-flint overhead:** an empty call in the same loop takes {duration(empty['1']['median'])}"
+            f"- **python-flint overhead** for an empty call in the same loop was {duration(empty['1']['median'])}"
             f" with one argument and {duration(empty['2']['median'])} with two. Comparisons with FLINT/Arb subtract it.",
-            "  † marks a call less than four times the overhead; its net time is uncertain.",
+            "  † marks calls taking less than four times the overhead. Their net times are uncertain.",
         ]
     lines += [
-        f"- **Drift:** a sentinel case, Rug's 1024-bit Integer product, was timed every 25 cases; its median"
-        f" varied by {report['drift']:.1%} over the run's {minutes(report['timing_seconds'])}."
-        + (f" {report['disturbed']['checkpoints']} checkpoint{'s' if report['disturbed']['checkpoints'] != 1 else ''}"
-           f" ran more than 15% slow, a sign of other work on"
-           f" the CPU; the {report['disturbed']['retimed_cases']} cases next to them were timed again"
-           + (f". Checkpoints still slow afterwards: {report['disturbed']['slow_after_retiming']}."
-              if report['disturbed']['slow_after_retiming'] else ".")
+        f"- **Drift** was {report['drift']:.1%} over {minutes(report['timing_seconds'])}, measured by timing"
+        " Rug's 1024-bit Integer product every 25 cases."
+        + (f" The driver excluded {report['disturbed']['checkpoints']} checkpoint"
+           f"{'s' if report['disturbed']['checkpoints'] != 1 else ''} more than 15% above the median"
+           f" from the drift calculation and re-timed {report['disturbed']['retimed_cases']} nearby cases."
+           + ("" if report["disturbed"]["slow_after_retiming"] else " All repeat checkpoints were within the limit.")
            if report["disturbed"]["checkpoints"] else ""),
         "",
         *([] if compact else [
@@ -488,9 +512,9 @@ def markdown(report, *, compact=False):
         "## Summary",
         "",
         "Each ratio is a geometric mean of APN Mojo / reference times for matching cases",
-        "whose results agree. **0.5 means half the time; 2 means twice the time.**",
-        "Averages span the tested sizes and operations, so they are not a prediction for every call.",
-        "A dash means no comparison; Text conversion has FLINT results only for Integers.",
+        "whose results agree. **0.5 means half the time and 2 means twice the time.**",
+        "Averages span the tested sizes and operations. A dash means no comparison.",
+        "The FLINT column covers only Integers for text conversion and only balls for hypergeometric functions.",
         "",
         "| Area | Cases | APN / Rug | APN / FLINT or Arb |",
         "|---|---:|---:|---:|",
@@ -508,7 +532,7 @@ def markdown(report, *, compact=False):
             "",
             "Rug supplies GMP for exact arithmetic, MPFR for Float, and MPC for Complex.",
             "The other column uses FLINT for exact arithmetic and Arb for balls.",
-            "Ball overlap checks consistency of enclosures; it does not mean their radii are equal.",
+            "Overlapping balls can have different radii.",
             "",
             "## Detailed results",
             "",
@@ -516,8 +540,8 @@ def markdown(report, *, compact=False):
             "for every operation and precision, absolute timings, sample variation, ball radii,",
             "and batch timings on multiple CPUs. It is a Markdown file you can search or render locally.",
             "",
-            "Short python-flint calls marked † in that report are sensitive to overhead subtraction;",
-            "their ratios also contribute to the averages above. Check those rows before interpreting",
+            "Short python-flint calls marked † in that report are sensitive to overhead subtraction.",
+            "Their ratios also contribute to the averages above. Check those rows before interpreting",
             "small differences. All summary ratios use the single-CPU measurements, including batches.",
             "",
             "To measure a particular workload, follow the [benchmark guide](../contributing/benchmarks.md).",

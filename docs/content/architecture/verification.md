@@ -52,7 +52,14 @@ Rational identities compare rounded arithmetic with exact source values.
 Rug supplies independent Integer, real, and complex results through GMP,
 MPFR, and MPC. python-flint supplies Integer, rational, and ball results
 through FLINT and Arb. The [benchmark report](benchmark-results.md) checks
-every case against these references before timing it.
+each case with an available reference before timing it. Its hypergeometric
+comparison with Arb covers ball results.
+
+For 1.0.3, a separate check covered the 28 hypergeometric Float cases.
+It rounded the inputs to the target precision, evaluated the functions
+with Arb at higher precision, and rounded both endpoints of each enclosure
+back to the target precision. Both endpoints matched APN Mojo in all 28
+cases. The report gives only APN Mojo timings for these cases.
 
 Fixtures from gmpy2 and Python's decimal formatting cover additional cases,
 including MPFR elementary and special functions with their flags and MPC
