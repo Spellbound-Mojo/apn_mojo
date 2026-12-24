@@ -129,6 +129,45 @@ def _exp_bound(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Ra
     return ball.exp(right, context=context).upper_rational()
 
 
+def _loose_exp(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    return _exp_bound(z, context=context).value() * Rational(Integer(1) << 110)
+
+
+def _power(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.pow_int(x, 48, context=context)
+
+
+def _power_fourth(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.multiply(48 * 47 * 46 * 45, ball.pow_int(x, 44, context=context), context=context)
+
+
+def _power_limit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    var m = z.real().magnitude_upper().to_rational_exact() + z.imag().magnitude_upper().to_rational_exact()
+    return m ** 48 + Rational(Integer(1) << 110)
+
+
+def test_recovered_order_competes_with_simpson_at_low_accuracy() raises:
+    var exact = ball.subtract(ball.euler_e_ball(192), 1, context=BallContext(192))
+    for cap in [27, 28]:
+        var r = integrate[_exp, _exp, analytic_bound=_loose_exp](0, 1, abs_bits=8, max_evaluations=cap)
+        assert_true(ball.contains_ball(r.enclosure().value(), exact))
+        assert_true(r.stop() == IntegralStop.goal_met)
+        # With only one spare call, preserve fallback. With two, reuse
+        # the derivative for Simpson after the two rectangle proofs.
+        assert_equal(r.evaluations(), 26 if cap == 27 else 6)
+    var refined = integrate[_exp, _exp, analytic_bound=_loose_exp](0, 1, abs_bits=16, max_evaluations=33)
+    assert_true(ball.contains_ball(refined.enclosure().value(), exact))
+    assert_true(refined.stop() == IntegralStop.goal_met)
+    assert_equal(refined.evaluations(), 10)
+    # Small values on [0, 1] can still have large fourth derivatives.
+    var steep = integrate[_power, _power_fourth, analytic_bound=_power_limit](
+        0, 1, abs_bits=12, max_evaluations=28,
+    )
+    _check(steep, Rational(1, 49), 12, 28)
+    assert_true(steep.stop() == IntegralStop.goal_met)
+    assert_equal(steep.evaluations(), 27)
+
+
 def _only_small(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
     if z.imag().upper_rational() > 1:
         return None
@@ -159,6 +198,13 @@ def test_alternate_root_order_respects_budget_and_uses_a_fresh_proof() raises:
 
 
 def test_extra_attempts_leave_a_range_call_for_a_failed_last_node() raises:
+    # The last Simpson endpoint can fail after the cost probe.
+    var failed = integrate[_last_unknown, _zero, analytic_bound=_power_limit](
+        0, 1, abs_bits=12, max_evaluations=28,
+    )
+    _check(failed, 1, 12, 28)
+    assert_true(failed.stop() == IntegralStop.goal_met)
+    assert_equal(failed.evaluations(), 7)
     for budget in [6, 7]:
         var r = integrate[_last_unknown, analytic_bound=_unit](0, 1, abs_bits=12, max_evaluations=budget)
         assert_true(r.enclosure())

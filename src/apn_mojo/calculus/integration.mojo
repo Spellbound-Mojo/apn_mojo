@@ -151,13 +151,21 @@ struct _Samples:
 def _simpson[f: _Evaluator, fourth: _Evaluator](
     lo: Rational, hi: Rational, indices: Tuple[Int, Int, Int], mut samples: _Samples, mut work: _Work,
 ) raises -> Optional[Ball]:
-    var left, center, right = indices
+    var left, _, right = indices
     # A new panel needs its derivative and its own midpoint. Either
     # endpoint can be absent if an earlier panel used the range rule.
     var needed = 2 + Int(samples.missing(left)) + Int(samples.missing(right))
     if not work.available(needed):
         return None
     var d4 = work.interval[fourth](lo, hi)
+    return _simpson_bound[f](lo, hi, indices, samples, work, d4)
+
+
+def _simpson_bound[f: _Evaluator](
+    lo: Rational, hi: Rational, indices: Tuple[Int, Int, Int], mut samples: _Samples, mut work: _Work,
+    d4: Ball,
+) raises -> Optional[Ball]:
+    var left, center, right = indices
     if not d4.is_finite():
         return None
     var a = samples.point[f](left, lo, work)

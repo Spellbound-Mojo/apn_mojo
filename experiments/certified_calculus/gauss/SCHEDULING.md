@@ -147,6 +147,45 @@ medians. Ratios are quartiles of the within-round new/old times.
 These cases probe specific changes and controls. Their frequencies
 do not represent an application workload.
 
+## Let a recovered order compete with Simpson
+
+The [follow-up timings](simpson_times.csv) repeat the same comparisons
+against `03ddcd7` after the derivative check. At 16 bits and 33 calls
+with the loose bound, the median fell from 441 µs in the first run
+to 28 µs. The baseline measured 29 and 30 µs respectively. All six
+regressions in the loose-bound group now beat their baseline times.
+The tightest budgets still have a tradeoff.
+
+This check applies only
+when a whole-interval order became affordable through a second proof,
+the caller supplied a fourth derivative and the order has at least as
+many nodes as the requested bits. The last condition is a cost heuristic
+for identifying an expensive order at modest accuracy.
+
+Spend one call on the fourth derivative only if a range call will still
+fit after all the nodes. Estimate the number of Simpson panels affordable
+at four calls each, counting the derivative already evaluated. With
+width `w`, fourth derivative magnitude `M` and `p` panels, compare
+`w^5 M / (2880 p^5)` with the radius goal. The projected decay assumes
+that subdivision also tightens the derivative enclosure. It only decides
+which work to try. Each panel still carries its own certified remainder.
+
+When the estimate fits, reuse the derivative to bound the first Simpson
+panel, then spend the projected splits on real refinement. A steep
+polynomial such as x^48 can have a large fourth derivative even though
+its range lies in [0, 1]. The [public tests](../../../tests/test_gauss.mojo)
+check that this case keeps the Gauss order and that failure at a Simpson
+endpoint can still fall back to the range.
+
+The [original sweeps](schedule_simpson.csv) retained all 2,052 grid
+goals and 2,577 short-budget goals from `b64c438`. A denser check of
+9,048 requests across four workloads, budgets 4 through 42 and goals
+4 through 32 kept all 4,191 goals. Calls fell from 160,734 to 155,500.
+At a 27-call cap, the 24-node order plus two proofs leaves exactly
+one call. The solver keeps that call for the range. The low-accuracy
+slowdown remains at this boundary. At 28 calls, the same eight-bit
+request takes six calls including both proofs.
+
 ## Reproduction
 
 The [worker](schedule.mojo) runs the public API with both fallbacks.
@@ -189,6 +228,11 @@ one additional call by subtracting only the second proof from the
 remaining budget and requiring `first + 1` calls before probing.
 The summary counts each fallback separately. The raw request file
 records achieved bits, precision, calls and stop reason on both paths.
+
+For the derivative check, use the `b64c438` package as the baseline
+for `schedule.py`. Run it both with the default inputs and with
+`--derivatives`. For the timing comparison keep the original `03ddcd7`
+baseline, so the ratios in both timing tables have the same denominator.
 
 For the breakpoint comparison, repeat the build in a fresh directory
 with `1d6c222` as the baseline. Run the default comparison as a control

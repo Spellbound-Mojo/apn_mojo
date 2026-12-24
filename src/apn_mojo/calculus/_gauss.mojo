@@ -7,7 +7,7 @@ from ..complex_ball.value import ComplexBall
 from ..integer.value import Integer
 from ..rational.value import Rational
 from ._evaluation import _Evaluator, _Work, _narrow_enough
-from .integration import _AnalyticBound, _PanelRule, _RealRule, _Samples, _tighter
+from .integration import _AnalyticBound, _PanelRule, _RealRule, _Samples, _simpson_bound, _tighter
 from . import _gauss_table as table
 
 
@@ -23,6 +23,7 @@ struct _Order(ImplicitlyCopyable):
     var fits: Bool
     var log_rho: Int
     var guarded: Bool
+    var recovered: Bool
 
     def remainder(self) raises -> Rational:
         # Guarded selection screens with 50 and applies 5 only to the
@@ -99,6 +100,7 @@ def _screen[
                             a, b, goal, work, tight=tight, guarded=guarded,
                         )
                         if other and other.value().fits and other.value().n <= target:
+                            other.value().recovered = True
                             return other
             return None
         error = scale / Rational(Integer(1) << (decay * n))
@@ -106,7 +108,7 @@ def _screen[
         # range call if its last node fails. Preserve existing exact fits.
         var fits = _fits(error, goal, discount if work.available(n + 1) else None)
         if fits or n == last:
-            return _Order(n, error^, fits, log_rho, guarded)
+            return _Order(n, error^, fits, log_rho, guarded, False)
         n += stride
 
 
@@ -246,6 +248,12 @@ trait _GaussPanel(_PanelRule):
     def _retain(self) -> Bool:
         return True
 
+    def _try_simpson(
+        mut self, lo: Rational, hi: Rational, nodes: Int, indices: Tuple[Int, Int, Int],
+        mut samples: _Samples, mut work: _Work,
+    ) raises -> Optional[Ball]:
+        return None
+
     def area(
         mut self, lo: Rational, hi: Rational, depth: Int, indices: Tuple[Int, Int, Int],
         mut samples: _Samples, mut work: _Work,
@@ -254,6 +262,10 @@ trait _GaussPanel(_PanelRule):
         if self._probe():
             var order = self._order(lo, hi, depth, work)
             if order and order.value().fits:
+                if order.value().recovered:
+                    var cheap = self._try_simpson(lo, hi, order.value().n, indices, samples, work)
+                    if cheap:
+                        return cheap.value()
                 var area = self._evaluate(lo, hi, order.value(), work, root=depth == 0)
                 if area and area.value().is_finite():
                     self._accepted(order.value())
@@ -305,6 +317,33 @@ struct _Gauss[f: _Evaluator, fourth: _Evaluator, certify: _AnalyticBound, smooth
 
     def _accepted(mut self, order: _Order):
         self.probes.accepted(order)
+
+    def _try_simpson(
+        mut self, lo: Rational, hi: Rational, nodes: Int, indices: Tuple[Int, Int, Int],
+        mut samples: _Samples, mut work: _Work,
+    ) raises -> Optional[Ball]:
+        comptime if Self.smooth:
+            # Only consider unusually costly recoveries for a modest goal.
+            # Leave room for the nodes and a range call if the derivative
+            # cannot justify a cheaper path.
+            if self.goal <= nodes and work.available(nodes + 2):
+                var d4 = work.interval[Self.fourth](lo, hi)
+                if d4.is_finite():
+                    # Count the derivative already paid for. Four calls
+                    # buy the first panel or one split with shared points.
+                    # Estimate fifth-order decay as in _worth_refining.
+                    var panels = (work.max_calls - work.calls + 1) // 4
+                    var scale = (hi - lo) ** 5 * d4.magnitude_upper().to_rational_exact()
+                    if scale == 0 or _narrow_enough(scale / (2880 * Rational(panels) ** 5), self.goal):
+                        var area = _simpson_bound[Self.f](lo, hi, indices, samples, work, d4)
+                        if area and area.value().is_finite():
+                            # Spend the projected splits on real refinement.
+                            self.probes.skip = 2 * (panels - 1)
+                            return area
+                        if not work.available(nodes + 1):
+                            var ranges = _RealRule[Self.f, Self.fourth, False]()
+                            return ranges.area(lo, hi, 0, indices, samples, work)
+        return None
 
     def _order(
         mut self, lo: Rational, hi: Rational, depth: Int, mut work: _Work,

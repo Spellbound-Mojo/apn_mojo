@@ -131,6 +131,12 @@ rectangle. If the first order costs too many calls on the whole
 interval, the solver can try a smaller order with a fresh proof.
 This extra attempt leaves one call for a range bound if a node fails.
 An affordable first order can still use the full budget.
+
+If you supply a fourth derivative, the solver may evaluate it before
+trying the smaller order. A loose analytic bound can make even that
+order expensive. At modest accuracy, the solver can reuse the derivative
+bound for Simpson's rule and refine the result by subdivision.
+
 The enclosure includes the analytic remainder, node and
 weight uncertainty, and arithmetic rounding. Every proof attempt,
 real node and fallback evaluation counts toward the same limit. When a

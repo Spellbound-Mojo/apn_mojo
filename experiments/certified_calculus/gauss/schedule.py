@@ -48,6 +48,13 @@ def dense():
                     yield "dense", name, cuts, 128, budget, goal
 
 
+def derivatives():
+    for name in ("loose", "marginal", "exp", "scaled"):
+        for budget in range(4, 43):
+            for goal in range(4, 33):
+                yield "derivative", name, 0, 1, budget, goal
+
+
 def validate(line, name, method, budget, goal):
     fields = line.split()
     if fields[0] == "gap":
@@ -114,6 +121,8 @@ def main():
                        help="Compare four or eight initial pieces")
     group.add_argument("--dense", dest="cases", action="store_const", const=dense,
                        help="Check every budget from 6 through 85 on unequal pieces")
+    group.add_argument("--derivatives", dest="cases", action="store_const", const=derivatives,
+                       help="Exercise inexpensive Simpson alternatives to recovered orders")
     parser.set_defaults(cases=requests)
     args = parser.parse_args()
     cases = list(args.cases())
