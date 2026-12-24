@@ -220,10 +220,10 @@ def _put_magnitude(words: Span[mut=True, UInt32, _], magnitude: UInt128) -> Int:
     """A magnitude of 65 to 128 bits into four 32-bit words; how many it uses."""
     var high = UInt64(magnitude >> 64)
     var low = UInt64(magnitude)
-    words.unsafe_get(0) = UInt32(low & 0xFFFFFFFF)
-    words.unsafe_get(1) = UInt32(low >> 32)
-    words.unsafe_get(2) = UInt32(high & 0xFFFFFFFF)
-    words.unsafe_get(3) = UInt32(high >> 32)
+    words[0] = UInt32(low & 0xFFFFFFFF)
+    words[1] = UInt32(low >> 32)
+    words[2] = UInt32(high & 0xFFFFFFFF)
+    words[3] = UInt32(high >> 32)
     return 4 if high >> 32 else 3
 
 

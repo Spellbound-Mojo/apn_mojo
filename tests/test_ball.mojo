@@ -34,10 +34,26 @@ from apn_mojo import (
     stable_hash,
 )
 from apn_mojo import ball
+from apn_mojo.ball._arithmetic import _store_magnitude
 
 
 def _at(precision: Int) raises -> Optional[BallContext]:
     return BallContext(precision)
+
+
+def test_reused_midpoint_magnitude_changes_word_count() raises:
+    var n = Integer(0)
+    _store_magnitude(n, UInt128.max)
+    var allocation = Int(n._storage[Integer._Shared]._raw)
+    for top in [64, 95, 96, 127, 67, 125]:
+        _store_magnitude(n, (UInt128(1) << UInt128(top)) + 3)
+        assert_equal(n, (Integer(1) << top) + 3)
+        assert_equal(n._word_count(), top // 32 + 1)
+        assert_equal(Int(n._storage[Integer._Shared]._raw), allocation)
+    var saved = n
+    _store_magnitude(n, (UInt128(1) << 70) + 1)
+    assert_equal(n, (Integer(1) << 70) + 1)
+    assert_equal(saved, (Integer(1) << 125) + 3)
 
 
 def test_construction() raises:

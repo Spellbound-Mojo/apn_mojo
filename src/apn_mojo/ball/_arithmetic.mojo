@@ -480,7 +480,11 @@ def _store_magnitude(mut n: Integer, magnitude: UInt128) raises:
             and shared[].words.capacity() >= 4
             and not shared[].negative
         ):
-            shared[].words._length = _put_magnitude(shared[].words.span(), magnitude)
+            # A previous update may have shortened the span to three words.
+            # Restore the full writable range before borrowing it again.
+            ref words = shared[].words
+            words.resize(4, 0)
+            words._length = _put_magnitude(words.span(), magnitude)
             return
     var owner = Integer._Shared.uninitialized(4, False)
     var used = _put_magnitude(owner[].words.span(), magnitude)
