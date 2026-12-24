@@ -280,19 +280,24 @@ def _store_native(value: UInt256, target: Pointer[mut=True, UInt64, _]) -> Int:
 
 
 def _certify(
-    s: Pointer[mut=True, UInt64, _], mut sn: Int, p: Pointer[mut=True, UInt64, _], pn: Int, k: Int,
-    w: Pointer[mut=True, UInt64, _], q: Pointer[mut=True, UInt64, _], other: Pointer[mut=True, UInt64, _],
+    root: MutSpan[UInt64, _], mut sn: Int, p: Pointer[mut=True, UInt64, _], pn: Int, k: Int,
+    derivative: MutSpan[UInt64, _], product: MutSpan[UInt64, _], other: MutSpan[UInt64, _],
     rest: Pointer[mut=True, UInt64, _],
 ) raises -> Tuple[Int, Int]:
-    """Make s[0, sn) the floor k-th root of p[0, pn) from within a few units:
+    """Make root[:sn] the floor k-th root of p[0, pn) from within a few units:
     down while s**k > p, and up while p - s**k exceeds k s**(k - 1) and
     (s + 1)**k <= p, unless a step down showed s + 1 too large. Leaves the
-    remainder p - s**k in rest and k s**(k - 1) in w; returns their
-    lengths."""
+    remainder p - s**k in rest and k s**(k - 1) in derivative.
+    Return their lengths."""
+    # SAFETY: The three spans hold the candidate, derivative and product
+    # in separate regions. The kernels below operate on their used limbs.
+    var s = root.unsafe_ptr()
+    var w = derivative.unsafe_ptr()
+    var q = product.unsafe_ptr()
     var above = False
     while True:
-        var wn = _power_limbs(s, sn, k - 1, w, other)
-        var qn = _multiply_limbs(w, wn, s, sn, q)
+        var wn = _power_limbs(root[:sn], k - 1, derivative, other)
+        var qn = _multiply_limbs(derivative[:wn], root[:sn], product)
         if _compare_used(q, qn, p, pn) > 0:
             _ = _subtract_one(s, sn, 1)
             sn = _used(s, sn)
@@ -305,7 +310,7 @@ def _certify(
         var rn = _used(rest, pn)
         var carry = _multiply_by_limb(w, wn, UInt64(k))
         if carry:
-            w.unsafe_offset(wn)[] = carry
+            derivative[wn] = carry
             wn += 1
         if above or _compare_used(rest, rn, w, wn) <= 0:
             return (rn, wn)
@@ -320,9 +325,9 @@ def _certify(
                 return (rn, wn)
         var top = _add_one(s, sn, 1)
         if top:
-            s.unsafe_offset(sn)[] = top
+            root[sn] = top
             sn += 1
-        var tn = _power_limbs(s, sn, k, q, other)
+        var tn = _power_limbs(root[:sn], k, product, other)
         if _compare_used(q, tn, p, pn) <= 0:
             continue
         _ = _subtract_one(s, sn, 1)
@@ -389,15 +394,20 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
     var division = scratch[offset:]
     var dividend = division[denom_size:work_start]
     var root_digits = scratch[un + prefix_limbs:un + prefix_limbs + root_limbs]
-    # The shift and certification kernels still take multiple pointers
-    # into one allocation. Limit the origin cast to those disjoint regions.
-    var u = scratch.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    # SAFETY: The shift and certification kernels still need disjoint
+    # arguments from one owner. Keep the root tied to scratch and split
+    # the remaining regions here. The owner stays live and never resizes.
+    var regions = Span(
+        unsafe_ptr=scratch.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](), length=limbs,
+    )
+    var u = regions.unsafe_ptr()
     var p = u.unsafe_offset(un)
-    var s = p.unsafe_offset(prefix_limbs)
-    var rest = s.unsafe_offset(root_limbs)
-    var other = rest.unsafe_offset(big)
-    var w = u.unsafe_offset(offset)
-    var product = w.unsafe_offset(work_start)
+    var s = root_digits.unsafe_ptr()
+    var rest = regions[offset - 2 * big:offset - big].unsafe_ptr()
+    var other = regions[offset - big:offset]
+    var derivative = regions[offset:offset + denom_size]
+    var w = derivative.unsafe_ptr()
+    var product = regions[offset + work_start:]
     var small = magnitude._inline_words()
     _load_limbs(magnitude._words_span(small), 0, scratch[:un])
     # The seed: the root of u >> k t, which has sizes[level] + 1 bits.
@@ -430,7 +440,7 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         s.unsafe_offset(0)[] = UInt64(estimate)
         var pn = (nb - k * t + 63) // 64
         _shift_right_limbs(u, un, k * t, p, pn)
-        var certified = _certify(s, sn, p, pn, k, w, product, other, rest)
+        var certified = _certify(root_digits, sn, p, pn, k, derivative, product, other, rest)
         rn = certified[0]
         wn = certified[1]
     while level:
@@ -442,11 +452,11 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         for i in range(rn):
             dividend[i] = rest.unsafe_offset(i)[]
         var nn = max(_shift_left_limbs(dividend.unsafe_ptr(), rn, b), bn)
-        _shift_right_limbs(u, un, k * t - b, other, bn)
+        _shift_right_limbs(u, un, k * t - b, other.unsafe_ptr(), bn)
         if b & 63:
-            other.unsafe_offset(bn - 1)[] &= (UInt64(1) << UInt64(b & 63)) - 1
+            other[bn - 1] &= (UInt64(1) << UInt64(b & 63)) - 1
         for i in range(bn):
-            dividend[i] |= other.unsafe_offset(i)[]
+            dividend[i] |= other[i]
         nn = _used(dividend[:nn])
         # The next b root bits: the quotient by k s**(k - 1), below 2**b.
         sn = _shift_left_limbs(s, sn, b)
@@ -468,11 +478,11 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         if t:
             var pn = (nb - k * t + 63) // 64
             _shift_right_limbs(u, un, k * t, p, pn)
-            var certified = _certify(s, sn, p, pn, k, w, product, other, rest)
+            var certified = _certify(root_digits, sn, p, pn, k, derivative, product, other, rest)
             rn = certified[0]
             wn = certified[1]
         else:
-            var certified = _certify(s, sn, u, un, k, w, product, other, rest)
+            var certified = _certify(root_digits, sn, u, un, k, derivative, product, other, rest)
             rn = certified[0]
             wn = certified[1]
     var root: Integer

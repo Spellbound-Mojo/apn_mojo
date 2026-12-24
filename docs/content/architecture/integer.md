@@ -222,8 +222,11 @@ words move to a larger allocation only when there is none.
     bits, within a unit of the estimate, for higher degrees, certified on limbs.
     The levels then run on 64-bit limbs in one scratch block. Each level
     consumes the quotient before reusing the division workspace for the
-    product that certifies the root. Cube roots of radicands up to 3,328
-    bits fit on the stack.
+    product that certifies the root. To raise a candidate to a power, the
+    kernel reads the base without changing it and alternates between two
+    bounded buffers. The number of squares and multiplications determines
+    which buffer receives the first square, so the final product needs no
+    copy. Cube roots of radicands up to 3,328 bits fit on the stack.
 - **Exact scaled addition (`axpy`)**: Computes $a \cdot x_i + y_i$ exactly across
   all elements of vector batches, pairing elements by logical index across any
   stride or slice selection. The scalar coefficient broadcasts across elements,

@@ -6,7 +6,7 @@ from std.sys import size_of
 from std.builtin.builtin_slice import ContiguousSlice, StridedSlice
 from apn_mojo.common._memory import _MemoryCensus
 from apn_mojo.integer._division import _load_limbs
-from apn_mojo.integer._limbs import _divide_normalized
+from apn_mojo.integer._limbs import _divide_normalized, _power_limbs
 from apn_mojo.integer._multiplication import _multiply_into, _product_scratch_size, _high_product_into
 from apn_mojo.float._multiplication import _try_high_product
 from apn_mojo.float._multiplication import _binary_product
@@ -669,6 +669,29 @@ def test_square_root_remainders_across_sizes() raises:
             var pair = _sqrt_rem(value)
             assert_equal(pair[0] * pair[0] + pair[1], value)
             assert_true(pair[1].sign() >= 0 and pair[1] <= pair[0] << 1)
+
+
+def test_power_limbs_buffer_rotation() raises:
+    # Exercise both starting buffers, consecutive set bits and long runs
+    # of squares. At 48 limbs a square reaches the Karatsuba threshold.
+    for n in [1, 2, 4, 5, 48]:
+        var digits = List[UInt64](length=n, fill=UInt64.max)
+        for high in [UInt64(1), UInt64.max]:
+            digits[n - 1] = high
+            var base = _limb_value(Span(digits))
+            for exponent in [1, 2, 3, 4, 5, 7, 8, 11, 16, 17]:
+                var end = n * exponent + 1
+                var sentinel = UInt64(0x57A93B8D71)
+                var output = List[UInt64](length=end + 1, fill=sentinel)
+                var spare = List[UInt64](length=end + 1, fill=sentinel)
+                var used = _power_limbs(Span(digits), exponent, Span(output)[1:end], Span(spare)[1:end])
+                assert_equal(_limb_value(Span(output)[1:used + 1]), base ** exponent)
+                assert_true(output[used] != 0)
+                assert_equal(_limb_value(Span(digits)), base)
+                assert_equal(output[0], sentinel)
+                assert_equal(output[end], sentinel)
+                assert_equal(spare[0], sentinel)
+                assert_equal(spare[end], sentinel)
 
 
 def test_integer_root_staging_and_native_boundaries() raises:

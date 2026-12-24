@@ -1,7 +1,7 @@
 """Arithmetic on little-endian 64-bit limbs for integer and fixed-point
 kernels. Callers own the buffers. Nothing here allocates."""
 
-from std.bit import count_leading_zeros
+from std.bit import count_leading_zeros, pop_count
 from std.builtin.builtin_slice import ContiguousSlice
 from ._division import _divide_ranges, _divide_by_limb_in_place
 from ._multiplication import _multiply_with_scratch, _product_scratch_size
@@ -248,39 +248,68 @@ def _multiply_limbs(
     return (words + 1) // 2
 
 
-def _power_limbs(
-    base: Pointer[mut=True, UInt64, _], n: Int, exponent: Int,
-    result: Pointer[mut=True, UInt64, _], other: Pointer[mut=True, UInt64, _],
+@always_inline
+def _multiply_limbs(
+    a: ImmSpan[UInt64, _], b: ImmSpan[UInt64, _], result: MutSpan[UInt64, _], *, square: Bool = False,
 ) raises -> Int:
-    """result = base[0, n) ** exponent for exponent >= 1, by squarings and
-    multiplications from the exponent's top bit, alternating between result
-    and other so that the last product lands in result; the length without
-    leading zero limbs. Both buffers need room for the power's limbs plus n,
-    and neither may overlap base, which is left unchanged."""
+    """Multiply two normalized nonzero magnitudes into a separate buffer."""
+    # SAFETY: Even a normalized product can write a zero high limb.
+    # Check room for both full lengths before entering the pointer kernel.
+    debug_assert(len(a) > 0 and len(b) > 0)
+    var output = result[:len(a) + len(b)]
+    # A normalized product loses at most its top limb. Give the row
+    # kernel the same operand twice so it can share cross products.
+    if square and len(a) == 2 and len(b) == 2:
+        _product_rows[2](a.unsafe_ptr(), a.unsafe_ptr(), output.unsafe_ptr())
+        return 3 + Int(output[3] != 0)
+    if len(b) == 1:
+        var high = _multiply_limb_into(output.unsafe_ptr(), a.unsafe_ptr(), len(a), b[0])
+        output[len(a)] = high
+        return len(a) + Int(high != 0)
+    return _multiply_limbs(a.unsafe_ptr(), len(a), b.unsafe_ptr(), len(b), output.unsafe_ptr(), square)
+
+
+@always_inline
+def _power_bit(
+    base: ImmSpan[UInt64, _], current: MutSpan[UInt64, _], target: MutSpan[UInt64, _],
+    length: Int, *, first: Bool, multiply: Bool,
+) raises -> Int:
+    """Square into target. A set bit multiplies back into current."""
+    var source = base if first else current[:length].as_imm()
+    var used = _multiply_limbs(source, source, target, square=True)
+    if multiply:
+        return _multiply_limbs(target[:used], base, current)
+    return used
+
+
+def _power_limbs(
+    base: ImmSpan[UInt64, _], exponent: Int, result: MutSpan[UInt64, _], other: MutSpan[UInt64, _],
+) raises -> Int:
+    """Raise a nonzero magnitude to a positive exponent and return its length.
+
+    Both output buffers must hold each full product, including a possible
+    zero high limb. The first square reads base and the last write lands
+    in result, regardless of the number of multiplications.
+    """
+    debug_assert(exponent > 0 and len(base) > 0 and base[len(base) - 1] != 0)
+    if exponent == 1:
+        for i in range(len(base)):
+            result[i] = base[i]
+        return len(base)
+    if exponent == 2:
+        return _multiply_limbs(base, base, result, square=True)
     var top = 63 - Int(count_leading_zeros(UInt64(exponent)))
-    var steps = top
-    for bit in range(top):
-        steps += (exponent >> bit) & 1
-    if not steps:
-        for i in range(n):
-            result.unsafe_offset(i)[] = base.unsafe_offset(i)[]
-        return n
-    # Disjoint buffers of the caller's scratch.
-    var first = base.unsafe_origin_cast[MutUntrackedOrigin]()
-    var into = result.unsafe_origin_cast[MutUntrackedOrigin]()
-    var spare = other.unsafe_origin_cast[MutUntrackedOrigin]()
-    var into_result = steps % 2 == 1
-    var current = first
-    var length = n
+    # One square per lower bit and one extra product per lower set bit.
+    var steps = top + Int(pop_count(UInt64(exponent))) - 1
+    var into_result = steps & 1 != 0
+    var length = len(base)
     for bit in range(top - 1, -1, -1):
-        var target = into if into_result else spare
-        length = _multiply_limbs(current, length, current, length, target, square=True)
-        current = target
-        into_result = not into_result
-        if (exponent >> bit) & 1:
-            target = into if into_result else spare
-            length = _multiply_limbs(current, length, first, n, target)
-            current = target
+        var multiply = (exponent >> bit) & 1 != 0
+        if into_result:
+            length = _power_bit(base, other, result, length, first=bit == top - 1, multiply=multiply)
+        else:
+            length = _power_bit(base, result, other, length, first=bit == top - 1, multiply=multiply)
+        if not multiply:
             into_result = not into_result
     return length
 

@@ -86,6 +86,19 @@ MOJO
     reject 'error: use of invalidated interior reference' 'storage["element"]'
 done
 
+# Neither the base nor the result may share storage with the spare buffer.
+for alias in base output; do
+    cat > "$out/reject.mojo" <<MOJO
+from apn_mojo.integer._limbs import _power_limbs
+
+def main() raises:
+    var base: List[UInt64] = [3, 1]
+    var output = List[UInt64](length=10, fill=0)
+    _ = _power_limbs(Span(base), 5, Span(output), Span(${alias}))
+MOJO
+    reject 'error: aliasing values passed' "argument in '_power_limbs' call"
+done
+
 # Compile these independently. One failed specialization can otherwise
 # prevent all later calls in the same file from being checked.
 sparse_reject() {
