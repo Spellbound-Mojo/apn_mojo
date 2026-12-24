@@ -4,7 +4,9 @@ from ._batch_storage import _FloatInput
 from ._accumulator import _ExactAccumulator
 from ._format import _merge_float_formats
 from ._arithmetic import _float_special
-from ._rounding import _RoundedBinary
+from ._rounding import _RoundedBinary, _short_magnitude
+from std.bit import count_leading_zeros
+from std.sys import bit_width_of
 from .context import FloatFormat, ArithmeticContext, RoundingMode
 from ..integer.value import Integer
 from ..integer.number_theory import lcm
@@ -153,11 +155,6 @@ trait _DotSource(ImplicitlyCopyable, Deinitable):
     def denominator(self, index: Int) raises -> Integer:
         ...
 
-    def accumulate(
-        self, index: Int, denominator: Integer, mut total: _ExactAccumulator
-    ) raises:
-        ...
-
     def part(self, start: Int, end: Int, context: Optional[ArithmeticContext]) raises -> _DotPart:
         """Preflight elements [start, end): _dot_part, or a faster equivalent."""
         ...
@@ -165,17 +162,8 @@ trait _DotSource(ImplicitlyCopyable, Deinitable):
     def accumulate_run(
         self, start: Int, end: Int, denominator: Integer, mut total: _ExactAccumulator
     ) raises:
-        """Accumulate elements [start, end) of a plan without special values:
-        _accumulate_run, or a faster equivalent."""
+        """Accumulate the interval [start, end) of a plan without special values."""
         ...
-
-
-def _accumulate_run[S: _DotSource](
-    source: S, start: Int, end: Int, denominator: Integer, mut total: _ExactAccumulator
-) raises:
-    # Each source skips products with a zero factor itself.
-    for index in range(start, end):
-        source.accumulate(index, denominator, total)
 
 
 @fieldwise_init
@@ -314,7 +302,7 @@ def _execute_dot[
         count = 0
     for index in range(count):
         if not special and source.classify(index).finite:
-            source.accumulate(index, denominator, accumulator)
+            source.accumulate_run(index, index + 1, denominator, accumulator)
         if index == fail_after_element:
             raise Error(
                 String(
@@ -352,43 +340,78 @@ def _dot_denominator(
     return Integer(1)
 
 
-@always_inline
-def _add_float_product(a: Float, b: Float, negate: Bool, mut total: _ExactAccumulator) raises:
-    """Add the exact product of two finite Floats (others are skipped); short
-    significands multiply natively."""
-    if a._kind != 1 or b._kind != 1:
-        return
-    var scale = (Int128(a._exponent) - Int128(a.precision())) + (Int128(b._exponent) - Int128(b.precision()))
-    var negative = (a.signbit() != b.signbit()) != negate
-    if a._significand._storage.isa[Int64]() and b._significand._storage.isa[Int64]():
-        var product = UInt128(UInt64(a._significand._storage[Int64])) * UInt128(UInt64(b._significand._storage[Int64]))
-        var words = Array[UInt32, 4](fill=0)
-        for i in range(4):
-            words[i] = UInt32((product >> UInt128(32 * i)) & 0xFFFFFFFF)
-        var used = 4
-        while used and not words[used - 1]:
-            used -= 1
-        total.add_magnitude(Span(words)[:used], scale, negative)
-    else:
+def _add_native[dtype: DType](
+    value: SIMD[dtype, 1], scale: Int128, negative: Bool, mut total: _ExactAccumulator,
+) raises:
+    """Pass the full unsigned product or partial to the existing exact accumulator."""
+    comptime assert dtype == DType.uint128 or dtype == DType.uint256
+    comptime width = bit_width_of[dtype]() // 32
+    var words = Array[UInt32, width](fill=0)
+    comptime for i in range(width):
+        words[i] = UInt32(value >> SIMD[dtype, 1](32 * i))
+    var used = width
+    while used and not words[used - 1]:
+        used -= 1
+    total.add_magnitude(Span(words)[:used], scale, negative)
+
+
+struct _ProductWindow(Movable):
+    """One signed dyadic partial per real product stream."""
+
+    var bits: Int
+    var unit: Int128
+    var value: Int128
+
+    def __init__(out self, count: Int):
+        # Reserve a sign bit and enough carry bits for every partial.
+        # count * 2**bits <= 2**127 and each aligned term is strictly
+        # smaller than 2**bits, so even negating the sum is safe.
+        var carry = 64 - Int(count_leading_zeros(UInt64(max(1, count - 1))))
+        self.bits = 127 - carry
+        self.unit = 0
+        self.value = 0
+
+    @always_inline
+    def add(mut self, a: Float, b: Float, negate: Bool, mut total: _ExactAccumulator) raises:
+        if a._kind != 1 or b._kind != 1:
+            return
+        var scale = (Int128(a._exponent) - Int128(a.precision())) + (Int128(b._exponent) - Int128(b.precision()))
+        var negative = (a.signbit() != b.signbit()) != negate
+        if a._significand._storage.isa[Int64]() and b._significand._storage.isa[Int64]():
+            var product = Int128(a._significand._storage[Int64]) * Int128(b._significand._storage[Int64])
+            var room = self.bits - a.precision() - b.precision()
+            if room >= 0:
+                # Center the first term. Outliers go straight into the
+                # general accumulator without shifting away any low bits.
+                if not self.value:
+                    self.unit = scale - Int128(room // 2)
+                var shift = scale - self.unit
+                if shift >= 0 and shift <= Int128(room):
+                    var term = product << shift
+                    self.value += -term if negative else term
+                    return
+            _add_native(UInt128(product), scale, negative, total)
+            return
+        if a.precision() <= 128 and b.precision() <= 128:
+            var x = _short_magnitude(a._significand)
+            var y = _short_magnitude(b._significand)
+            if x and y:
+                _add_native(UInt256(x.value()) * UInt256(y.value()), scale, negative, total)
+                return
         var product = a._significand * b._significand
         var small = product._inline_words()
         total.add_magnitude(product._words_span(small), scale, negative)
 
+    def finish(self, mut total: _ExactAccumulator) raises:
+        if self.value:
+            var magnitude = UInt128(-self.value if self.value < 0 else self.value)
+            _add_native(magnitude, self.unit, self.value < 0, total)
 
-def _accumulate_dot_product(
-    left: _FloatOperand,
-    right: _FloatOperand,
-    index: Int,
-    denominator: Integer,
-    mut total: _ExactAccumulator,
-    negate: Bool = False,
+
+def _add_mixed_product(
+    left: _FloatOperand, right: _FloatOperand, index: Int, denominator: Integer,
+    mut total: _ExactAccumulator, negate: Bool,
 ) raises:
-    if left.floating and right.floating and denominator._is_one():
-        # Float pairs: borrow both stored values.
-        _add_float_product(
-            left.floating.value().element(index), right.floating.value().element(index), negate, total
-        )
-        return
     if (
         _dot_metadata(left, index).kind != 1
         or _dot_metadata(right, index).kind != 1
@@ -405,6 +428,16 @@ def _accumulate_dot_product(
     total.add(term, a.scale + b.scale)
 
 
+def _dot_format(
+    left: _FloatOperand, right: _FloatOperand, index: Int, context: Optional[ArithmeticContext],
+) raises -> FloatFormat:
+    return _merge_float_formats(
+        left.format() if index < 0 else _dot_metadata(left, index).format,
+        right.format() if index < 0 else _dot_metadata(right, index).format,
+        context=context,
+    )
+
+
 @fieldwise_init
 struct _FloatDotSource(_DotSource):
     var left: _FloatOperand
@@ -416,13 +449,7 @@ struct _FloatDotSource(_DotSource):
     def format(
         self, index: Int, context: Optional[ArithmeticContext]
     ) raises -> FloatFormat:
-        return _merge_float_formats(
-            self.left.format() if index
-            < 0 else _dot_metadata(self.left, index).format,
-            self.right.format() if index
-            < 0 else _dot_metadata(self.right, index).format,
-            context=context,
-        )
+        return _dot_format(self.left, self.right, index, context)
 
     def classify(self, index: Int) -> _DotFlags:
         var flags = _DotFlags()
@@ -433,13 +460,6 @@ struct _FloatDotSource(_DotSource):
 
     def denominator(self, index: Int) raises -> Integer:
         return _dot_denominator(self.left, self.right, index)
-
-    def accumulate(
-        self, index: Int, denominator: Integer, mut total: _ExactAccumulator
-    ) raises:
-        _accumulate_dot_product(
-            self.left, self.right, index, denominator, total
-        )
 
     def _runs(self) -> Optional[Tuple[Int, Int]]:
         """Storage steps of both operands when each is one run of stored Floats."""
@@ -482,17 +502,34 @@ struct _FloatDotSource(_DotSource):
     def accumulate_run(
         self, start: Int, end: Int, denominator: Integer, mut total: _ExactAccumulator
     ) raises:
-        var steps = self._runs()
-        if not steps or start >= end or not denominator._is_one():
-            _accumulate_run(self, start, end, denominator, total)
+        self.products(start, end, denominator, total, False)
+
+    def products(
+        self, start: Int, end: Int, denominator: Integer, mut total: _ExactAccumulator, negate: Bool,
+    ) raises:
+        """Accumulate one real product stream for either a Float or a Complex dot."""
+        if start >= end:
             return
-        var a_step, b_step = steps.value()
-        var a_first = self.left.floating.value().run_start()
-        var b_first = self.right.floating.value().run_start()
-        for index in range(start, end):
-            _add_float_product(
-                a_first.unsafe_offset(index * a_step)[], b_first.unsafe_offset(index * b_step)[], False, total
-            )
+        if not self.left.floating or not self.right.floating or not denominator._is_one():
+            for index in range(start, end):
+                _add_mixed_product(self.left, self.right, index, denominator, total, negate)
+            return
+        var window = _ProductWindow(end - start)
+        ref left = self.left.floating.value()
+        ref right = self.right.floating.value()
+        var steps = self._runs()
+        if steps:
+            var a_step, b_step = steps.value()
+            var a_first = left.run_start()
+            var b_first = right.run_start()
+            for index in range(start, end):
+                window.add(
+                    a_first.unsafe_offset(index * a_step)[], b_first.unsafe_offset(index * b_step)[], negate, total
+                )
+        else:
+            for index in range(start, end):
+                window.add(left.element(index), right.element(index), negate, total)
+        window.finish(total)
 
 
 def _dot_shape(left: Int, right: Int, name: String) raises:
