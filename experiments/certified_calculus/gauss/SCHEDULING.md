@@ -156,16 +156,17 @@ to 28 µs. The baseline measured 29 and 30 µs respectively. All six
 regressions in the loose-bound group now beat their baseline times.
 The tightest budgets still have a tradeoff.
 
-This check applies only
-when a whole-interval order became affordable through a second proof,
-the caller supplied a fourth derivative and the order has at least as
-many nodes as the requested bits. The last condition is a cost heuristic
+This check applies only when a second proof made a whole-interval
+order affordable, the caller supplied a fourth derivative and the order
+has at least as many nodes as the requested bits. The last condition
+is a cost heuristic
 for identifying an expensive order at modest accuracy.
 
-Spend one call on the fourth derivative only if a range call will still
-fit after all the nodes. Estimate the number of Simpson panels affordable
-at four calls each, counting the derivative already evaluated. With
-width `w`, fourth derivative magnitude `M` and `p` panels, compare
+The first implementation required room for a separate range evaluation
+after the derivative and all the nodes. The solver estimates how many
+Simpson panels fit at four calls each, counting the derivative already
+evaluated. With width `w`, fourth derivative magnitude `M` and `p`
+panels, compare
 `w^5 M / (2880 p^5)` with the radius goal. The projected decay assumes
 that subdivision also tightens the derivative enclosure. It only decides
 which work to try. Each panel still carries its own certified remainder.
@@ -181,10 +182,58 @@ The [original sweeps](schedule_simpson.csv) retained all 2,052 grid
 goals and 2,577 short-budget goals from `b64c438`. A denser check of
 9,048 requests across four workloads, budgets 4 through 42 and goals
 4 through 32 kept all 4,191 goals. Calls fell from 160,734 to 155,500.
-At a 27-call cap, the 24-node order plus two proofs leaves exactly
-one call. The solver keeps that call for the range. The low-accuracy
-slowdown remains at this boundary. At 28 calls, the same eight-bit
-request takes six calls including both proofs.
+At a 27-call cap, the 24-node order plus two proofs left exactly
+one call. This version kept that call for the range. At 28 calls, the
+same eight-bit request took six calls including both proofs.
+
+## Reuse an identical interval callback
+
+For exp, sin and cos, the fourth derivative is the function itself.
+When the caller supplies the same callback in both positions, the solver
+can spend its last spare call on the derivative. The result also bounds
+the integrand on exactly the same argument ball at the same precision.
+The solver checks callback identity through the specialized real rule
+at compile time. Two distinct callbacks still need separate allowances,
+even if their outputs happen to agree.
+
+The saved image belongs to this panel alone. If Simpson looks affordable,
+the solver uses the value as the derivative enclosure. If the estimate
+fails and the Gauss nodes can use the entire remaining budget, the solver
+keeps the image until the last node succeeds. On failure, the ordinary
+range rule scales it by the panel width without another callback.
+The [regression tests](../../../tests/test_gauss.mojo) force a final-node
+failure on [0, 2] and compare both endpoints with a direct range solve.
+They also cover a failed Simpson endpoint and an indeterminate interval
+evaluation followed by successful Gauss nodes.
+
+The [comparison with `b6a2740`](shared_summary.csv) retained all previous
+goals and complete enclosures. All 2,608 grid and 15,264 coverage
+requests produced identical witnesses. In the 9,048-request derivative
+sweep, 40 requests used fewer calls, 12 used one extra call and 41
+had fewer bits of spare accuracy. Total calls fell from 155,500 to
+154,832. The short-budget sweep overlaps the derivative sweep.
+
+The [paired timings](shared_times.csv) compare the same two builds
+over 21 rounds on Linux CPU 2. All 1,218 timed samples passed the
+certificate checks. With the loose exp bound and a 27-call budget,
+both builds met each requested goal. The faster path spends less
+time computing extra bits. At eight requested bits the old result
+had 27 bits and the new one has 11.
+
+| Requested bits | Calls before / after | Median µs before / after |
+|---:|---:|---:|
+| 8 | 26 / 6 | 452.1 / 16.1 |
+| 12 | 26 / 10 | 450.8 / 26.5 |
+| 16 | 26 / 10 | 452.7 / 26.7 |
+| 20 | 26 / 18 | 452.8 / 46.7 |
+
+A [separate run against the original solver](shared_original_times.csv)
+used `03ddcd7` as the baseline. Both builds achieved the same number of
+bits on each of these four inputs. At eight bits the original solver
+went straight to Simpson after the first proof and took 10.5 µs in
+five calls. The current solver also tries the second proof and takes
+16.1 µs in six calls. At 12, 16 and 20 bits the current solver used
+one or two fewer calls and ran 6–10% faster.
 
 ## Reproduction
 
@@ -222,6 +271,13 @@ the following with an available logical CPU.
 ```sh
 PYTHONPATH="$common" python3 "$here/schedule_time.py" "$out/before" "$out/after" "$out/times" --cpu 2
 ```
+
+For the shared callback comparison, use `b6a2740` as the baseline in
+the build above. Run the timing driver and run `schedule.py` once per
+group with separate output directories. The default produces the grid
+and short-budget groups. Use `--derivatives` and `--coverage` for the
+other two. Repeat the timings with the `03ddcd7` baseline for the
+original solver comparison.
 
 For the unreserved control in a scratch copy, give the second screen
 one additional call by subtracting only the second proof from the

@@ -237,6 +237,12 @@ trait _PanelRule:
         return area^
 
 
+def _range_bound(lo: Rational, hi: Rational, image: Ball, work: _Work) raises -> Ball:
+    if not image.is_finite():
+        return image
+    return multiply(hi - lo, image, context=work.context())
+
+
 @fieldwise_init
 struct _RealRule[f: _Evaluator, fourth: _Evaluator, smooth: Bool](_PanelRule, Defaultable):
     comptime uses_points = Self.smooth
@@ -252,9 +258,7 @@ struct _RealRule[f: _Evaluator, fourth: _Evaluator, smooth: Bool](_PanelRule, De
         if not work.available():
             return Ball.indeterminate()
         var image = work.interval[Self.f](lo, hi)
-        if not image.is_finite():
-            return image
-        return multiply(hi - lo, image, context=work.context())
+        return _range_bound(lo, hi, image, work)
 
 
 @fieldwise_init

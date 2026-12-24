@@ -60,13 +60,15 @@ Across 4,368 requests, gaps fell from 648 to 338 and all 2,256 goals
 were retained. The [earlier dense sweep](SCHEDULING.md#unequal-breakpoints)
 closed 871 gaps and retained 3,861 goals. These sweeps overlap.
 
-The [final timing comparison](coverage_times.csv) uses the
+The [timing comparison for this pass](coverage_times.csv) uses the
 [matched-accuracy protocol](SCHEDULING.md#runtime-at-matched-accuracy)
 with the original `03ddcd7` baseline. The six whole-interval controls
 had median paired time ratios within 1% of one. The 16-bit case with a
 loose exp bound took 26 µs at a cap of 33. At a cap of 27 only the
-range fallback fits after the recovered Gauss order. The eight-bit
-case still took 426 µs against 10 µs on the baseline.
+range fallback fit after the recovered Gauss order. The eight-bit
+case took 426 µs against 10 µs on the baseline. The
+[next pass](SCHEDULING.md#reuse-an-identical-interval-callback)
+uses the same interval evaluation for both the derivative and fallback.
 
 ## Alternatives
 

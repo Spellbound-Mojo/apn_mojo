@@ -152,20 +152,70 @@ def test_recovered_order_competes_with_simpson_at_low_accuracy() raises:
         var r = integrate[_exp, _exp, analytic_bound=_loose_exp](0, 1, abs_bits=8, max_evaluations=cap)
         assert_true(ball.contains_ball(r.enclosure().value(), exact))
         assert_true(r.stop() == IntegralStop.goal_met)
-        # With only one spare call, preserve fallback. With two, reuse
-        # the derivative for Simpson after the two rectangle proofs.
-        assert_equal(r.evaluations(), 26 if cap == 27 else 6)
+        # Two proofs, one shared derivative/range call and three points.
+        assert_equal(r.evaluations(), 6)
     var refined = integrate[_exp, _exp, analytic_bound=_loose_exp](0, 1, abs_bits=16, max_evaluations=33)
     assert_true(ball.contains_ball(refined.enclosure().value(), exact))
     assert_true(refined.stop() == IntegralStop.goal_met)
     assert_equal(refined.evaluations(), 10)
     # Small values on [0, 1] can still have large fourth derivatives.
-    var steep = integrate[_power, _power_fourth, analytic_bound=_power_limit](
-        0, 1, abs_bits=12, max_evaluations=28,
+    for cap in [27, 28]:
+        var steep = integrate[_power, _power_fourth, analytic_bound=_power_limit](
+            0, 1, abs_bits=12, max_evaluations=cap,
+        )
+        _check(steep, Rational(1, 49), 12, cap)
+        assert_true(steep.stop() == IntegralStop.goal_met)
+        # Distinct callbacks still need a separate range reserve.
+        assert_equal(steep.evaluations(), cap - 1)
+
+
+def _exp_last_unknown(x: Ball, /, *, context: BallContext) raises -> Ball:
+    if x.lower_rational() > Rational(199, 100):
+        return Ball.indeterminate()
+    return _exp(x, context=context)
+
+
+def _zero_partial[endpoint: Bool](x: Ball, /, *, context: BallContext) raises -> Ball:
+    comptime if endpoint:
+        if x.lower_rational() == 1:
+            return Ball.indeterminate()
+    else:
+        if x.upper_rational() - x.lower_rational() >= 1:
+            return Ball.indeterminate()
+    return _zero(x, context=context)
+
+
+def test_shared_probe_handles_failed_endpoint_and_missing_range() raises:
+    # Both the integrand and its fourth derivative vanish. An unknown
+    # Simpson endpoint needs no new range call after the shared probe.
+    var endpoint = integrate[_zero_partial[True], _zero_partial[True], analytic_bound=_power_limit](
+        0, 1, abs_bits=12, max_evaluations=27,
     )
-    _check(steep, Rational(1, 49), 12, 28)
-    assert_true(steep.stop() == IntegralStop.goal_met)
-    assert_equal(steep.evaluations(), 27)
+    _check(endpoint, 0, 12, 27)
+    assert_equal(endpoint.evaluations(), 6)
+    assert_true(endpoint.stop() == IntegralStop.goal_met)
+    # A failed interval evaluation still leaves the full node budget.
+    var wide = integrate[_zero_partial[False], _zero_partial[False], analytic_bound=_power_limit](
+        0, 1, abs_bits=12, max_evaluations=27,
+    )
+    _check(wide, 0, 12, 27)
+    assert_equal(wide.evaluations(), 27)
+    assert_true(wide.stop() == IntegralStop.goal_met)
+
+
+def test_shared_probe_preserves_range_after_final_gauss_node_fails() raises:
+    # The 24th node fails after two proofs and one interval evaluation.
+    # With no calls left, the saved image must still be scaled by width 2.
+    var r = integrate[_exp_last_unknown, _exp_last_unknown, analytic_bound=_loose_exp](
+        0, 2, abs_bits=20, max_evaluations=27,
+    )
+    var control = integrate[_exp_last_unknown](0, 2, abs_bits=20, max_evaluations=1)
+    assert_equal(r.evaluations(), 27)
+    assert_true(r.stop() == IntegralStop.evaluation_limit and not r.unresolved_panel())
+    var actual = r.enclosure().value()
+    var expected = control.enclosure().value()
+    assert_true(actual.lower_rational() == expected.lower_rational())
+    assert_true(actual.upper_rational() == expected.upper_rational())
 
 
 def _only_small(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:

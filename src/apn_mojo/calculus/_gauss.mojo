@@ -7,7 +7,7 @@ from ..complex_ball.value import ComplexBall
 from ..integer.value import Integer
 from ..rational.value import Rational
 from ._evaluation import _Evaluator, _Work, _narrow_enough
-from .integration import _AnalyticBound, _PanelRule, _RealRule, _Samples, _simpson_bound, _tighter
+from .integration import _AnalyticBound, _PanelRule, _RealRule, _Samples, _range_bound, _simpson_bound, _tighter
 from . import _gauss_table as table
 
 
@@ -250,7 +250,7 @@ trait _GaussPanel(_PanelRule):
 
     def _try_simpson(
         mut self, lo: Rational, hi: Rational, nodes: Int, indices: Tuple[Int, Int, Int],
-        mut samples: _Samples, mut work: _Work,
+        mut samples: _Samples, mut work: _Work, mut saved_image: Optional[Ball],
     ) raises -> Optional[Ball]:
         return None
 
@@ -262,14 +262,18 @@ trait _GaussPanel(_PanelRule):
         if self._probe():
             var order = self._order(lo, hi, depth, work)
             if order and order.value().fits:
+                var saved_image: Optional[Ball] = None
                 if order.value().recovered:
-                    var cheap = self._try_simpson(lo, hi, order.value().n, indices, samples, work)
+                    var cheap = self._try_simpson(lo, hi, order.value().n, indices, samples, work, saved_image)
                     if cheap:
                         return cheap.value()
                 var area = self._evaluate(lo, hi, order.value(), work, root=depth == 0)
                 if area and area.value().is_finite():
                     self._accepted(order.value())
                     return area.value()
+                if saved_image:
+                    self._missed()
+                    return _range_bound(lo, hi, saved_image.value(), work)
             self._missed()
             if self._retain() and order and not order.value().fits:
                 # Secure the real cover first when even the highest order
@@ -325,13 +329,14 @@ struct _Gauss[f: _Evaluator, fourth: _Evaluator, certify: _AnalyticBound, smooth
 
     def _try_simpson(
         mut self, lo: Rational, hi: Rational, nodes: Int, indices: Tuple[Int, Int, Int],
-        mut samples: _Samples, mut work: _Work,
+        mut samples: _Samples, mut work: _Work, mut saved_image: Optional[Ball],
     ) raises -> Optional[Ball]:
         comptime if Self.smooth:
-            # Only consider unusually costly recoveries for a modest goal.
-            # Leave room for the nodes and a range call if the derivative
-            # cannot justify a cheaper path.
-            if self.goal <= nodes and work.available(nodes + 2):
+            # With the same callback in both slots (e.g. exp), the
+            # derivative probe is itself the reserved range evaluation.
+            # Compare specializations because thin functions lack __eq__.
+            comptime shared = Self.Fallback == _RealRule[Self.f, Self.f, True]
+            if self.goal <= nodes and work.available(nodes + (1 if shared else 2)):
                 var d4 = work.interval[Self.fourth](lo, hi)
                 if d4.is_finite():
                     # Count the derivative already paid for. Four calls
@@ -346,8 +351,14 @@ struct _Gauss[f: _Evaluator, fourth: _Evaluator, certify: _AnalyticBound, smooth
                             self.probes.skip = 2 * (panels - 1)
                             return area
                         if not work.available(nodes + 1):
+                            comptime if shared:
+                                return _range_bound(lo, hi, d4, work)
                             var ranges = _RealRule[Self.f, Self.fourth, False]()
                             return ranges.area(lo, hi, 0, indices, samples, work)
+                comptime if shared:
+                    if not work.available(nodes + 1):
+                        # The last Gauss node can now use the entire budget.
+                        saved_image = d4^
         return None
 
     def _order(
