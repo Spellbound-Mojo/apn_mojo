@@ -118,14 +118,91 @@ def _empty_extreme[T: ImplicitlyCopyable & Deinitable](maximum: Bool, index: Boo
     ))
 
 
-@fieldwise_init
-struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
-    """Integer sums: values up to 64 bits add natively, wider ones as Integers.
+struct _IntegerTotal[products: Bool](Movable):
+    """An exact sum or sum of products for one chunk.
 
-    Int128 cannot overflow here: a run that fits in memory has fewer than
-    2**63 terms, each below 2**64 in magnitude.
+    Keep the two uses separate so the plain sum can omit overflow checks.
+    A chunk has fewer than 2**63 terms, each native addend below 2**64
+    in magnitude. Products of two Int64 values can reach 2**126.
     """
 
+    var small: Int128
+    var large: Integer
+
+    def __init__(out self):
+        self.small = 0
+        self.large = Integer()
+
+    @always_inline
+    def add(mut self, value: Integer) raises where not Self.products:
+        if value._storage.isa[Int64]():
+            self.small += Int128(value._storage[Int64])
+        elif value._storage.isa[UInt64]():
+            self.small += Int128(value._storage[UInt64])
+        elif value._word_count() <= 2:
+            var magnitude = Int128(value._low_magnitude())
+            self.small += -magnitude if value._negative() else magnitude
+        else:
+            self.large += value
+
+    @always_inline
+    def add_product(mut self, a: Integer, b: Integer) raises where Self.products:
+        if a._storage.isa[Int64]() and b._storage.isa[Int64]():
+            # Stay in [-Int128.max, Int128.max] so conversion can
+            # negate a negative partial without overflowing.
+            var term = Int128(a._storage[Int64]) * Int128(b._storage[Int64])
+            if (term > 0 and self.small > Int128.max - term) or (
+                term < 0 and self.small < -Int128.max - term
+            ):
+                self.large += Integer._from_int128(self.small)
+                self.small = 0
+            self.small += term
+        else:
+            self.large._addmul(a, b)
+
+    def finish(deinit self) raises -> Integer:
+        if not self.small:
+            return self.large^
+        if not self.large:
+            return Integer._from_int128(self.small)
+        return self.large + Integer._from_int128(self.small)
+
+
+def _integer_moments[total: Bool, squares: Bool, checked: Bool, sparse: Bool](
+    lanes: _Lanes[Integer, sparse], j: Int, start: Int, end: Int, fail: Int = -1,
+) raises -> Tuple[Integer, Integer]:
+    """Collect only the requested moments, visiting each stored value once."""
+    var base = lanes.base(j)
+    var values = _IntegerTotal[False]()
+    var products = _IntegerTotal[True]()
+    var missing = 0
+    for k in lanes.pieces(base, start, end):
+        comptime if sparse:
+            if not k.slot:
+                var n = k.end - k.start
+                missing += n
+                _reduction_checkpoint[Integer, checked](k.start, fail, n)
+                continue
+        ref value = lanes.piece(base, k)
+        comptime if total:
+            values.add(value)
+        comptime if squares:
+            products.add_product(value, value)
+        _reduction_checkpoint[Integer, checked](k.start, fail)
+    # All gaps in a sparse chunk share their fill and multiplicity.
+    comptime if sparse:
+        if missing and lanes.values[].fill.__bool__():
+            ref fill = lanes.values[].fill
+            var term = fill * missing
+            comptime if total:
+                values.add(term)
+            comptime if squares:
+                products.add_product(term, fill)
+    return (values^.finish(), products^.finish())
+
+
+@fieldwise_init
+struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
     comptime compressed = Self.sparse
     comptime Element = Integer
     comptime Partial = Integer
@@ -133,40 +210,7 @@ struct _IntegerSumFold[checked: Bool, sparse: Bool = False](_Fold):
     var fail: Int
 
     def fold(self, lanes: _Lanes[Integer, Self.compressed], j: Int, start: Int, end: Int, opening: Bool) raises -> Integer:
-        var base = lanes.base(j)
-        var small = Int128(0)
-        var large = Integer()
-        var missing = 0
-        for k in lanes.pieces(base, start, end):
-            comptime if Self.compressed:
-                if not k.slot:
-                    var n = k.end - k.start
-                    missing += n
-                    _reduction_checkpoint[Integer, Self.checked](k.start, self.fail, n)
-                    continue
-            ref value = lanes.piece(base, k)
-            if value._storage.isa[Int64]():
-                small += Int128(value._storage[Int64])
-            elif value._storage.isa[UInt64]():
-                small += Int128(value._storage[UInt64])
-            elif value._storage.isa[Integer._Shared]():
-                ref stored = value._storage[Integer._Shared].ptr()[]
-                var words = stored.words.span()
-                if len(words) <= 2:
-                    var magnitude = Int128(0)
-                    for word in range(len(words)):
-                        magnitude |= Int128(words[word]) << Int128(32 * word)
-                    small += -magnitude if stored.negative else magnitude
-                else:
-                    large = large + value
-            else:
-                large = large + value
-            _reduction_checkpoint[Integer, Self.checked](k.start, self.fail)
-        # Exact addition allows every gap in the lane to share one product.
-        comptime if Self.compressed:
-            if missing and lanes.values[].fill.__bool__():
-                large = large + lanes.values[].fill * missing
-        return large + Integer._from_native_product(small)
+        return _integer_moments[True, False, Self.checked, Self.sparse](lanes, j, start, end, self.fail)[0]
 
     def combine(self, left: Integer, right: Integer, lanes: _Lanes[Integer, Self.compressed], j: Int, k: Int) raises -> Integer:
         return left + right
@@ -393,14 +437,11 @@ struct _IntegerDotFold[checked: Bool](_Fold):
     def fold(self, lanes: _Lanes[Integer], j: Int, start: Int, end: Int, opening: Bool) raises -> Integer:
         var base = lanes.base(j)
         var other = self.right.base(j)
-        var result = Integer()
+        var products = _IntegerTotal[True]()
         for k in range(start, end):
-            ref a = lanes.at(base, k)
-            ref b = self.right.at(other, k)
-            if a.__bool__() and b.__bool__():
-                result = result + a * b
+            products.add_product(lanes.at(base, k), self.right.at(other, k))
             _reduction_checkpoint[Integer, Self.checked](k, self.fail)
-        return result^
+        return products^.finish()
 
     def combine(self, left: Integer, right: Integer, lanes: _Lanes[Integer], j: Int, k: Int) raises -> Integer:
         return left + right

@@ -3,7 +3,7 @@
 from std.testing import TestSuite, assert_equal, assert_raises
 from std.memory import ArcPointer
 from apn_mojo import Integer, Rational, Float, Complex, Batch, ConversionLimits, vmap, lift, sum, dot
-from apn_mojo import ArithmeticContext, sum_sequential, sum_tree
+from apn_mojo import ArithmeticContext, dot_sequential, sum_sequential, sum_tree
 from apn_mojo.batch._exact_reduce import _exact_fold
 from apn_mojo.batch._lanes import _CHUNK, _Lanes
 from apn_mojo.batch._tensor import _Tensor
@@ -74,6 +74,46 @@ def test_exact_failures_use_chunked_and_strided_kernels() raises:
     assert_equal(_reduce[1](Batch[Integer]([wide, 0]), 0), Integer(0))
     with assert_raises(contains="after logical element 0"):
         _ = _reduce_exact[1](Batch[Rational]([Rational(wide), Rational(0)]), 0)
+
+
+def test_integer_dot_crosses_both_native_limits_and_cancels() raises:
+    var lo = Integer(Int64.min)
+    var hi = Integer(Int64.max)
+    var limit = Integer(1) << 127
+    # Two positive products reach 2**127. The next three sum to
+    # -2**127, whose magnitude cannot be negated in a signed Int128.
+    var x = Batch[Integer]([lo, lo, lo, lo, lo, 7])
+    var y = Batch[Integer]([lo, lo, hi, hi, 2, -3])
+    assert_equal(dot(x[:2], y[:2]), limit)
+    assert_equal(dot(x[2:5], y[2:5]), -limit)
+    assert_equal(dot(x, y), Integer(-21))
+    assert_equal(dot(x[::-1], y[::-1]), Integer(-21))
+    # Fail just after converting a partial, without publishing it.
+    var result = Integer(42)
+    with assert_raises(contains="after logical element 1"):
+        result = _dot(x, y, 1)
+    assert_equal(result, Integer(42))
+
+
+def test_integer_dot_mixes_native_and_wide_products_across_chunks() raises:
+    var lo = Integer(Int64.min)
+    var u = Integer(UInt64.max)
+    var wide = (Integer(1) << 202) + 19
+    var terms = [lo, lo, lo, u, -u, wide, Integer(0), Integer(-5)]
+    var x = Batch[Integer]([terms[i % len(terms)] for i in range(1030)])[::2]
+    var y = Batch[Integer]([terms[i % len(terms)] for i in range(515)])[::-1]
+    assert_equal(dot(x, y), dot_sequential(x, y))
+    assert_equal(dot(y, x), dot_sequential(y, x))
+    assert_equal(dot(x, x), dot_sequential(x, x))
+
+    # Cross the fused kernel's scratch limit, then cancel back to a
+    # small result. Both inputs share the same large values.
+    var huge = (Integer(1) << 6500) - 1
+    var left = Batch[Integer]([huge, wide, lo, huge, wide, lo, lo])
+    var right = Batch[Integer]([huge, wide, lo, -huge, -wide, Integer(Int64.max), 1])
+    var before = left.to_json()
+    assert_equal(dot(left, right), Integer(0))
+    assert_equal(left.to_json(), before)
 
 
 def _add(x: Integer, y: Integer) raises -> Integer:

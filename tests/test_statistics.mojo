@@ -4,7 +4,7 @@ from std.testing import TestSuite, assert_equal, assert_true, assert_raises
 from apn_mojo import (
     batch, Batch, SparseBatch, Integer, Rational, Float, FloatFormat, Complex, ComplexContext,
     ArithmeticContext, RoundingMode, ldexp, mean, variance, mean_variance, sqrt, stddev, rms, norm,
-    get_num_threads, set_num_threads,
+    dot, get_num_threads, set_num_threads,
 )
 
 
@@ -25,6 +25,33 @@ def test_exact_families_and_degrees_of_freedom() raises:
     assert_equal(variance(y), Rational(14, 81))
     var huge = Integer(1) << 2048
     assert_equal(variance(Batch[Integer]([huge, huge + 1, huge + 2])), Rational(2, 3))
+
+
+def test_integer_moments_keep_small_variance_after_wide_squares() raises:
+    var lo = Integer(Int64.min)
+    var u = Integer(UInt64.max)
+    var x = Batch[Integer]([lo, u, lo, u, lo + 1, u - 1, lo + 1, u - 1], shape=[4, 2])
+    var m, v = mean_variance(x.transpose(), axis=1, ddof=1)
+    assert_equal(m.to_list(), [Rational(lo * 2 + 1, 2), Rational(u * 2 - 1, 2)])
+    assert_equal(v.to_list(), [Rational(1, 3), Rational(1, 3)])
+    assert_equal(variance(x, axis=0).to_list(), [Rational(1, 4), Rational(1, 4)])
+    var c = ArithmeticContext(format=FloatFormat(97))
+    var constant = Batch[Integer]([lo, lo, lo, lo])
+    assert_equal(norm(constant, context=c), Float(-lo * 2, context=c))
+    assert_equal(rms(constant, context=c), Float(-lo, context=c))
+
+
+def test_integer_moments_combine_large_sparse_fill_multiplicities() raises:
+    var n = Int.max
+    var fill = Integer(Int64.min)
+    var x = SparseBatch[Integer](
+        shape=[n], fill=fill, indices=[7, n - 3], values=[fill - 1, fill + 1],
+    )
+    var m, v = mean_variance(x, ddof=1)
+    assert_equal(m, Rational(fill))
+    assert_equal(v, Rational(2, n - 1))
+    assert_equal(mean(x), m)
+    assert_equal(variance(x), Rational(2, n))
 
 
 def test_strided_and_multiaxis_results() raises:
@@ -258,6 +285,10 @@ def test_chunk_merging_and_thread_counts() raises:
             exceptions.append(x)
     var dense = Batch[Float](values)
     var whole = Batch[Integer](integers^)
+    # Almost equal values force repeated conversions of square sums in
+    # every chunk. The variance is still exactly four.
+    var lo = Integer(Int64.min)
+    var shifted = Batch[Integer]([lo + (i % 2) * 4 for i in range(16384)])
     var ratios = Batch[Rational](fractions^)
     var points = Batch[Complex](complex_values^)
     var sparse = SparseBatch[Float](shape=[len(values)], fill=Float(1), indices=slots, values=exceptions)
@@ -282,6 +313,10 @@ def test_chunk_merging_and_thread_counts() raises:
             var im, iv = mean_variance(whole)
             assert_equal(im, Rational(3))
             assert_equal(iv, Rational(4))
+            var sm, sv = mean_variance(shifted)
+            assert_equal(sm, Rational(lo + 2))
+            assert_equal(sv, iv)
+            assert_equal(dot(shifted, shifted[::-1]), lo * (lo + 4) * len(shifted))
             var rm, rv = mean_variance(ratios)
             assert_equal(rm, Rational(1))
             assert_equal(rv, Rational(4, 9))

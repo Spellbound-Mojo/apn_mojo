@@ -23,7 +23,7 @@ from ..complex.context import _ComplexContextArgument
 from .value import _UnaryBatch
 from .sparse import _Sparse, _Stored
 from ._lanes import _Fold, _Lanes, _ReduceAxes, _reduce_lanes, _reduce_pair_lanes
-from ._exact_reduce import _IntegerSumFold, _RationalSumFold
+from ._exact_reduce import _integer_moments, _RationalSumFold
 from ._float_folds import _SumState, _observe, _sum_into, _merged
 from .reductions import _formats
 from ._logsumexp import _logsumexp_lanes
@@ -80,25 +80,15 @@ struct _ExactStatistics[E: ImplicitlyCopyable & Deinitable, mode: Int, sparse: B
     def fold(
         self, lanes: _Lanes[Self.E, Self.sparse], j: Int, start: Int, end: Int, opening: Bool,
     ) raises -> Self.Partial:
-        var base = lanes.base(j)
         comptime if Self.E == Integer:
             ref data = rebind[_Lanes[Integer, Self.sparse]](lanes)
-            var s = Integer()
-            var q = Integer()
-            comptime if Self.mode == _MEAN:
-                s = _IntegerSumFold[False, Self.sparse](-1).fold(data, j, start, end, opening)
-            else:
-                for piece in data.pieces(base, start, end):
-                    ref x = data.piece(base, piece)
-                    var n = piece.end - piece.start
-                    if x:
-                        var term = x * n if n > 1 else x
-                        comptime if not _SquaresOnly[Self.mode]:
-                            s = s + term
-                        q = q + term * x
+            var s, q = _integer_moments[
+                not _SquaresOnly[Self.mode], Self.mode != _MEAN, False, Self.sparse,
+            ](data, j, start, end)
             return Self.Partial(end - start, rebind_var[Self.E](s^), rebind_var[Self.E](q^))
         else:
             ref data = rebind[_Lanes[Rational, Self.sparse]](lanes)
+            var base = data.base(j)
             var s = Rational()
             var q = Rational()
             comptime if Self.mode == _MEAN:
