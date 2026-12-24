@@ -47,7 +47,7 @@ struct _Tensor[T: ImplicitlyCopyable & Deinitable](ImplicitlyCopyable):
         self._layout = layout
 
     @always_inline
-    def _read(self, logical: Int) -> ref[self] Self.T:
+    def _read(self, logical: Int) -> ref[self._owner[][logical]] Self.T:
         return self._owner[][self._layout.position(logical)]
 
     def item(self, logical: Int) raises -> Self.T:

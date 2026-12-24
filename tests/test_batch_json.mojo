@@ -1,7 +1,7 @@
 """Batch envelope schemas and conversion limits across all numeric families."""
 
 from std.testing import TestSuite, assert_equal, assert_raises
-from apn_mojo import Batch, Integer, Rational, Float, Complex, ConversionLimits
+from apn_mojo import Batch, Integer, Rational, Float, Complex, ConversionLimits, get_num_threads, set_num_threads
 
 
 def _check_schema[T: ImplicitlyCopyable & Deinitable](values: Batch[T]) raises:
@@ -43,6 +43,25 @@ def test_shared_envelope_preserves_each_family_schema() raises:
     _check_schema(Batch[Rational]([Rational(1, 3), Rational(-2, 7)]).reshape([2, 1]))
     _check_schema(Batch[Float]([Float(1), Float.zero(negative=True)]).reshape([2, 1]))
     _check_schema(Batch[Complex]([Complex(1, 2), Complex(-3, 4)]).reshape([2, 1]))
+
+
+def test_long_integer_and_rational_reads_borrow_validated_texts() raises:
+    var wide = Integer(1) << 260
+    var integers = List[Integer]()
+    var rationals = List[Rational]()
+    for i in range(1025):
+        integers.append(wide + i)
+        rationals.append(Rational(wide + i, 3))
+    var a = Batch[Integer](integers).to_json()
+    var b = Batch[Rational](rationals).to_json()
+    var previous = get_num_threads()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            assert_equal(Batch[Integer].from_json(a).to_json(), a)
+            assert_equal(Batch[Rational].from_json(b).to_json(), b)
+    finally:
+        set_num_threads(previous)
 
 
 def test_exact_envelopes_reject_formats_and_scalar_schemas() raises:

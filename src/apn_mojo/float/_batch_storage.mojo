@@ -9,7 +9,6 @@ from ..complex.value import Complex
 from ..batch._iterator import _iterator_tensor
 from ..batch._slices import _Selection
 from ..batch._tensor import _Tensor
-from ..batch._values import _borrow_values
 
 
 struct _FloatInput(ImplicitlyCopyable):
@@ -57,23 +56,21 @@ struct _FloatInput(ImplicitlyCopyable):
             return self.scalar.value().format()
         return self.format
 
-    @always_inline
-    def _borrow(self, value: Float) -> ref[self] Float:
-        # Only for values retained by self. Mojo 1.1 cannot widen the origin
-        # of an Optional payload or a Complex field to its enclosing input.
-        return Pointer(to=value).as_imm().unsafe_origin_cast[origin_of(self)]()[]
-
-    def element(self, index: Int) -> ref[self] Float:
+    def element(self, index: Int) -> ref[
+        self.complex_values.value()._read(index)._real,
+        self.complex_values.value()._read(index)._imag,
+        self.native.value()._read(index), self.scalar.value()
+    ] Float:
         """Borrow the stored Float, without copying its significand."""
         if self.complex_values:
             ref value = self.complex_values.value()._read(self.selection.index(index))
             # Return the field directly; a conditional expression copies it.
             if self.imaginary:
-                return self._borrow(value._imag)
-            return self._borrow(value._real)
+                return value._imag
+            return value._real
         if self.native:
-            return self._borrow(self.native.value()._read(self.selection.index(index)))
-        return self._borrow(self.scalar.value())
+            return self.native.value()._read(self.selection.index(index))
+        return self.scalar.value()
 
     def run_step(self) -> Optional[Int]:
         """The storage step between consecutive elements when they form one
@@ -83,12 +80,9 @@ struct _FloatInput(ImplicitlyCopyable):
         # A tensor's layout is one strided run (see _Layout.position).
         return self.native.value()._layout.strides[0] * self.selection.step
 
-    def run_start(self) -> Pointer[Float, origin_of(self)]:
+    def run_start(self) -> Pointer[Float, origin_of(self.native.value()._read(0))]:
         """Borrow element 0 of a nonempty native run; run_step must be present."""
-        ref tensor = self.native.value()
-        return _borrow_values[origin_of(self)](tensor._owner[].list).unsafe_ptr().unsafe_offset(
-            tensor._layout.position(self.selection.index(0))
-        )
+        return Pointer(to=self.native.value()._read(self.selection.index(0)))
 
     def value(self, index: Int) -> Float:
         return self.element(index)

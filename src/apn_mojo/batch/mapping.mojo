@@ -16,7 +16,7 @@ from ._array import _ArrayData, _ArrayBuilder
 from ._families import _family_of
 from ._layout import _FlatLayout, _axis
 from ._tensor import _Tensor
-from ._values import _Ownership, _Values, _borrow_values
+from ._values import _Ownership, _Values
 from ._parallel import _ElementKernel, _ElementErrors, _execute_values
 from ..common._sizes import _checked_count
 from ..common._traits import _BatchElement, _MapAdapter, _MapArgument
@@ -559,17 +559,17 @@ struct _Reader[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & Deini
             self.held.append(value^)
 
     @always_inline
-    def _held(self) -> ref[self] Self.T:
-        return _borrow_values[origin_of(self)](self.held)[0]
+    def _held(self) -> ref[self.held[0]] Self.T:
+        return self.held[0]
 
     @always_inline
-    def read[i: Int](mut self, run: _Execution, value: Self.V) raises -> ref[ImmOrigin(origin_of(self))] Self.T:
-        # The reader owns its storage and outlives the callback invocation, so
-        # each borrow is tied to the reader itself (as _Tensor._read does).
+    def read[i: Int](mut self, run: _Execution, value: Self.V) raises -> ref[
+        ImmOrigin(origin_of(self.held[0], self.elements.value()[].list[0]))
+    ] Self.T:
         comptime if _leaf_kind[Self.T]() == _LeafKind.number and not conforms_to(Self.V, _BatchShape):
             return self._held()
         elif _leaf_kind[Self.T]() == _LeafKind.number and _Element[Self.V] == Self.T:
-            return rebind[Self.T](_borrow_values[ImmOrigin(origin_of(self))](self.elements.value()[].list)[run.offsets[i]])
+            return rebind[Self.T](self.elements.value()[].list[run.offsets[i]])
         elif _leaf_kind[Self.T]() == _LeafKind.number:
             comptime assert _Element[Self.V] != Complex or Self.T == _ComplexArgument, (
                 "A real function cannot take Complex elements; map the"
@@ -1321,10 +1321,10 @@ struct _FlatInput[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & De
         comptime if conforms_to(Self.V, _BatchShape) and Self._lends:
             if len(self.held):
                 comptime if Self.T == _FloatArgument:
-                    ref record = Pointer(to=self.held[0]).unsafe_bitcast[_FloatArgument]()[]
+                    ref record = rebind[_FloatArgument](self.held[0])
                     _lend_integer(record.value.numerator, Integer(0))
                 else:
-                    ref record = Pointer(to=self.held[0]).unsafe_bitcast[_ComplexArgument]()[]
+                    ref record = rebind[_ComplexArgument](self.held[0])
                     _lend_integer(record.real.value.numerator, Integer(0))
                     _lend_integer(record.imag.value.numerator, Integer(0))
 
@@ -1352,21 +1352,27 @@ struct _FlatInput[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & De
         return position
 
     @always_inline
-    def get(mut self, run: _Run, index: Int) raises -> ref[ImmOrigin(origin_of(self))] Self.T:
+    def get(mut self, run: _Run, index: Int) raises -> ref[
+        ImmOrigin(origin_of(self.held[0], self.elements.value()[].list[0]))
+    ] Self.T:
         """The element at index, when chunks read indices in order from start."""
         return self.at(run.offset + index * run.stride if run.single else self.step())
 
-    def read(mut self, index: Int) raises -> ref[ImmOrigin(origin_of(self))] Self.T:
+    def read(mut self, index: Int) raises -> ref[
+        ImmOrigin(origin_of(self.held[0], self.elements.value()[].list[0]))
+    ] Self.T:
         """The element at index, out of order: for repeating one call."""
         self.start(index)
         return self.get(self.run(), index)
 
     @always_inline
-    def at(mut self, position: Int) raises -> ref[ImmOrigin(origin_of(self))] Self.T:
+    def at(mut self, position: Int) raises -> ref[
+        ImmOrigin(origin_of(self.held[0], self.elements.value()[].list[0]))
+    ] Self.T:
         """The argument for the element at a storage position: the element
         itself, a converted copy, or for a batch parameter a view starting there."""
         comptime if not conforms_to(Self.V, _BatchShape):
-            return _borrow_values[ImmOrigin(origin_of(self))](self.held)[0]
+            return self.held[0]
         elif _leaf_kind[Self.T]() == _LeafKind.batch:
             ref view = self.view[0]
             var layout = view.layout
@@ -1378,10 +1384,10 @@ struct _FlatInput[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & De
                 self.held[0] = rebind_var[Self.T](batch^)
             else:
                 self.held.append(rebind_var[Self.T](batch^))
-            return _borrow_values[ImmOrigin(origin_of(self))](self.held)[0]
+            return self.held[0]
         else:
             comptime if _Element[Self.V] == Self.T:
-                return rebind[Self.T](_borrow_values[ImmOrigin(origin_of(self))](self.elements.value()[].list)[position])
+                return rebind[Self.T](self.elements.value()[].list[position])
             else:
                 comptime assert _Element[Self.V] != Complex or Self.T == _ComplexArgument, (
                     "A real function cannot take Complex elements; map the"
@@ -1392,23 +1398,23 @@ struct _FlatInput[T: ImplicitlyCopyable & Deinitable, V: ImplicitlyCopyable & De
                     comptime if Self.T == _FloatArgument:
                         if not len(self.held):
                             self.held.append(rebind_var[Self.T](_lent_float()))
-                        ref record = Pointer(to=self.held[0]).unsafe_bitcast[_FloatArgument]()[]
+                        ref record = rebind[_FloatArgument](self.held[0])
                         _lend_float(record, rebind[Float](element))
                     else:
                         if not len(self.held):
                             self.held.append(rebind_var[Self.T](_ComplexArgument(_lent_float())))
-                        ref record = Pointer(to=self.held[0]).unsafe_bitcast[_ComplexArgument]()[]
+                        ref record = rebind[_ComplexArgument](self.held[0])
                         ref value = rebind[Complex](element)
                         _lend_float(record.real, value._real)
                         _lend_float(record.imag, value._imag)
                         record.complex = True
-                    return _borrow_values[ImmOrigin(origin_of(self))](self.held)[0]
+                    return self.held[0]
                 var converted = _scalar_argument[Self.T](self.elements.value()[].list[position])
                 if len(self.held):
                     self.held[0] = converted^
                 else:
                     self.held.append(converted^)
-                return _borrow_values[ImmOrigin(origin_of(self))](self.held)[0]
+                return self.held[0]
 
 
 def _flat_failure(index: Int, error: Error, shape: List[Int] = List[Int]()) -> Error:

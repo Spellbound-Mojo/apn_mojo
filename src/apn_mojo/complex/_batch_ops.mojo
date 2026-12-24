@@ -145,7 +145,7 @@ def _complex_values(operand: _ComplexOperand) -> Optional[_Tensor[Complex]]:
 @always_inline
 def _stored_complex(
     operand: _ComplexOperand, values: _Tensor[Complex], index: Int,
-) -> ref[values] Complex:
+) -> ref[values._read(index)] Complex:
     ref selection = operand.components.value().real.selection
     return values._read(selection.index(0 if operand.broadcast else index))
 

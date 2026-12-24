@@ -20,7 +20,7 @@ def main() raises:
 MOJO
 reject() {
     if "${compile[@]}" -O0 "$out/reject.mojo" -o "$out/reject" > "$out/reject.log" 2>&1; then
-        echo "Unsupported inputs unexpectedly accepted" >&2
+        echo "Invalid program unexpectedly accepted" >&2
         exit 1
     fi
     for diagnostic in "$@"; do
@@ -30,6 +30,32 @@ reject() {
 reject "error: no matching function in call to 'sin'" \
        "error: no matching function in call to 'reciprocal'" \
        "error: no matching function in call to 'add'"
+
+# The reader must carry the interior origin across the accessor call.
+# Compile each invalid use independently and never run the program.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.batch._values import _Values
+
+def main():
+    var owner = _Values[Int]([7, 8, 9])
+    ref prior = owner[0]
+    owner.list.append(12)
+    print(prior)
+MOJO
+reject 'error: use of invalidated interior reference' 'owner.list["element"]'
+
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo import Float
+from apn_mojo.float._batch_storage import _FloatInput
+from apn_mojo.batch._slices import _Selection
+
+def main() raises:
+    var data = _FloatInput(Float(1), _Selection(0, 1, 1))
+    ref prior = data.element(0)
+    data.scalar = Float(2)
+    print(prior)
+MOJO
+reject 'error: use of invalidated interior reference' 'data.scalar["value"]'
 
 # Compile these independently. One failed specialization can otherwise
 # prevent all later calls in the same file from being checked.

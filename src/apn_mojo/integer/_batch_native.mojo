@@ -87,10 +87,10 @@ struct _NativeIntegerInputs(ImplicitlyCopyable):
     def length(self) -> Int:
         return self.b._layout.size if self.broadcast_a else self.a._layout.size
 
-    def left(self, index: Int) -> ref[self.a] Integer:
+    def left(self, index: Int) -> ref[self.a._read(index)] Integer:
         return self.a._read(0 if self.broadcast_a else index)
 
-    def right(self, index: Int) -> ref[self.b] Integer:
+    def right(self, index: Int) -> ref[self.b._read(index)] Integer:
         return self.b._read(0 if self.broadcast_b else index)
 
     def validate(self, family: Int, operation: Int) raises:

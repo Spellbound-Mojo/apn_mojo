@@ -15,23 +15,16 @@ from ..integer._text import _format_bound
 from ..common._sizes import _checked_count, _checked_sum
 
 
-@fieldwise_init
-struct _RationalTexts(ImplicitlyCopyable):
-    """Validated fraction texts, read in place while they convert."""
-    var records: Pointer[List[Tuple[String, String]], MutUntrackedOrigin]
-
-
-def _rational_at(texts: _RationalTexts, index: Int) raises -> Rational:
-    ref record = texts.records[][index]
+def _rational_at(records: List[Tuple[String, String]], index: Int) raises -> Rational:
+    ref record = records[index]
     var budget = _ConversionBudget(None)
     return Rational._from_json_components(record[0], record[1], budget)
 
 
-def _parse_rational_records(mut records: List[Tuple[String, String]]) raises -> _Values[Rational]:
+def _parse_rational_records(records: List[Tuple[String, String]]) raises -> _Values[Rational]:
     """Each record as a canonical Rational, long runs on the worker pool; the
     lowest failing element raises as the sequential loop does."""
-    var state = _RationalTexts(Pointer(to=records).unsafe_origin_cast[MutUntrackedOrigin]())
-    return _map_values[_rational_at](state, len(records), diagnostic="Cannot read rational interchange element ")
+    return _map_values[_rational_at](records, len(records), diagnostic="Cannot read rational interchange element ")
 
 
 def _parse_rational_batch_json(

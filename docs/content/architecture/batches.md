@@ -478,34 +478,32 @@ indices. Mask selections gather the selected handles into a new contiguous list.
 These ownership rules protect saved values during ordinary updates. They do not
 make concurrent mutation of the same batch variable safe.
 
-Element readers use `_borrow_values` in `batch/_values.mojo` to obtain an
-immutable `Span`. Storage, strided views, mapping readers and reduction lanes
-share this access path. The span does not copy elements or acquire another
-storage reference. Its origin is the reader that already retains the storage;
-even the pointer used by a linear lifted fold is read-only and carries that
-origin.
+A batch reader borrows the element in the backing list. For example,
+`_Values.__getitem__` returns `ref[self.list[index]]`. This gives Mojo the
+origin of the element, so the compiler can reject a reference used after
+an append invalidates it. The read does not copy the element or retain
+another storage reference. Shape and stride operations likewise use
+`ImmSpan` and `MutSpan` with origins inferred from arrays or lists.
 
-Shape and stride operations use `ImmSpan` and `MutSpan` with origins inferred
-from their arrays or lists. Element reads through a retained owner still need
-an explicit origin cast in `_borrow_values`. Mojo 1.3 tracks a list element's
-interior origin separately from that of the enclosing owner. Each caller must keep the
-list alive and leave its storage and borrowed elements unchanged until the
-borrow ends. Mapping readers may advance their cursor or replace a converted
-argument only after the callback returns. Their return types expose an
-immutable borrow even though preparing the next argument mutates the reader.
+A mapping callback can borrow either the stored element or a converted
+argument held by the reader. The reference is immutable even when the reader
+updates its cursor. The reader can replace a held argument after the callback
+returns.
 
-A Float input can hold a Float run, a Complex component run, or a broadcast
-scalar. Its `element` method borrows each representation through one private
-helper that ties the reference to the input. This helper may only receive
-values retained by that input; it handles the compiler's origin restriction
-on optional payloads and component fields. Format inspection uses the same
-borrow. The `value` method makes an owning copy when one is needed.
+A Float input can hold a native Float run, a Complex component run, or a
+broadcast scalar. Its `element` method names the possible origins in its
+return type, including the optional scalar payload and each Complex field.
+Replacing the scalar invalidates a reference to the old payload. Use
+`value` to keep an owning copy.
 
-Float dot products use `_borrow_values` for native runs. Their pointers are
-immutable and cannot outlive the input. The starting position includes the
-selection offset, and the step combines the tensor and selection strides,
-including negative strides. Callers must establish a nonempty native run
-before requesting its starting pointer.
+For a nonempty native run, a Float dot product borrows a read-only pointer
+to the first selected element. The step combines the tensor and selection
+strides, including negative strides.
+
+Sparse storage and some reduction lanes still use `_borrow_values` to tie
+a span to a retaining owner through an explicit origin cast. Each caller
+must keep the list alive and leave its storage and borrowed elements
+unchanged until the borrow ends.
 
 When a mapping lends a Float or Complex significand to an argument record,
 it copies two words using the alignment of `Integer`. A significand inside

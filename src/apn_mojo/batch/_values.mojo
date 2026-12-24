@@ -24,9 +24,9 @@ def _borrow_values[
     The caller must own this list directly or retain its owner, such as
     _Values or the sparse _Payload. Its storage and elements must stay
     unchanged until the borrow ends.
-    In Mojo 1.3, both list indexing and ImmSpan(values) preserve the list's
-    element origin. Returning a reference tied to the enclosing owner still
-    requires this cast. It never grants mutable access.
+    Prefer the actual element origin when it can be named, as in
+    __getitem__ below. Use this only for the remaining lane and sparse
+    readers that still require a common enclosing origin.
 
     Span indexing checks bounds. Layout walkers may use unsafe_get only for
     validated positions. This view neither copies elements nor retains an
@@ -73,8 +73,8 @@ struct _Values[T: ImplicitlyCopyable & Deinitable](Movable, Sized):
         return self.list^
 
     @always_inline
-    def __getitem__(self, index: Int) -> ref[self] Self.T:
-        return _borrow_values[origin_of(self)](self.list)[index]
+    def __getitem__(self, index: Int) -> ref[self.list[index]] Self.T:
+        return self.list[index]
 
     def __deinit__(deinit self):
         if not self.ownership or len(self.list) < _RELEASE_MIN:

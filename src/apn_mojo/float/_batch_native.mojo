@@ -41,9 +41,9 @@ def _float_rounded(
 
 
 @fieldwise_init
-struct _FloatJob(Copyable, Movable):
+struct _FloatJob[origin: ImmOrigin](Copyable, Movable):
     # The operator's borrowed inputs outlive every element of the run.
-    var inputs: Pointer[_FloatInputs, MutUntrackedOrigin]
+    var inputs: ImmPointer[_FloatInputs, Self.origin]
     var operation: Int
     var context: Optional[ArithmeticContext]
     var destination_format: Bool
@@ -52,7 +52,7 @@ struct _FloatJob(Copyable, Movable):
 
 
 @always_inline
-def _float_element(job: _FloatJob, index: Int) raises -> Float:
+def _float_element[o: ImmOrigin](job: _FloatJob[o], index: Int) raises -> Float:
     var value = Float(_rounded=_float_rounded(
         job.inputs[], job.operation, job.context, job.destination_format,
         job.initial_work, index,
@@ -68,10 +68,10 @@ def _native_float_arithmetic(
 ) raises -> _Tensor[Float]:
     inputs.check_shape()
     var job = _FloatJob(
-        Pointer(to=inputs).unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=inputs),
         operation, context, destination_format, initial_work, fail,
     )
-    return _map_tensor[_float_element](
+    return _map_tensor[_float_element[origin_of(inputs)]](
         job, inputs.length(), diagnostic="Float batch element ",
     )
 
