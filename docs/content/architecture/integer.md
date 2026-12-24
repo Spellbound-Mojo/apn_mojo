@@ -134,10 +134,16 @@ words move to a larger allocation only when there is none.
   leaves both nonnegative and about 62 bits shorter. Each iteration reads
   the two input limbs before replacing either one. This keeps both operands
   and division scratch on the stack through 99 limbs (6,336 bits).
-  A step that cannot proceed
-  (a quotient past 64 bits, or nearly equal operands) takes one division, as do
-  operands more than a limb apart; once both fit two limbs, the binary gcd
-  finishes. Rational normalization relies directly on this kernel.
+
+  If the leading bits cannot establish a Lehmer step, the kernel compares
+  the full operands. Equal magnitudes finish immediately. For nearby
+  magnitudes, let $h$ and $l$ be the larger and smaller leading limbs
+  after aligning both at the same bit position. When $h < 2l$, even the
+  largest possible low part leaves the quotient at one. The same matrix
+  kernel then subtracts the smaller operand once. Other cases use long
+  division. A one-limb divisor needs only a single pass over the larger
+  operand. Once both operands fit two limbs, the binary GCD finishes.
+  Rational normalization uses this kernel.
 - **Factorials (`factorial`, `factorial2`)**: $n!$ for $n \le 20$ and
   $n!!$ for $n \le 33$, the values that fit an `Int64`, come from tables.
   Beyond, $n!$ is its odd part times $2^{n - \operatorname{popcount}(n)}$

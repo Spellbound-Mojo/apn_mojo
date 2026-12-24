@@ -126,7 +126,13 @@ def _used(limbs: Pointer[mut=True, UInt64, _], n: Int) -> Int:
 
 @always_inline
 def _used(limbs: ImmSpan[UInt64, _]) -> Int:
-    var n = len(limbs)
+    return _used(limbs, len(limbs))
+
+
+@always_inline
+def _used(limbs: ImmSpan[UInt64, _], var n: Int) -> Int:
+    """Count used limbs in the active prefix without slicing the buffer."""
+    debug_assert(0 <= n <= len(limbs))
     while n and not limbs[n - 1]:
         n -= 1
     return n
@@ -279,6 +285,8 @@ def _power_limbs(
     return length
 
 
+# Let callers discard unused result views and their slice checks.
+@always_inline
 def _divide_normalized[o: MutOrigin](
     block: MutSpan[UInt64, o], scratch_start: Int, numerator: ContiguousSlice, denominator: ContiguousSlice,
 ) -> Tuple[ImmSpan[UInt64, ImmOrigin(o)], ImmSpan[UInt64, ImmOrigin(o)], UInt64]:

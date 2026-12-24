@@ -6302,6 +6302,28 @@ def test_gcd_matches_euclid_across_sizes() raises:
     assert_equal(gcd((Integer(1) << 300) * 3, Integer(0)), (Integer(1) << 300) * 3)
 
 
+def test_lehmer_gcd_close_magnitudes() raises:
+    # Equal leading bits can hide a long borrow chain. Cross a power of
+    # two in both directions, including the stack to heap transition.
+    for bits in [191, 192, 193, 256, 511, 512, 2048, 6335, 6336]:
+        var center = Integer(1) << bits
+        assert_equal(gcd(center, -center), center)
+        for distance in [Integer(1), (Integer(1) << 63) + 1, (Integer(1) << 127) - 1]:
+            # Each distance is odd, so only the common power of two survives.
+            var left = center - (distance << 5)
+            var right = center + (distance << 5)
+            assert_equal(gcd(-left, center), 32)
+            assert_equal(gcd(center, -left), 32)
+            assert_equal(gcd(right, left), 32)
+            assert_equal(gcd(left, right), 32)
+        # The quotient changes from one to two at twice the divisor.
+        var divisor = center + 1
+        for offset in [-1, 0, 1]:
+            var expected = divisor if not offset else Integer(1)
+            assert_equal(gcd(2 * divisor + offset, divisor), expected)
+            assert_equal(gcd(divisor, 2 * divisor + offset), expected)
+
+
 def test_lehmer_gcd_edge_cases() raises:
     # Last stack size and first heap size. Exercise both division directions
     # and a remainder that clears most of the larger operand.

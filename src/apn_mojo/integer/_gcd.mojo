@@ -6,18 +6,17 @@ the leading 128 bits of both operands, reduces them by Euclid's algorithm
 into a 2 x 2 matrix of determinant 1 with entries below 2**64 (the
 double-digit step of Moller, On Schonhage's algorithm and subquadratic
 integer gcd computation, Mathematics of Computation 77, 2008), and applies
-the
-matrix's inverse to the full operands in one pass, which shortens both by
-about 62 bits.
+the matrix's inverse to the full operands in one pass, which shortens
+both by about 62 bits.
 """
 
 from std.bit import count_leading_zeros, count_trailing_zeros
-from std.collections import Array
 from std.builtin.builtin_slice import ContiguousSlice
+from std.collections import Array
 from std.sys import bit_width_of
-from ._division import _load_limbs, _store_words
-from ._limbs import _compare_used, _divide_normalized, _used
-from .value import Integer
+from ._division import _load_limbs
+from ._limbs import _compare_used, _divide_limbs_by_limb, _divide_normalized, _used
+from .value import Integer, _division_result
 
 comptime _GCD_STACK_LIMBS = 400
 """Scratch limbs on the stack: operands up to 99 limbs (6336 bits)."""
@@ -308,38 +307,30 @@ def _apply_inverse(m: _Matrix, pair: MutSpan[UInt64, _], n: Int):
     """Apply (u11 a - u01 b, u00 b - u10 a) over n limbs in one pass. Both
     are nonnegative and fit n limbs (_hgcd2's guarantee), so the products'
     high parts cancel against the borrows."""
-    # Each step reads both old limbs before writing either result.
-    var a = pair[:len(pair) // 2]
-    var b = pair[len(pair) // 2:]
+    # Read both old limbs before replacing either one. Fold each borrow
+    # into the high half of the subtracted product. In radix B the largest
+    # product plus debt is B(B - 1). A high half of B - 1 therefore has
+    # a zero low half and cannot produce another borrow.
+    var capacity = len(pair) // 2
+    var a = pair[:capacity][:n]
+    var b = pair[capacity:][:n]
     var a_carry = UInt64(0)
     var a_debt = UInt64(0)
-    var a_borrow = UInt64(0)
     var b_carry = UInt64(0)
     var b_debt = UInt64(0)
-    var b_borrow = UInt64(0)
-    for i in range(n):
+    for i in range(len(a)):
         var x = a[i]
         var y = b[i]
         var plus = UInt128(m.u11) * UInt128(x) + UInt128(a_carry)
         var minus = UInt128(m.u01) * UInt128(y) + UInt128(a_debt)
         a_carry = UInt64(plus >> 64)
-        a_debt = UInt64(minus >> 64)
-        var high = UInt64(plus)
-        var low = UInt64(minus)
-        var difference = high - low
-        var borrow = UInt64(high < low) | UInt64(difference < a_borrow)
-        a[i] = difference - a_borrow
-        a_borrow = borrow
+        a_debt = UInt64(minus >> 64) + UInt64(UInt64(plus) < UInt64(minus))
+        a[i] = UInt64(plus) - UInt64(minus)
         plus = UInt128(m.u00) * UInt128(y) + UInt128(b_carry)
         minus = UInt128(m.u10) * UInt128(x) + UInt128(b_debt)
         b_carry = UInt64(plus >> 64)
-        b_debt = UInt64(minus >> 64)
-        high = UInt64(plus)
-        low = UInt64(minus)
-        difference = high - low
-        borrow = UInt64(high < low) | UInt64(difference < b_borrow)
-        b[i] = difference - b_borrow
-        b_borrow = borrow
+        b_debt = UInt64(minus >> 64) + UInt64(UInt64(plus) < UInt64(minus))
+        b[i] = UInt64(plus) - UInt64(minus)
 
 
 def _reduce(block: MutSpan[UInt64, _], capacity: Int, xn: Int, yn: Int, *, reverse: Bool):
@@ -360,8 +351,8 @@ def _reduce(block: MutSpan[UInt64, _], capacity: Int, xn: Int, yn: Int, *, rever
 
 def _limb_gcd(x: Span[mut=False, UInt32, _], y: Span[mut=False, UInt32, _]) raises -> Integer:
     """gcd of two nonzero magnitudes, given as words: Lehmer's algorithm on
-    64-bit limbs in one scratch block, a division when a step makes no
-    progress, and the binary gcd once both fit two limbs."""
+    64-bit limbs in one scratch block. If no Lehmer step is available,
+    compare the full operands and take one exact Euclidean step."""
     var n = max((len(x) + 1) // 2, (len(y) + 1) // 2)
     # Two in-place operands followed by the packed division workspace.
     var capacity = n
@@ -375,27 +366,34 @@ def _limb_gcd(x: Span[mut=False, UInt32, _], y: Span[mut=False, UInt32, _]) rais
     var b = scratch[n:2 * n]
     _load_limbs(x, 0, a)
     _load_limbs(y, 0, b)
-    var result: Integer
+    var pair = scratch[:2 * capacity]
     while True:
-        var an = _used(a[:n])
-        var bn = _used(b[:n])
-        if not an or not bn:
-            # The other operand is the gcd.
-            var source = b if not an else a
-            var used = bn if not an else an
-            var owner = Integer._Shared.uninitialized(2 * used, False)
-            var words = _store_words(source[:used], 0, owner[].words.span())
-            result = Integer._from_product[False](owner^, words)
-            break
+        var an = _used(a, n)
+        var bn = _used(b, n)
+        if not an:
+            return _division_result(b[:bn], 0, False)
+        if not bn:
+            return _division_result(a[:an], 0, False)
         n = max(an, bn)
         if n <= 2:
-            result = Integer._from_wide_magnitude128(
+            return Integer._from_wide_magnitude128(
                 _native_gcd(
                     UInt128(a[0]) | (UInt128(a[1]) << 64 if n > 1 else 0),
                     UInt128(b[0]) | (UInt128(b[1]) << 64 if n > 1 else 0),
                 )
             )
-            break
+        if min(an, bn) == 1:
+            var d = a[0] if an == 1 else b[0]
+            if d == 1:
+                return Integer(1)
+            var larger = b if an == 1 else a
+            # The larger operand is dead after this remainder pass.
+            var rest = _divide_limbs_by_limb(larger.unsafe_ptr(), n, d)
+            return Integer(_native_gcd(d, rest))
+        if abs(an - bn) > 1:
+            # One leading pair is entirely zero. A Lehmer step cannot start.
+            _reduce(scratch, capacity, n, min(an, bn), reverse=an < bn)
+            continue
         # The leading 128 bits of both, at the larger's top bit.
         var shift = UInt64(count_leading_zeros(a[n - 1] | b[n - 1]))
         var ah = a[n - 1]
@@ -409,10 +407,21 @@ def _limb_gcd(x: Span[mut=False, UInt32, _], y: Span[mut=False, UInt32, _]) rais
             bl = (bl << shift) | (b[n - 3] >> (64 - shift))
         var m = _Matrix(0, 0, 0, 0)
         if _hgcd2(ah, al, bh, bl, m):
-            _apply_inverse(m, scratch[:2 * capacity], n)
-        elif _compare_used(a.unsafe_ptr(), an, b.unsafe_ptr(), bn) >= 0:
-            # No safe step: a quotient past 64 bits, or nearly equal operands.
-            _reduce(scratch, capacity, an, bn, reverse=False)
+            _apply_inverse(m, pair, n)
         else:
-            _reduce(scratch, capacity, bn, an, reverse=True)
-    return result^
+            # The leading approximation may not distinguish close operands.
+            var order = _compare_used(a.unsafe_ptr(), an, b.unsafe_ptr(), bn)
+            if not order:
+                return _division_result(a[:an], 0, False)
+            if min(ah, bh) > (max(ah, bh) >> 1):
+                # In units of the aligned top limb the larger operand is
+                # below max(ah, bh) + 1 <= 2 * min(ah, bh). The quotient
+                # is one. Use the same matrix kernel for the subtraction.
+                if order > 0:
+                    _apply_inverse(_Matrix(1, 1, 0, 1), pair, n)
+                else:
+                    _apply_inverse(_Matrix(1, 0, 1, 1), pair, n)
+            elif order > 0:
+                _reduce(scratch, capacity, an, bn, reverse=False)
+            else:
+                _reduce(scratch, capacity, bn, an, reverse=True)
