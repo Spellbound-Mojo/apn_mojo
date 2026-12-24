@@ -10,7 +10,7 @@ from std.collections import Array
 from ..common._sizes import _checked_count, _checked_sum
 from ._multiplication import _binary_product, _first_product_word, _round_product_owner
 from ..integer._words import _add_shifted_words, _add_words, _compare_words, _shift_left_words, _shift_right_words, _subtract_words
-from ..integer._division import _divide_2by1, _divide_by_limb_into, _reciprocal
+from ..integer._division import _divide_2by1, _divide_by_limb_in_place, _reciprocal
 from ._rounding import (
     _RoundedBinary,
     _round_ratio,
@@ -202,16 +202,15 @@ def _limb_quotient(
     var length = _checked_sum(_checked_sum(len(words), whole), 1)
     var count = (context.format().precision() + 31) // 32
     var owner = Integer._Shared.uninitialized(_checked_count(max(length, count), 4), False)
-    var target = owner[].words.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var target = owner[].words.span()[:length]
     for i in range(whole):
-        target.unsafe_offset(i)[] = 0
-    _shift_left_words(words, whole, shift % 32, target)
-    # The kernel reads each limb before its quotient digit replaces it.
-    var rest = _divide_by_limb_into[True](Span(unsafe_ptr=target, length=length), d, target)
+        target[i] = 0
+    _shift_left_words(words, whole, shift % 32, target.unsafe_ptr())
+    var rest = _divide_by_limb_in_place(target, d)
     if rest:
-        target[] |= 1
+        target[0] |= 1
     var used = length
-    while not target.unsafe_offset(used - 1)[]:
+    while not target[used - 1]:
         used -= 1
     return _round_product_owner(owner^, used, negative, _exponent_add(scale, -Int128(shift)), context, fail)
 

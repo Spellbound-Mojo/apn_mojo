@@ -63,7 +63,7 @@ def _hex_limb(table: StaticString, at: Int) -> UInt64:
     return byte_swap(bitcast[DType.uint64, 1](bytes))
 
 
-def _read_limbs(table: StaticString, entry: Int, limbs: Int, count: Int, target: _Limbs):
+def _read_limbs(table: StaticString, entry: Int, limbs: Int, count: Int, target: MutPointer[UInt64, _]):
     """The top `count` limbs of entry `entry`, of `limbs` limbs, into
     target[0, count): `floor(f 2**(64 count))` of the entry's value f."""
     var start = 16 * limbs * entry
@@ -99,7 +99,7 @@ def _exp_taylor_bound(mag: Int, prec: Int) -> Int:
 
 
 @always_inline
-def _copy(target: _Limbs, source: _Limbs, n: Int):
+def _copy(target: MutPointer[UInt64, _], source: ImmPointer[UInt64, _], n: Int):
     for i in range(n):
         target.unsafe_offset(i)[] = source.unsafe_offset(i)[]
 
@@ -132,7 +132,7 @@ def _bits_at(words: Span[UInt32, _], position: Int) -> UInt64:
     return UInt64(window >> o)
 
 
-def _fixed_from_float(x: Float, target: _Limbs, n: Int, shift: Int) -> Bool:
+def _fixed_from_float(x: Float, target: MutPointer[UInt64, _], n: Int, shift: Int) -> Bool:
     """target[0, n) = floor(|x| 2**shift), which must fit n limbs; whether
     bits were dropped."""
     var small = x._significand._inline_words()
@@ -153,13 +153,14 @@ def _fixed_from_float(x: Float, target: _Limbs, n: Int, shift: Int) -> Bool:
     return False
 
 
-def _limbs_integer(t: _Limbs, n: Int, negative: Bool) raises -> Integer:
-    return Integer._from_span(
-        Span(unsafe_ptr=t.unsafe_bitcast[UInt32]().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=2 * n), negative
-    )
+def _limbs_integer(t: ImmPointer[UInt64, _], n: Int, negative: Bool) raises -> Integer:
+    return Integer._from_span(Span(unsafe_ptr=t.unsafe_bitcast[UInt32](), length=2 * n), negative)
 
 
-def _fixed_ball(t: _Limbs, tn: Int, wn: Int, negative: Bool, exponent: Int, error: UInt64, extra: _Radius, prec: Int) raises -> Ball:
+def _fixed_ball(
+    t: ImmPointer[UInt64, _], tn: Int, wn: Int, negative: Bool,
+    exponent: Int, error: UInt64, extra: _Radius, prec: Int,
+) raises -> Ball:
     """The ball of `t[0, tn) 2**(exponent - 64 wn)`, signed, with `error`
     units of `2**(exponent - 64 wn)` and `extra` more. The midpoint is rounded
     once to nearest at `prec` bits straight from the limbs: its top `prec`
@@ -175,15 +176,12 @@ def _fixed_ball(t: _Limbs, tn: Int, wn: Int, negative: Bool, exponent: Int, erro
     var bits = 64 * n - Int(count_leading_zeros(t.unsafe_offset(n - 1)[]))
     var limbs = (prec + 63) // 64
     var buffer = Array[UInt64, _LONG_LIMBS + 2](uninitialized=True)
-    var top = Span(buffer).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var top = Span(buffer).unsafe_ptr()
     var discard = bits - prec
     var inexact = False
     var up = False
     if discard > 0:
         _shift_right_limbs(t, n, discard, top, limbs)
-        # The limb above the top `prec` bits, read when a carry out of them
-        # shifts the limbs back down: zero unless that carry sets it.
-        top.unsafe_offset(limbs)[] = 0
         var at = discard - 1
         var half = (t.unsafe_offset(at >> 6)[] >> UInt64(at & 63)) & 1
         var sticky = (t.unsafe_offset(at >> 6)[] & ((UInt64(1) << UInt64(at & 63)) - 1)) != 0
@@ -201,11 +199,12 @@ def _fixed_ball(t: _Limbs, tn: Int, wn: Int, negative: Bool, exponent: Int, erro
             var overflow: Bool
             if prec & 63 == 0:
                 overflow = carry == 1
-                top.unsafe_offset(limbs)[] = carry
             else:
                 overflow = ((top.unsafe_offset(limbs - 1)[] >> UInt64(prec & 63)) & 1) == 1
             if overflow:
-                _shift_right_limbs(top, limbs + 1, 1, top, limbs)
+                # All lower limbs wrapped to zero. Set the only remaining
+                # significand bit directly, including at a limb boundary.
+                buffer[limbs - 1] = UInt64(1) << UInt64((prec - 1) & 63)
                 bits += 1
     else:
         _copy(top, t, n)
@@ -213,7 +212,6 @@ def _fixed_ball(t: _Limbs, tn: Int, wn: Int, negative: Bool, exponent: Int, erro
             top.unsafe_offset(i)[] = 0
         _ = _shift_left_limbs(top, n, -discard)
     var significand = _limbs_integer(top, limbs, False)
-    _ = buffer^
     var e = bits + exponent - 64 * wn
     if inexact:
         radius = radius.add(_Radius.power_of_two(e - prec - 1))

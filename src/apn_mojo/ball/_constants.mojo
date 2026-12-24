@@ -32,7 +32,7 @@ from ._arithmetic import _from_record, _sum, _product, _quotient, _sqrt, _scale2
 from ._fixed import _Fix, _check_terms, _ulp
 from std.collections import Array
 from ._tables import _LN2_VALUE, _QUARTER_PI_VALUE, _EULER_GAMMA_VALUE, _LONG_LIMBS
-from ._medium import _read_limbs
+from ._medium import _read_limbs, _limbs_integer
 
 
 def _bits_of(n: Int) -> Int:
@@ -97,12 +97,9 @@ def _table_bits(table: StaticString, bits: Int) raises -> Integer:
     """The top `bits <= 4608` bits of a constant's table: `floor(f 2**bits)`."""
     var count = (bits + 63) // 64
     var limbs = Array[UInt64, _LONG_LIMBS](uninitialized=True)
-    var p = Span(limbs).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = Span(limbs).unsafe_ptr()
     _read_limbs(table, 0, _LONG_LIMBS, count, p)
-    var words = Span(unsafe_ptr=p.unsafe_bitcast[UInt32]().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=2 * count)
-    var value = Integer._from_span(words, False) >> (64 * count - bits)
-    _ = limbs^
-    return value^
+    return _limbs_integer(p, count, False) >> (64 * count - bits)
 
 
 def _table_fix(table: StaticString, exponent: Int, scale: Int) raises -> _Fix:

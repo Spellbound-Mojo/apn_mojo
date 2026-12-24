@@ -44,6 +44,19 @@ def test_last_product_bit_survives_cancellation() raises:
         assert_true(cancelled.is_exact() and cancelled.midpoint().is_zero())
 
 
+def test_final_rounding_carries_into_a_new_exponent() raises:
+    # The tie is between an all-ones significand and the next power of two.
+    for p in [2, 53, 63, 64, 65, 127, 128, 129, 255, 256, 257, 1024]:
+        var power = Integer(1) << p
+        for sign in [-1, 1]:
+            var initial = Ball(Rational(sign, 2), precision=p)
+            var x = Ball((power - 1) * sign, precision=p)
+            var result = _ball_dot(initial, [x], [Ball(1, precision=p)], p)
+            var exact = Rational((2 * power - 1) * sign, 2)
+            assert_equal(result.midpoint(), Float(power * sign))
+            assert_true(result.lower_rational() <= exact and exact <= result.upper_rational())
+
+
 def test_carry_limb_and_final_rounding() raises:
     for p in [64, 128, 192, 256, 512, 1024]:
         var m = (Integer(1) << p) - 1

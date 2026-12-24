@@ -14,7 +14,7 @@ from std.bit import count_leading_zeros
 from ..integer.value import Integer
 from ..integer.number_theory import isqrt
 from ..integer._word_math import _trailing_zero_bits
-from ..integer._division import _divide_by_limb_into
+from ..integer._division import _divide_by_limb_in_place
 from ..float.value import Float
 from ..float.context import ArithmeticContext, FloatFormat
 from ..float._rounding import _round_ratio
@@ -578,10 +578,8 @@ struct _Wide[n: Int](_FixedPoint):
         # The words in use, a whole number of limbs, divided in place.
         var used = 2 * ((Self._bit_length(m) + 63) // 64)
         if used:
-            var words = Pointer(to=m).unsafe_bitcast[UInt32]().unsafe_origin_cast[MutUntrackedOrigin]()
-            _ = _divide_by_limb_into[True](
-                Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=used), UInt64(k), words
-            )
+            var words = Pointer(to=m).unsafe_bitcast[UInt32]()
+            _ = _divide_by_limb_in_place(Span(unsafe_ptr=words, length=used), UInt64(k))
         var quotient = self.err // UInt64(k)
         var err = _UNBOUNDED if self.err == _UNBOUNDED else _saturated(UInt128(quotient) + UInt128(Int(quotient * UInt64(k) != self.err)) + 1)
         return Self(Self._signed(m, negative), err, self.scale)

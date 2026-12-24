@@ -183,18 +183,27 @@ def _divide_2by1(high: UInt64, low: UInt64, d: UInt64, v: UInt64) -> Tuple[UInt6
 
 
 @always_inline
-def _divide_by_limb_into[quotient: Bool](
-    words: Span[mut=False, UInt32, _], d: UInt64, target: Pointer[mut=True, UInt32, _],
+def _divide_by_limb_in_place(words: MutSpan[UInt32, _], d: UInt64) -> UInt64:
+    """Overwrite the dividend with the quotient and return its remainder."""
+    return _divide_by_limb_into[True, in_place=True](Span[UInt32, ImmStaticOrigin](), d, words)
+
+
+@always_inline
+def _divide_by_limb_into[quotient: Bool, in_place: Bool = False](
+    source: ImmSpan[UInt32, _], d: UInt64, output: MutSpan[UInt32, _] = Span[UInt32, MutAnyOrigin](),
 ) -> UInt64:
     """Divide a nonempty magnitude by a nonzero d of at most 64 bits and return
-    the remainder; with `quotient`, write the quotient's len(words) words at
-    target, which may be the words themselves. One pass from the top limb
+    the remainder. In-place division borrows only the output. Otherwise the
+    source and any output are separate. One pass from the top limb
     (words 2i and 2i + 1; the top one has a single word when the count is
     odd): each limb, shifted with d's normalization, takes one `_divide_2by1`,
     and is read before its quotient digit replaces it. The top limb goes
     first on its own, so the loop stores whole pairs without a test."""
-    var n = len(words)
-    var p = words.unsafe_ptr()
+    comptime assert not in_place or quotient
+    var n = len(output) if in_place else len(source)
+    debug_assert(n > 0 and (not quotient or len(output) >= n))
+    var target = output.unsafe_ptr()
+    var p = target.as_imm() if in_place else source.unsafe_ptr()
     var shift = UInt64(count_leading_zeros(d))
     var divisor = d << shift
     var inverse = _reciprocal(divisor)

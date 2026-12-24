@@ -245,18 +245,15 @@ def _native_quotient(numerator: UInt256, denominator: UInt128) -> UInt128:
     below 2**128: long division on stack limbs, the divisor normalized."""
     var limbs = 2 if denominator >> 64 else 1
     var norm = Int(count_leading_zeros(denominator)) - (0 if limbs == 2 else 64)
-    # Dividend (five limbs and the zero limb above it), divisor, quotient.
-    var scratch = Array[UInt64, 16](fill=0)
-    var u = Span(scratch).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var d = u.unsafe_offset(6)
-    var q = u.unsafe_offset(10)
-    _put_limbs(numerator, norm, u)
-    _put_limbs(UInt256(denominator), norm, d)
-    _divide_limbs(u, 6, d, limbs, q)
-    var quotient = UInt128(q.unsafe_offset(0)[]) | (UInt128(q.unsafe_offset(1)[]) << 64)
-    # The scratch block lives until here.
-    _ = scratch^
-    return quotient
+    # Distinct stack arrays let Mojo track the three division operands.
+    # The dividend includes a zero limb above its five normalized limbs.
+    var u = Array[UInt64, 6](fill=0)
+    var d = Array[UInt64, 4](fill=0)
+    var q = Array[UInt64, 6](fill=0)
+    _put_limbs(numerator, norm, Span(u).unsafe_ptr())
+    _put_limbs(UInt256(denominator), norm, Span(d).unsafe_ptr())
+    _divide_limbs(Span(u).unsafe_ptr(), 6, Span(d).unsafe_ptr(), limbs, Span(q).unsafe_ptr())
+    return UInt128(q[0]) | (UInt128(q[1]) << 64)
 
 
 def _round_exact_binary(
@@ -301,26 +298,18 @@ def _round_quotient_native(
     # The divisor is normalized: its top limb has its high bit set.
     var limbs = (denominator_bits + down + 63) // 64
     var norm = 64 * limbs - denominator_bits - down
-    # One scratch block holds dividend, divisor and quotient, as in
-    # _long_divide; every access after the zero fill goes through its pointer.
-    var scratch = Array[UInt64, 36](fill=0)
-    var u = Span(scratch).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var d = u.unsafe_offset(12)
-    var q = u.unsafe_offset(24)
-    _put_limbs(numerator, up + norm, u)
-    _put_limbs(denominator, down + norm, d)
+    var u = Array[UInt64, 12](fill=0)
+    var d = Array[UInt64, 12](fill=0)
+    var q = Array[UInt64, 12](fill=0)
+    _put_limbs(numerator, up + norm, Span(u).unsafe_ptr())
+    _put_limbs(denominator, down + norm, Span(d).unsafe_ptr())
     # One zero limb above the dividend, as the division requires.
     var size = (numerator_bits + up + norm + 63) // 64 + 1
-    _divide_limbs(u, size, d, limbs, q)
+    _divide_limbs(Span(u).unsafe_ptr(), size, Span(d).unsafe_ptr(), limbs, Span(q).unsafe_ptr())
     var rest = UInt64(0)
     for i in range(limbs):
-        rest |= u.unsafe_offset(i)[]
-    var quotient = (
-        UInt256(q.unsafe_offset(0)[]) | (UInt256(q.unsafe_offset(1)[]) << 64)
-        | (UInt256(q.unsafe_offset(2)[]) << 128)
-    )
-    # The scratch block lives until here.
-    _ = scratch^
+        rest |= u[i]
+    var quotient = UInt256(q[0]) | (UInt256(q[1]) << 64) | (UInt256(q[2]) << 128)
     return _round_wide(
         (quotient << 1) | UInt256(rest != 0), negative, scale - Int128(shift) - 1, context, fail
     )

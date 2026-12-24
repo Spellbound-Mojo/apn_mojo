@@ -3,7 +3,7 @@ the limb-level kernels: greatest common divisors, square roots and k-th
 roots. Callers own the buffers and their sizes; nothing here allocates."""
 
 from std.bit import count_leading_zeros
-from ._division import _divide_limbs, _divide_by_limb_into
+from ._division import _divide_limbs, _divide_by_limb_in_place
 from ._multiplication import _multiply_with_scratch, _product_scratch_size
 
 
@@ -116,10 +116,7 @@ def _divide_limbs_by_limb(x: Pointer[mut=True, UInt64, _], n: Int, d: UInt64) ->
     The word loop of Integer's division by a word, on the limbs as words."""
     if not n:
         return 0
-    var words = x.unsafe_bitcast[UInt32]().unsafe_origin_cast[MutUntrackedOrigin]()
-    return _divide_by_limb_into[True](
-        Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=2 * n), d, words
-    )
+    return _divide_by_limb_in_place(Span(unsafe_ptr=x.unsafe_bitcast[UInt32](), length=2 * n), d)
 
 
 @always_inline

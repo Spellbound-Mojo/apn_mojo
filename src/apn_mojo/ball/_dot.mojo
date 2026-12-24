@@ -105,9 +105,10 @@ def _ball_dot(initial: Ball, xs: List[Ball], ys: List[Ball], bits: Int) raises -
         return total^
     var unit = top - width
     var limbs = ((width + 63) >> 6) + 1
-    var store = Array[UInt64, 2 * _DOT_LIMBS](fill=0)
-    var positive = Span(store).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var negative = positive.unsafe_offset(limbs)
+    var pos = Array[UInt64, _DOT_LIMBS](fill=0)
+    var neg = Array[UInt64, _DOT_LIMBS](fill=0)
+    var positive = Span(pos).unsafe_ptr()
+    var negative = Span(neg).unsafe_ptr()
     var lost = UInt64(0)
     var radius = initial._radius
     ref m = initial._midpoint
@@ -121,8 +122,8 @@ def _ball_dot(initial: Ball, xs: List[Ball], ys: List[Ball], bits: Int) raises -
         lost += _dot_place(x, y, unit, target, limbs)
         radius = radius.add(_ball_product_radius(xs[i], ys[i]))
     var sign = _compare(positive, negative, limbs) < 0
-    var difference = negative if sign else positive
-    _ = _subtract_limbs(difference, positive if sign else negative, limbs)
-    var result = _fixed_ball(difference, limbs, 0, sign, unit, lost, radius, bits)
-    _ = store^
-    return result^
+    if sign:
+        _ = _subtract_limbs(negative, positive, limbs)
+    else:
+        _ = _subtract_limbs(positive, negative, limbs)
+    return _fixed_ball(negative if sign else positive, limbs, 0, sign, unit, lost, radius, bits)

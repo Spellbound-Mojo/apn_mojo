@@ -18,7 +18,7 @@ from ..complex.value import Complex
 from ..float.value import Float
 from ..batch.mask import Mask
 from ..common._sizes import _checked_count, _checked_sum
-from ._division import _load_limbs, _store_words, _divide_limbs, _divide_2by1, _divide_by_limb_into
+from ._division import _load_limbs, _store_words, _divide_limbs, _divide_2by1, _divide_by_limb_into, _divide_by_limb_in_place
 from ._gcd import _native_gcd, _limb_gcd
 from ._scalar_update import _finish_words, _update_words, _used
 from ._words import _add_words, _subtract_words, _shift_left_words, _shift_right_words, _compare_words, _bitwise_words
@@ -1252,7 +1252,7 @@ struct Integer(
         comptime if with_quotient:
             var result = _ResultWords(len(words), zeroed=False)
             var target = result.ptr()
-            var rest = _divide_by_limb_into[True](words, divisor, target)
+            var rest = _divide_by_limb_into[True](words, divisor, Span(unsafe_ptr=target, length=len(words)))
             if rest and away:
                 var i = 0
                 while True:
@@ -1267,9 +1267,7 @@ struct Integer(
                 Self._from_wide_magnitude(rest, remainder_negative),
             )
         else:
-            # The kernel writes nothing at its target without a quotient.
-            var unused = UInt32(0)
-            var rest = _divide_by_limb_into[False](words, divisor, Pointer(to=unused))
+            var rest = _divide_by_limb_into[False](words, divisor)
             if rest and away:
                 rest = divisor - rest
             return (Self(0), Self._from_wide_magnitude(rest, remainder_negative))
@@ -1322,19 +1320,16 @@ struct Integer(
             return
         ref large = self._storage[Self._Shared][]
         var n = len(large.words)
-        var words = large.words.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-        _ = _divide_by_limb_into[True](
-            Span(unsafe_ptr=words.as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=n), d, words
-        )
+        _ = _divide_by_limb_in_place(large.words.span(), d)
         # Three or more words over one limb leave at least one word.
         var used = n
-        while words.unsafe_offset(used - 1)[] == 0:
+        while large.words[used - 1] == 0:
             used -= 1
         var negative = large.negative
         if used <= 2:
-            var magnitude = UInt64(words.unsafe_offset(0)[])
+            var magnitude = UInt64(large.words[0])
             if used == 2:
-                magnitude |= UInt64(words.unsafe_offset(1)[]) << 32
+                magnitude |= UInt64(large.words[1]) << 32
             if magnitude <= UInt64(Int64.max) or (negative and magnitude == UInt64(1) << 63):
                 self = Self._from_magnitude(magnitude, negative)
                 return
@@ -1427,9 +1422,7 @@ struct Integer(
         """gcd(long, short) for a nonzero short of at most 64 bits."""
         var d = UInt64(short._word(0)) | (UInt64(short._word(1)) << 32)
         var small = long._inline_words()
-        # The kernel writes nothing at its target without a quotient.
-        var unused = UInt32(0)
-        var rest = _divide_by_limb_into[False](long._words_span(small), d, Pointer(to=unused))
+        var rest = _divide_by_limb_into[False](long._words_span(small), d)
         return Self._from_wide_magnitude(_native_gcd(d, rest), False)
 
     @staticmethod

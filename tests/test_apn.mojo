@@ -403,6 +403,20 @@ def test_integer_signed_division() raises:
     assert_equal(value, 5)
 
 
+def test_in_place_limb_division_and_shared_magnitudes() raises:
+    for bits in [63, 64, 65, 95, 96, 127, 128, 129, 257, 1024]:
+        var q = (Integer(1) << bits) - 1
+        for d in [UInt64(3), UInt64(1) << 32, UInt64.max]:
+            var expected = q * Integer(d) + (Integer(d) - 1)
+            var unique = -((q + 1) * Integer(d) - 1)
+            unique._divide_by_word_in_place(d)
+            assert_equal(unique, -q)
+            var shared = expected
+            shared._divide_by_word_in_place(d)
+            assert_equal(shared, q)
+            assert_equal(expected, (q + 1) * Integer(d) - 1)
+
+
 def test_one_limb_division_conventions() raises:
     # Dividends of three or more words by divisors of one limb, which round in
     # the division itself: every sign, the three conventions and the

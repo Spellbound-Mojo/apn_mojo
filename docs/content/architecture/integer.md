@@ -80,11 +80,12 @@ words move to a larger allocation only when there is none.
   corrected by the third limb to ensure error never exceeds one unit. The quotient
   and remainder are written directly into target allocations. The floating-point
   single-rounding core uses the same division engine. A divisor of at
-  most 64 bits needs no scratch block: one pass from the dividend's top pair
-  shifts each pair by the divisor's normalization as it reads it, divides it
-  with the same reciprocal, and writes the quotient straight into its
-  allocation; the remainder is a native value. `%`, and so `gcd`, skips the
-  quotient. A quotient that floor division (operands of opposite signs) or
+  most 64 bits needs no scratch block. One pass from the dividend's top pair
+  normalizes each pair as it reads it and divides with the same reciprocal.
+  The quotient goes to a separate allocation or overwrites the dividend.
+  In-place division borrows a single mutable span and reads each pair before
+  replacing it. Remainder-only calls from `%` and `gcd` skip the quotient.
+  A quotient that floor division (operands of opposite signs) or
   Euclidean division (a negative dividend) must round away from zero gains
   its one in its words before it becomes an Integer, and the remainder
   becomes the divisor less the truncated one.
