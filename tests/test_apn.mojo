@@ -718,12 +718,17 @@ def test_integer_root_staging_and_native_boundaries() raises:
             assert_true((floor + 1) ** degree > x)
             assert_equal(x, saved)
             assert_equal(iroot(x, bits), 1)
-    # The last stack and first heap cube roots reuse division scratch
-    # for the certification product after each level.
-    for bits in [3328, 3329]:
+    # Cross the input buffer's stack limit with a multi-level cube root.
+    for bits in [3328, 3329, 4096, 4097]:
         var x = (Integer(1) << bits) - 1
         var root = iroot(x, 3)
         assert_true(root ** 3 <= x and (root + 1) ** 3 > x)
+    # Exact prefixes leave a zero remainder. The low bits of the
+    # dividend must come only from the input on the next step.
+    var base = Integer(1) << 1400
+    var cube = base ** 3
+    for delta in [-1, 0, 1]:
+        assert_equal(iroot(cube + delta, 3), base - Int(delta < 0))
     for value in range(2, 128):
         for degree in [3, 5, 7]:
             var root = iroot(value, degree)

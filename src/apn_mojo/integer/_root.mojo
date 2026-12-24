@@ -4,14 +4,13 @@ Zimmermann's root on 64-bit limbs (Brent and Zimmermann, Modern Computer
 Arithmetic, Cambridge University Press, 2010, chapter 1). From the floor
 root S of a prefix of the radicand, one Newton step on the remainder gives the
 next b bits: their quotient by k S**(k - 1). The root's bits grow from a
-seed, roughly doubling per level. Radicands of up to 256 bits, and the seeds
-of longer ones for degrees up to 8, are settled natively: Newton steps on the
-exact residual from a Float64 estimate, with overflow-checked powers. Each
-level's root is certified before the next step: from above while S**k exceeds
-the prefix, and from below by the remainder, since (S + 1)**k - S**k >
-k S**(k - 1); (S + 1)**k is computed only when the remainder exceeds
-k S**(k - 1). The book's bound makes one correction per level at most, but
-exactness depends neither on it nor on the seed.
+seed, roughly doubling per level. Radicands of up to 256 bits and seeds whose
+powers fit 256 bits use native Newton steps on the exact residual from a
+Float64 estimate, with overflow-checked powers. Each level certifies its
+root before the next step. Decrease S while S**k exceeds the prefix. Since
+(S + 1)**k - S**k > k S**(k - 1), only a remainder above k S**(k - 1) can
+require computing (S + 1)**k. The book's bound gives at most one correction
+per level, but exactness depends neither on it nor on the seed.
 """
 
 from std.bit import count_leading_zeros
@@ -28,11 +27,14 @@ from ._limbs import (
     _shift_left_limbs, _shift_right_limbs, _subtract_limbs, _subtract_one, _used,
 )
 
+comptime _ESTIMATE_SHIFT_LIMIT = 960
+"""Exclusive shift bound for a 64-bit leading word in Float64."""
+
+comptime _REFINED_SEED_BITS = 48
+"""Seed bits when the estimate can take a Float64 Newton step."""
+
 comptime _LIMB_SEED_BITS = 30
-"""Seed root bits for degrees from 9, whose prefixes pass 256 bits: within a
-unit of the Float64 estimate, so their certification on limbs, a unit at a
-time, takes a step or two. Mojo's exp2 and log2 make the estimate good to
-about 2**-31 relatively (the measured worst case)."""
+"""Shorter seed for degrees where the Newton step may overflow Float64."""
 
 comptime _BITWISE_ROOT_BITS = 11
 """Roots of radicands up to 64 bits shorter than this take one power per bit,
@@ -42,8 +44,27 @@ certification, about 410 cycles: a chain of Float64 operations."""
 comptime _MAX_LEVELS = 64
 """Schedule entries: the root's bit count about halves per level."""
 
-comptime _ROOT_STACK_LIMBS = 640
-"""Scratch limbs on the stack: cube roots of radicands up to 3,328 bits."""
+comptime _STACK_INPUT = 64
+"""Radicands up to 4,096 bits fit all root buffers on the stack."""
+
+
+struct _RootBuffer[capacity: Int]:
+    """Independently owned scratch with a stack fast path."""
+
+    var local: Array[UInt64, Self.capacity]
+    var heap: List[UInt64]
+
+    @always_inline
+    def __init__(out self):
+        self.local = Array[UInt64, Self.capacity](uninitialized=True)
+        self.heap = List[UInt64]()
+
+    @always_inline
+    def allocate(mut self, size: Int) -> MutSpan[UInt64, origin_of(self.local, self.heap[0])]:
+        if size <= Self.capacity:
+            return Span(self.local)[:size]
+        self.heap = List[UInt64](unsafe_uninit_length=size)
+        return Span(self.heap)
 
 
 def _schedule(xnb: Int, k: Int, mut sizes: Array[Int, _MAX_LEVELS]) -> Int:
@@ -51,13 +72,12 @@ def _schedule(xnb: Int, k: Int, mut sizes: Array[Int, _MAX_LEVELS]) -> Int:
     to one the seed settles; returns that level's index. A level from c + 1 to
     x + 1 bits keeps the book's bound of one correction when c is at least
     (x + log2 k) / 2; logk is ceil(log2 k) + 1, a margin over it."""
-    var logk = 3
-    var half = ((k - 1) // 2) >> 1
-    while half:
-        logk += 1
-        half >>= 1
-    # Degrees up to 8: the largest seed whose prefix fits 256 bits.
-    var limit = 256 // k - 1 if k <= 8 else _LIMB_SEED_BITS - 1
+    var logk = 1 + 64 - Int(count_leading_zeros(UInt64(k - 1)))
+    # The residual shift is below k. Through the shift limit, longer
+    # estimates always get a Float64 Newton step. Native certification
+    # can handle even larger seeds when their powers fit in 256 bits.
+    var seed_bits = _REFINED_SEED_BITS if k <= _ESTIMATE_SHIFT_LIMIT else _LIMB_SEED_BITS
+    var limit = 256 // k - 1 if k <= 256 // _REFINED_SEED_BITS else seed_bits - 1
     sizes[0] = xnb
     var level = 0
     while sizes[level] > limit:
@@ -100,7 +120,7 @@ def _root_estimate(leading: UInt64, nb: Int, k: Int, t: Int) -> UInt128:
     var whole = shift // k
     var rest = shift - whole * k
     var c = exp2((log2(Float64(leading)) + Float64(rest)) / Float64(k))
-    if (nb - 1) // k - t >= 28 and rest < 960:
+    if (nb - 1) // k - t >= 28 and rest < _ESTIMATE_SHIFT_LIMIT:
         var z = Float64(leading) * _power_of_two(rest)
         c += (z / _float_power(c, k - 1) - c) / Float64(k)
     var estimate = c * _power_of_two(whole - t)
@@ -205,17 +225,22 @@ def _below_next_power(prefix: Float64, power: Float64, s: Float64, k: Int) -> Bo
 
 
 @always_inline
-def _leading(x: Pointer[mut=True, UInt64, _], n: Int) -> Tuple[Float64, Int]:
-    """x[0, n) (n >= 1, top limb nonzero) as (f, e): x is f 2**e within
-    2**-52, from its leading 64 bits."""
-    var bits = 64 * n - Int(count_leading_zeros(x.unsafe_offset(n - 1)[]))
-    if bits <= 64:
-        return (x.unsafe_offset(0)[].cast[DType.float64](), 0)
-    var shift = bits - 64
-    var limb = x.unsafe_offset(shift >> 6)[]
-    if shift & 63:
-        limb = (limb >> UInt64(shift & 63)) | (x.unsafe_offset((shift >> 6) + 1)[] << UInt64(64 - (shift & 63)))
-    return (limb.cast[DType.float64](), shift)
+def _leading_word(x: ImmSpan[UInt64, _], shift: Int) -> UInt64:
+    """Low word of x >> shift when the highest bit is at shift + 63."""
+    var i = shift >> 6
+    var bits = UInt64(shift & 63)
+    if bits:
+        return (x[i] >> bits) | (x[i + 1] << (64 - bits))
+    return x[i]
+
+
+@always_inline
+def _leading(x: ImmSpan[UInt64, _], n: Int) -> Tuple[Float64, Int]:
+    """x[:n] (n >= 1, top limb nonzero) as (f, e) with x near f 2**e."""
+    if n == 1:
+        return (x[0].cast[DType.float64](), 0)
+    var shift = 64 * (n - 1) - Int(count_leading_zeros(x[n - 1]))
+    return (_leading_word(x, shift).cast[DType.float64](), shift)
 
 
 def _native_certify[dtype: DType, checked: Bool = True](
@@ -272,25 +297,35 @@ def _native_certify[dtype: DType, checked: Bool = True](
 
 
 @always_inline
-def _store_native(value: UInt256, target: Pointer[mut=True, UInt64, _]) -> Int:
+def _store_native(value: UInt256, target: MutSpan[UInt64, _]) -> Int:
     """value's four limbs into target; the length without leading zero limbs."""
-    for i in range(4):
-        target.unsafe_offset(i)[] = UInt64(value >> UInt256(64 * i))
-    return _used(target, 4)
+    var words = target[:4]
+    comptime for i in range(4):
+        words[i] = UInt64(value >> UInt256(64 * i))
+    return _used(words)
 
 
 def _certify(
-    root: MutSpan[UInt64, _], mut sn: Int, p: Pointer[mut=True, UInt64, _], pn: Int, k: Int,
-    derivative: MutSpan[UInt64, _], product: MutSpan[UInt64, _], other: MutSpan[UInt64, _],
-    rest: Pointer[mut=True, UInt64, _],
+    root: MutSpan[UInt64, _], mut sn: Int, digits: ImmSpan[UInt64, _], nb: Int, k: Int, t: Int,
+    division: MutSpan[UInt64, _], denom_size: Int, product: MutSpan[UInt64, _], other: MutSpan[UInt64, _],
 ) raises -> Tuple[Int, Int]:
-    """Make root[:sn] the floor k-th root of p[0, pn) from within a few units:
+    """Make root[:sn] the floor k-th root of p = digits >> (k * t):
     down while s**k > p, and up while p - s**k exceeds k s**(k - 1) and
     (s + 1)**k <= p, unless a step down showed s + 1 too large. Leaves the
-    remainder p - s**k in rest and k s**(k - 1) in derivative.
-    Return their lengths."""
-    # SAFETY: The three spans hold the candidate, derivative and product
-    # in separate regions. The kernels below operate on their used limbs.
+    remainder p - s**k in the dividend and k s**(k - 1) in the divisor.
+    Return their lengths. At t == 0 only the zero test on the first
+    result is meaningful, and the buffers need no further updates."""
+    # The quotient has already been consumed. Use the division scratch
+    # for a shifted prefix and read the original digits on the last step.
+    var shift = k * t
+    var pn = (nb - shift + 63) // 64
+    var work_start = denom_size + len(digits) + 1
+    var prefix = division[work_start:]
+    if shift:
+        _shift_right_limbs(digits.unsafe_ptr(), len(digits), shift, prefix.unsafe_ptr(), pn)
+    var p = prefix.as_imm() if shift else digits
+    var derivative = division[:denom_size]
+    var rest = division[denom_size:work_start]
     var s = root.unsafe_ptr()
     var w = derivative.unsafe_ptr()
     var q = product.unsafe_ptr()
@@ -298,28 +333,33 @@ def _certify(
     while True:
         var wn = _power_limbs(root[:sn], k - 1, derivative, other)
         var qn = _multiply_limbs(derivative[:wn], root[:sn], product)
-        if _compare_used(q, qn, p, pn) > 0:
+        var order = _compare_used(q, qn, p.unsafe_ptr(), pn)
+        if order > 0:
             _ = _subtract_one(s, sn, 1)
-            sn = _used(s, sn)
+            sn = _used(root, sn)
             above = True
             continue
+        # At the last step an exact power or a step down already proves
+        # the answer. No next dividend or derivative is needed.
+        if not t and (order == 0 or above):
+            return (Int(order != 0), 0)
         for i in range(pn):
-            rest.unsafe_offset(i)[] = p.unsafe_offset(i)[]
-        var borrow = _subtract_limbs(rest, q, qn)
-        _ = _subtract_one(rest.unsafe_offset(qn), pn - qn, borrow)
+            rest[i] = p[i]
+        var borrow = _subtract_limbs(rest.unsafe_ptr(), q, qn)
+        _ = _subtract_one(rest[qn:].unsafe_ptr(), pn - qn, borrow)
         var rn = _used(rest, pn)
         var carry = _multiply_by_limb(w, wn, UInt64(k))
         if carry:
             derivative[wn] = carry
             wn += 1
-        if above or _compare_used(rest, rn, w, wn) <= 0:
+        if above or _compare_used(rest.unsafe_ptr(), rn, w, wn) <= 0:
             return (rn, wn)
         # (s + 1)**k - s**k may still exceed the remainder; Float64 values of p
         # and s**k settle most cases without (s + 1)**k.
         var pf = _leading(p, pn)
-        var qf = _leading(q, qn)
-        var sf = _leading(s, sn)
-        if pf[1] - qf[1] < 960 and sf[1] < 960:
+        var qf = _leading(product, qn)
+        var sf = _leading(root, sn)
+        if pf[1] - qf[1] < _ESTIMATE_SHIFT_LIMIT and sf[1] < _ESTIMATE_SHIFT_LIMIT:
             var scale = _power_of_two(pf[1] - qf[1])
             if _below_next_power(pf[0] * scale, qf[0], sf[0] * _power_of_two(sf[1]), k):
                 return (rn, wn)
@@ -328,10 +368,10 @@ def _certify(
             root[sn] = top
             sn += 1
         var tn = _power_limbs(root[:sn], k, product, other)
-        if _compare_used(q, tn, p, pn) <= 0:
+        if _compare_used(q, tn, p.unsafe_ptr(), pn) <= 0:
             continue
         _ = _subtract_one(s, sn, 1)
-        sn = _used(s, sn)
+        sn = _used(root, sn)
         return (rn, wn)
 
 
@@ -370,77 +410,65 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
             return (Integer(UInt64(short[0])), short[1] == 0)
         var native = _native_certify(estimate, value, k, low, low + (low - 1))
         return (Integer._from_wide_magnitude128(UInt128(native[0])), native[1] == 0)
-    var sizes = Array[Int, _MAX_LEVELS](fill=0)
+    # _schedule writes every entry from zero through the returned level.
+    var sizes = Array[Int, _MAX_LEVELS](uninitialized=True)
     var level = _schedule(xnb, k, sizes)
     var un = (nb + 63) // 64
     var rootn = (xnb + 64) // 64
-    # Powers of up to twice the root: k / 64 limbs more than the radicand.
-    var big = un + rootn + 5 + k // 64
-    var wide = big + rootn + 3
-    var prefix_limbs = max(un, 4)
-    var root_limbs = max(rootn + 2, 4)
-    # The final region holds the derivative, dividend and packed division
-    # workspace. _certify can reuse the workspace for its product because
-    # the quotient is consumed before the next certification.
-    var offset = un + prefix_limbs + root_limbs + 2 * big
+    # The trial root, including the upper probe, is at most 2**(xnb+1).
+    # Its k-th power has at most nb + k bits. Allow a zero high limb
+    # for multiplication, and one more for the derivative's factor k.
+    var big = un + (k + 63) // 64 + 1
     var denom_size = big + 1
+    # Shifting a prefix remainder by b <= t fits in nb bits. Reserve
+    # one high limb for the shift and the normalized division suffix.
+    var wide = un + 1
     var work_start = denom_size + wide
-    var limbs = offset + work_start + 2 * (wide + 1)
-    var stack = Array[UInt64, _ROOT_STACK_LIMBS](uninitialized=True)
-    var heap = List[UInt64]()
-    if limbs > _ROOT_STACK_LIMBS:
-        heap = List[UInt64](unsafe_uninit_length=limbs)
-    var scratch = Span(stack)[:limbs] if limbs <= _ROOT_STACK_LIMBS else Span(heap)
-    var division = scratch[offset:]
+    comptime max_big = 2 * _STACK_INPUT + 1
+    comptime max_division = max_big + 1 + _STACK_INPUT + 1 + 2 * (_STACK_INPUT + 2)
+    # Inputs, root and the two power outputs need distinct origins.
+    # The three ranges inside division are always borrowed together.
+    var input_space = _RootBuffer[_STACK_INPUT]()
+    var root_space = _RootBuffer[(_STACK_INPUT + 2) // 3 + 2]()
+    var other_space = _RootBuffer[max_big]()
+    var product_space = _RootBuffer[max_big]()
+    var division_space = _RootBuffer[max_division]()
+    var digits = input_space.allocate(un)
+    var root_digits = root_space.allocate(max(rootn + 2, 4))
+    var other = other_space.allocate(big)
+    var product = product_space.allocate(big)
+    var division = division_space.allocate(work_start + 2 * (wide + 1))
     var dividend = division[denom_size:work_start]
-    var root_digits = scratch[un + prefix_limbs:un + prefix_limbs + root_limbs]
-    # SAFETY: The shift and certification kernels still need disjoint
-    # arguments from one owner. Keep the root tied to scratch and split
-    # the remaining regions here. The owner stays live and never resizes.
-    var regions = Span(
-        unsafe_ptr=scratch.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](), length=limbs,
-    )
-    var u = regions.unsafe_ptr()
-    var p = u.unsafe_offset(un)
+    var derivative = division[:denom_size]
+    var u = digits.unsafe_ptr()
     var s = root_digits.unsafe_ptr()
-    var rest = regions[offset - 2 * big:offset - big].unsafe_ptr()
-    var other = regions[offset - big:offset]
-    var derivative = regions[offset:offset + denom_size]
     var w = derivative.unsafe_ptr()
-    var product = regions[offset + work_start:]
     var small = magnitude._inline_words()
-    _load_limbs(magnitude._words_span(small), 0, scratch[:un])
-    # The seed: the root of u >> k t, which has sizes[level] + 1 bits.
+    _load_limbs(magnitude._words_span(small), 0, digits)
+    # The root of u >> (k * t) has sizes[level] + 1 bits.
     var t = xnb - sizes[level]
     var low = UInt128(1) << UInt128(sizes[level])
-    var shift = nb - 64
-    var leading = u.unsafe_offset(shift >> 6)[]
-    if shift & 63:
-        leading = (leading >> UInt64(shift & 63)) | (u.unsafe_offset((shift >> 6) + 1)[] << UInt64(64 - (shift & 63)))
+    var leading = _leading_word(digits, nb - 64)
     var estimate = min(max(_root_estimate(leading, nb, k, t), low), low + (low - 1))
     var sn = 1
     var rn: Int
     var wn: Int
     if k * (sizes[level] + 1) <= 256:
-        # The prefix fits 256 bits.
-        _shift_right_limbs(u, un, k * t, p, 4)
+        # The prefix fits 256 bits. The full input is larger, so at
+        # least one level follows this native seed.
+        var p = division[work_start:work_start + 4]
+        _shift_right_limbs(u, un, k * t, p.unsafe_ptr(), 4)
         var prefix = UInt256(0)
-        for i in range(4):
-            prefix |= UInt256(p.unsafe_offset(i)[]) << UInt256(64 * i)
+        comptime for i in range(4):
+            prefix |= UInt256(p[i]) << UInt256(64 * i)
         var native = _native_certify(UInt256(estimate), prefix, k, UInt256(low), UInt256(low + (low - 1)))
-        if not level:
-            _ = heap^
-            _ = stack^
-            return (Integer._from_wide_magnitude128(UInt128(native[0])), native[1] == 0)
-        sn = _store_native(native[0], s)
-        rn = _store_native(native[1], rest)
-        wn = _store_native(native[2], w)
+        sn = _store_native(native[0], root_digits)
+        rn = _store_native(native[1], dividend)
+        wn = _store_native(native[2], derivative)
     else:
-        # Degrees from 9: a seed of at most 30 bits.
-        s.unsafe_offset(0)[] = UInt64(estimate)
-        var pn = (nb - k * t + 63) // 64
-        _shift_right_limbs(u, un, k * t, p, pn)
-        var certified = _certify(root_digits, sn, p, pn, k, derivative, product, other, rest)
+        # Certify the full input directly when there is no refinement.
+        root_digits[0] = UInt64(estimate)
+        var certified = _certify(root_digits, sn, digits, nb, k, t, division, denom_size, product, other)
         rn = certified[0]
         wn = certified[1]
     while level:
@@ -448,10 +476,13 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         # current prefix.
         var b = sizes[level - 1] - sizes[level]
         var bn = (b + 63) // 64
-        dividend[:bn].fill(0)
-        for i in range(rn):
-            dividend[i] = rest.unsafe_offset(i)[]
-        var nn = max(_shift_left_limbs(dividend.unsafe_ptr(), rn, b), bn)
+        # A nonzero remainder fills at least bn limbs after the shift.
+        # A zero remainder leaves old dividend data to clear explicitly.
+        var nn = bn
+        if rn:
+            nn = _shift_left_limbs(dividend.unsafe_ptr(), rn, b)
+        else:
+            dividend[:bn].fill(0)
         _shift_right_limbs(u, un, k * t - b, other.unsafe_ptr(), bn)
         if b & 63:
             other[bn - 1] &= (UInt64(1) << UInt64(b & 63)) - 1
@@ -475,16 +506,9 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
                     root_digits[i] |= q[i]
         level -= 1
         t = xnb - sizes[level]
-        if t:
-            var pn = (nb - k * t + 63) // 64
-            _shift_right_limbs(u, un, k * t, p, pn)
-            var certified = _certify(root_digits, sn, p, pn, k, derivative, product, other, rest)
-            rn = certified[0]
-            wn = certified[1]
-        else:
-            var certified = _certify(root_digits, sn, u, un, k, derivative, product, other, rest)
-            rn = certified[0]
-            wn = certified[1]
+        var certified = _certify(root_digits, sn, digits, nb, k, t, division, denom_size, product, other)
+        rn = certified[0]
+        wn = certified[1]
     var root: Integer
     if sn == 1:
         root = Integer(root_digits[0])
@@ -494,6 +518,4 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         var owner = Integer._Shared.uninitialized(2 * sn, False)
         var used = _store_words(root_digits[:sn], 0, owner[].words.span())
         root = Integer._from_product[False](owner^, used)
-    _ = heap^
-    _ = stack^
     return (root^, rn == 0)

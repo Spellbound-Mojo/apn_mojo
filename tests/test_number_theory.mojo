@@ -183,7 +183,8 @@ def test_iroot_levels_and_certification() raises:
     for degree in degrees:
         var lengths: List[Int] = [
             8, 16, 22, 31, 32, 40, 48, 56, 63, 64, 65, 127, 128, 129, 192, 255, 256, 257, 320, 512,
-            1024, 2048, 4096, 9000, degree * 44, degree * 45, degree * 46, degree * 64 + 1,
+            1024, 2048, 4096, 9000, degree * 44, degree * 45, degree * 46,
+            degree * 48, degree * 48 + 1, degree * 64 + 1,
         ]
         for bits in lengths:
             if bits <= degree:
@@ -202,6 +203,14 @@ def test_iroot_levels_and_certification() raises:
             _check_root(top - offset, degree)
         var highest = iroot(top, degree)
         for x in [highest**degree - 1, highest**degree, highest**degree + 1]:
+            _check_root(x, degree)
+    # The leading word can be scaled through shift 959. At degree 961
+    # the residual shift can reach 960, so the shorter seed must work too.
+    for degree in [959, 960, 961]:
+        var bits = 64 + 30 * degree + (degree - 1)
+        _check_root((Integer(1) << bits) - 1, degree)
+        var power = ((Integer(1) << 48) - 1) ** degree
+        for x in [power - 1, power, power + 1]:
             _check_root(x, degree)
 
 

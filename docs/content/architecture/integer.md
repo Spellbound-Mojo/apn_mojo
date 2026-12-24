@@ -202,11 +202,12 @@ words move to a larger allocation only when there is none.
     rounded operations err by at most $2^{-53}$ each). Only when neither does,
     and not after a step down, is $(S + 1)^k$ computed. Exactness depends
     neither on the book's bound nor on the seed.
-  - The seed is a `Float64` estimate: `exp2` and `log2` of the leading 64 bits,
-    with the exponent split so that the root taken stays below $2^{1 + 64/k}$,
-    then one Newton step in `Float64` for roots past 28 bits. Mojo's `exp2` and
-    `log2` are good to about $2^{-31}$ relatively (measured), the refined
-    estimate to about $2^{-50}$.
+  - The seed starts with a `Float64` estimate from the leading 64 bits.
+    Splitting the exponent into a multiple of $k$ and a residual shift keeps
+    the root taken by `exp2` and `log2` below $2^{1 + 64/k}$. Seeds longer
+    than 28 bits get one Newton step when the residual shift is below 960,
+    so the scaled leading word fits in `Float64`. Measured relative error
+    falls from about $2^{-31}$ to about $2^{-50}$ after refinement.
   - Radicands of up to 256 bits never reach the levels. Native Newton steps on
     the exact residual, $\lfloor (P - S^k) / (k S^{k-1}) \rfloor$, take the
     estimate to the root's unit in a step or two. Products are checked for
@@ -217,16 +218,20 @@ words move to a larger allocation only when there is none.
     bits every power fits 128 bits, unchecked, and roots of at most 11 bits
     take their bits from the top instead, one power each, chosen by selects
     rather than branches: a chain of `Float64` operations takes longer.
-  - Longer radicands start from a native seed: up to $\lfloor 256/k \rfloor$
-    bits for degrees up to 8, the largest whose prefix fits 256 bits, and 30
-    bits, within a unit of the estimate, for higher degrees, certified on limbs.
-    The levels then run on 64-bit limbs in one scratch block. Each level
-    consumes the quotient before reusing the division workspace for the
-    product that certifies the root. To raise a candidate to a power, the
-    kernel reads the base without changing it and alternates between two
-    bounded buffers. The number of squares and multiplications determines
-    which buffer receives the first square, so the final product needs no
-    copy. Cube roots of radicands up to 3,328 bits fit on the stack.
+  - For longer radicands, native arithmetic can certify seeds of up to
+    $\lfloor 256/k \rfloor$ bits. Limb arithmetic allows up to 48 bits for
+    $k \le 960$ and 30 bits for higher degrees, where the Newton step may
+    be unavailable. The schedule uses the larger of the two limits. For
+    example, the eleventh root of a 512-bit integer has 47 bits, so the
+    algorithm can certify the initial estimate against the full input.
+  - Each level leaves its remainder in place for the next dividend. Once
+    the algorithm consumes the quotient, the division workspace can hold
+    the next shifted prefix. The last level reads the original input.
+    Power computation alternates between two buffers, leaving the base
+    unchanged. The number of squares and multiplications determines which
+    buffer receives the first square so the final product needs no copy.
+    The scratch buffers fit on the stack through 4,096 input bits. Larger
+    inputs allocate only the buffers that exceed their stack capacities.
 - **Exact scaled addition (`axpy`)**: Computes $a \cdot x_i + y_i$ exactly across
   all elements of vector batches, pairing elements by logical index across any
   stride or slice selection. The scalar coefficient broadcasts across elements,

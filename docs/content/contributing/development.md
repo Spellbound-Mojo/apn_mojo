@@ -227,7 +227,7 @@ paths before changing a workaround on a newer compiler.
 - **Owned generic values**: A `var` argument whose type is only known to be `IterableOwned` cannot be abandoned or rebound; consume it with `iter(value^)`, whose iterator is movable.
 - **Converting from `None`**: The literal `None` has type `type_of(None)`, not `NoneType`; an implicit constructor that accepts the literal takes `type_of(None)`. One taking `NoneType` is not found for it.
 - **Float64 elementary functions**: `std.math`'s `exp2`, `log2` and `**` on `Float64` are good to about $2^{-31}$ relatively (measured over 200,000 arguments), `cbrt` to about $2^{-42}$, and `exp2` is not exact at integers. Build powers of two from their bits (`bitcast`), refine an estimate with a Newton step in `Float64` or on an exact residual, and never let a result's correctness rest on these functions' accuracy.
-- **Stack scratch behind a pointer**: Once a stack array is written through a pointer cast to `MutUntrackedOrigin`, read and write it only through that pointer, and keep the array alive until the last access (`_ = scratch^`), as `_long_divide` does. A native quotient that wrote its limbs through cast pointers and read them back by array name got the arrays' initial zero fill: the compiler did not connect the two.
+- **Scratch storage**. Keep spans tied to their owners. Long division takes a single mutable span and addresses its regions by range. Integer roots use separate owners when a kernel needs independently writable arguments. Casting a stack pointer to `MutUntrackedOrigin` can hide writes from the compiler. A native quotient once read back the initial zeros after writing its limbs through such a pointer.
 
 ## Performance discipline
 
