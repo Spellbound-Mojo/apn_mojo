@@ -99,21 +99,25 @@ public path's:
   integer operand, whose radius term is `|n| r` or `r / |n|`.
 - A product's or quotient's radius terms add in one word before a single
   upward rounding (`_products_up`). Two 30-bit mantissas multiply to a word
-  in `[2**58, 2**60)`; in units of half the largest term's unit, each term is
-  below `2**61` and three are below `2**63`. A term shifted down adds one
-  unit for the bits it loses. The bound is never wider than the chained
-  roundings were, and it is tighter in most cases.
+  in `[2**58, 2**60)`. The kernel compares exponent sums before subtracting
+  the 60 fractional bits so even the smallest exponents fit. In units of
+  half the largest term's unit, each term is below `2**61` and three are
+  below `2**63`. A term shifted down adds one unit if it loses nonzero bits.
 - `_ball_mul_assign` and `_ball_add_assign` write the result's significand
   into the destination's own block when the destination is its only owner,
   much as an output argument does in Arb. A loop step past 64 bits then
   allocates nothing.
-- `_ball_dot` (`ball/_dot.mojo`) computes `initial + sum x_i y_i` with one
-  rounding, as Arb's `arb_dot` does (Johansson, "Faster arbitrary-precision
-  dot product and matrix multiplication", ARITH 26, 2019). The products of
-  midpoints of at most 128 bits are exact in 256 bits. They add exactly in a
-  fixed-point accumulator whose unit `2**U` lies 64 bits below the precision
-  under the largest term. A term's bits below the unit add one unit to the
-  radius, and each product adds its E.3 bound.
+- The [hypergeometric series](hypergeometric.md) uses `_ball_dot` to enclose
+  `initial + sum x_i y_i`. Its fixed-point algorithm follows Arb's
+  `arb_dot` (Johansson, "Faster arbitrary-precision dot product and matrix
+  multiplication", ARITH 26, 2019). For working precision `p` from 2 to
+  1,024 bits and midpoints of at most 1,024 bits, each midpoint product
+  fits in 2,048 bits. Positive and negative sums each keep `2*p + 64`
+  bits below the largest exponent and a further 64 bits for carries.
+  Each term contributes its input uncertainty and one unit of radius if
+  alignment discards nonzero bits. The kernel subtracts the sums and
+  rounds the midpoint once. Wider inputs or results, nonfinite values,
+  zero factors and extreme exponents use separate Ball products and sums.
 
 Division by a ball containing zero returns an indeterminate ball. So does a
 square root whose interval reaches below zero; a lower endpoint of zero is

@@ -376,6 +376,14 @@ def _ball_sum(a: Ball, b: Ball, subtract: Bool, bits: Int) raises -> Ball:
     return _from_record(record^, a._radius.add(b._radius), bits)
 
 
+@always_inline
+def _ball_product_radius(a: Ball, b: Ball) raises -> _Radius:
+    """Propagate both input radii before any midpoint rounding."""
+    var upper_x = _Radius.upper(a._midpoint) if not b._radius.is_zero() else _Radius.zero()
+    var upper_y = _Radius.upper(b._midpoint) if not a._radius.is_zero() else _Radius.zero()
+    return _product_radius(upper_x, a._radius, upper_y, b._radius)
+
+
 def _ball_product(a: Ball, b: Ball, bits: Int) raises -> Ball:
     """`a * b` at `bits` bits."""
     if not _plain(a, b):
@@ -385,9 +393,7 @@ def _ball_product(a: Ball, b: Ball, bits: Int) raises -> Ball:
     var record = _binary_product(
         x._significand, y._significand, x._negative != y._negative, _exponent_add(_scale_of(x), _scale_of(y)), _nearest(bits), False
     )
-    var upper_x = _Radius.upper(x) if not b._radius.is_zero() else _Radius.zero()
-    var upper_y = _Radius.upper(y) if not a._radius.is_zero() else _Radius.zero()
-    return _from_record(record^, _product_radius(upper_x, a._radius, upper_y, b._radius), bits)
+    return _from_record(record^, _ball_product_radius(a, b), bits)
 
 
 def _ball_quotient(a: Ball, b: Ball, bits: Int) raises -> Ball:
@@ -514,9 +520,7 @@ def _ball_mul_assign(mut z: Ball, y: Ball, bits: Int) raises:
     if rounded.exponent > Int128(FloatFormat.DEFAULT_EMAX) or rounded.exponent < Int128(FloatFormat.DEFAULT_EMIN):
         z = _ball_product(z, y, bits)
         return
-    var upper_x = _Radius.upper(z._midpoint) if not y._radius.is_zero() else _Radius.zero()
-    var upper_y = _Radius.upper(y._midpoint) if not z._radius.is_zero() else _Radius.zero()
-    var radius = _product_radius(upper_x, z._radius, upper_y, y._radius)
+    var radius = _ball_product_radius(z, y)
     _set_midpoint(z, rounded.magnitude, Int(rounded.exponent), negative, rounded.inexact, radius, bits)
 
 

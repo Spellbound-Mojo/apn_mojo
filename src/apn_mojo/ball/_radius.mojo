@@ -396,14 +396,16 @@ def _normal_rest(x: Float) -> Bool:
 
 @always_inline
 def _pair(a: _Radius, b: _Radius) -> Tuple[UInt64, Int, Bool]:
-    """`a b` as an exact word and scale, `(0, 0, False)` for a zero factor
+    """`a b` as an exact word and exponent sum, `(0, 0, False)` for a zero factor
     (zero times infinity is zero, as in `multiply`), `infinite` otherwise
     when a factor is."""
     if (a.mantissa == 0 and not a.infinite) or (b.mantissa == 0 and not b.infinite):
         return (UInt64(0), 0, False)
     if a.infinite or b.infinite:
         return (UInt64(0), 0, True)
-    return (a.mantissa * b.mantissa, a.exponent + b.exponent - 60, False)
+    # The sum fits Int even at twice DEFAULT_EMIN. Subtracting the
+    # 60 fractional bits here could wrap it past the largest product.
+    return (a.mantissa * b.mantissa, a.exponent + b.exponent, False)
 
 
 def _products_up(a0: _Radius, b0: _Radius, a1: _Radius, b1: _Radius, a2: _Radius, b2: _Radius) -> _Radius:
@@ -425,10 +427,17 @@ def _products_up(a0: _Radius, b0: _Radius, a1: _Radius, b1: _Radius, a2: _Radius
         base = max(base, t1[1])
     if t2[0]:
         base = max(base, t2[1])
-    if base == Int.min:
+    if not (t0[0] or t1[0] or t2[0]):
         return _Radius.zero()
+    # Each nonzero product with exponent sum e is in [2**(e-2), 2**e).
+    # Bound all three before converting to the common fixed-point scale.
+    if base < FloatFormat.DEFAULT_EMIN - 2:
+        return _Radius(_LOW, FloatFormat.DEFAULT_EMIN, False)
+    if base > FloatFormat.DEFAULT_EMAX + 1:
+        return _Radius.infinity()
     var unit = base - 1
-    return _up_word(_term_word(t0[0], t0[1], unit) + _term_word(t1[0], t1[1], unit) + _term_word(t2[0], t2[1], unit), False, unit)
+    var total = _term_word(t0[0], t0[1], unit) + _term_word(t1[0], t1[1], unit) + _term_word(t2[0], t2[1], unit)
+    return _up_word(total, False, unit - 60)
 
 
 @always_inline
@@ -437,12 +446,14 @@ def _term_word(value: UInt64, scale: Int, unit: Int) -> UInt64:
     most one above the unit."""
     if not value:
         return 0
+    # Check distant products before subtracting. The difference between
+    # two valid exponent sums can exceed the signed Int range.
+    if scale <= unit - 64:
+        return 1
     var d = scale - unit
     if d >= 0:
         return value << UInt64(d)
-    if d > -64:
-        return (value >> UInt64(-d)) + UInt64(Int((value & ((UInt64(1) << UInt64(-d)) - 1)) != 0))
-    return 1
+    return (value >> UInt64(-d)) + UInt64(Int((value & ((UInt64(1) << UInt64(-d)) - 1)) != 0))
 
 
 def _top_word(n: Integer) -> Tuple[UInt64, Int]:

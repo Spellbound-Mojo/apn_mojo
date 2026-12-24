@@ -1,110 +1,128 @@
-"""The dot product of balls, `initial + sum_i x_i y_i`, rounded once
-(as Arb's `arb_dot`; Johansson, "Faster arbitrary-precision dot product and
-matrix multiplication", ARITH 26, 2019)."""
+"""Certified dot product for the hypergeometric series.
+
+The fixed-point sum follows Arb's arb_dot (Johansson, "Faster
+arbitrary-precision dot product and matrix multiplication", ARITH 26, 2019).
+"""
 
 from std.collections import Array
-from ..integer._limbs import _add_one, _subtract_limbs, _compare
-from ..float._rounding import _short_magnitude
+from ..float.context import FloatFormat
+from ..float.value import Float
+from ..integer._division import _load_limbs
+from ..integer._limbs import _add_one, _subtract_limbs, _compare, _multiply_limbs
 from .value import Ball, _FINITE
-from ._radius import _Radius
-from ._arithmetic import _plain, _scale_of, _product_radius, _ball_sum, _ball_product
-from ._medium import _fixed_ball
+from ._arithmetic import _plain, _ball_product_radius, _ball_sum, _ball_product
+from ._medium import _fixed_ball, _fixed_from_float
 
 
-comptime _DOT_LIMBS = 8
-"""Limbs of a dot product's accumulators: 64 guard bits below a result of at
-most 128 bits, its terms of up to 256 bits, and room for their sum."""
+# Sixteen limbs keep every product in the allocation-free Integer base case.
+comptime _INPUT_LIMBS = 16
+comptime _MAX_BITS = 64 * _INPUT_LIMBS
+comptime _DOT_LIMBS = 2 * _INPUT_LIMBS + 2  # full product, guard, carry
+
+
+def _load(x: Float, target: Pointer[mut=True, UInt64, _]) -> Int:
+    var n = (x.precision() + 63) >> 6
+    var small = x._significand._inline_words()
+    _load_limbs(x._significand._words_span(small), 0, target, n)
+    return n
+
+
+def _dot_place(
+    x: Float, y: Float, unit: Int, target: Pointer[mut=True, UInt64, _], limbs: Int,
+) raises -> UInt64:
+    """Add floor(abs(x*y) / 2**unit) and return one if the division lost bits."""
+    var e = x._exponent + y._exponent
+    if e <= unit:
+        return 1
+    # Subtract only when the exponent gap fits the accumulator window.
+    var shift = e - unit - x.precision() - y.precision()
+    var product = Array[UInt64, 2 * _INPUT_LIMBS](uninitialized=True)
+    var n: Int
+    if x.precision() <= 64 and y.precision() <= 64:
+        var value = UInt128(x._significand._low_magnitude()) * UInt128(y._significand._low_magnitude())
+        product[0] = UInt64(value)
+        product[1] = UInt64(value >> 64)
+        n = 1 + Int(product[1] != 0)
+    else:
+        var inputs = Array[UInt64, 2 * _INPUT_LIMBS](uninitialized=True)
+        var a = Span(inputs).unsafe_ptr()
+        var b = a.unsafe_offset(_INPUT_LIMBS)
+        var an = _load(x, a)
+        var bn = _load(y, b)
+        n = _multiply_limbs(a, an, b, bn, Span(product).unsafe_ptr())
+
+    # Align and add in one pass. Even below the unit, high bits of a
+    # shifted limb pass into the next limb. Only discarded low bits count.
+    var start = shift >> 6
+    var offset = UInt128(shift & 63)
+    var carry = UInt64(0)
+    var lost = False
+    for i in range(n):
+        var word = (UInt128(product[i]) << offset) + UInt128(carry)
+        var pos = start + i
+        if pos < 0:
+            lost = lost or UInt64(word) != 0
+        else:
+            word += UInt128(target.unsafe_offset(pos)[])
+            target.unsafe_offset(pos)[] = UInt64(word)
+        carry = UInt64(word >> 64)
+    if carry:
+        # e > unit implies start + n >= 0. The product fits below the
+        # carry limb, so start + n is at most limbs - 1.
+        var at = start + n
+        _ = _add_one(target.unsafe_offset(at), limbs - at, carry)
+    return UInt64(lost)
 
 
 def _ball_dot(initial: Ball, xs: List[Ball], ys: List[Ball], bits: Int) raises -> Ball:
-    """`initial + sum_i xs[i] ys[i]` at `bits` bits, rounded once. The products
-    of the midpoints are exact in 256 bits; they add exactly at the unit
-    `2**U`, `U` 64 bits below the precision under the largest term, a term's
-    bits below the unit costing one unit of radius; the radius adds each
-    product's E.3 bound. Chained products and sums round 2n times and cost a
-    ball operation each. Any operand without a short midpoint takes them."""
-    var count = len(xs)
-    var usable = bits >= 2 and bits <= 128 and initial._kind == _FINITE
+    """Enclose initial + sum_i xs[i] ys[i] for equal-length lists.
+
+    Keep a full product of two bits-precision inputs plus 64 guard bits
+    below the largest exponent. Each aligned magnitude is strictly below
+    2**width. Including initial, at most 2**63 terms enter either sum,
+    so one extra limb suffices. The radius covers input uncertainty, any
+    discarded fractions of a unit and the final nearest-even rounding.
+    """
+    var usable = bits >= 2 and bits <= _MAX_BITS and initial._kind == _FINITE
     var top = Int.min
     if usable and initial._midpoint._kind == 1:
-        var s = _short_magnitude(initial._midpoint._significand)
-        usable = Bool(s)
+        usable = initial.precision() <= _MAX_BITS
         top = initial._midpoint._exponent
-    for i in range(count):
+    for i in range(len(xs)):
         if not usable:
             break
-        if not _plain(xs[i], ys[i]) or not _short_magnitude(xs[i]._midpoint._significand) or not _short_magnitude(ys[i]._midpoint._significand):
+        if not _plain(xs[i], ys[i]) or xs[i].precision() > _MAX_BITS or ys[i].precision() > _MAX_BITS:
             usable = False
             break
         top = max(top, xs[i]._midpoint._exponent + ys[i]._midpoint._exponent)
-    if not usable or top == Int.min:
+    var width = 2 * bits + 64 if usable else 0
+    # _fixed_ball builds a normalized Float directly. Its unit and even
+    # a rounded carry out of the entire sum must fit the default format.
+    if not usable or top < FloatFormat.DEFAULT_EMIN + width or top > FloatFormat.DEFAULT_EMAX - 64:
         var total = initial
-        for i in range(count):
+        for i in range(len(xs)):
             total = _ball_sum(total, _ball_product(xs[i], ys[i], bits), False, bits)
         return total^
-    var unit = top - bits - 64
+    var unit = top - width
+    var limbs = ((width + 63) >> 6) + 1
     var store = Array[UInt64, 2 * _DOT_LIMBS](fill=0)
-    var block = Span(store).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var positive = block
-    var negative = block.unsafe_offset(_DOT_LIMBS)
-    var lost = 0
+    var positive = Span(store).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var negative = positive.unsafe_offset(limbs)
+    var lost = UInt64(0)
     var radius = initial._radius
-    if initial._midpoint._kind == 1:
-        ref m = initial._midpoint
-        lost += _dot_place(
-            UInt256(_short_magnitude(m._significand).value()), Int(_scale_of(m)) - unit,
-            negative if m._negative else positive,
-        )
-    for i in range(count):
+    ref m = initial._midpoint
+    if m._kind == 1:
+        var target = negative if m._negative else positive
+        lost += UInt64(m._exponent <= unit or _fixed_from_float(m, target, limbs, -unit))
+    for i in range(len(xs)):
         ref x = xs[i]._midpoint
         ref y = ys[i]._midpoint
-        var product = UInt256(_short_magnitude(x._significand).value()) * UInt256(_short_magnitude(y._significand).value())
-        lost += _dot_place(product, Int(_scale_of(x)) + Int(_scale_of(y)) - unit, negative if x._negative != y._negative else positive)
-        var upper_x = _Radius.upper(x) if not ys[i]._radius.is_zero() else _Radius.zero()
-        var upper_y = _Radius.upper(y) if not xs[i]._radius.is_zero() else _Radius.zero()
-        radius = radius.add(_product_radius(upper_x, xs[i]._radius, upper_y, ys[i]._radius))
-    var result_negative = False
-    var difference = positive
-    if _compare(positive, negative, _DOT_LIMBS) >= 0:
-        _ = _subtract_limbs(positive, negative, _DOT_LIMBS)
-    else:
-        _ = _subtract_limbs(negative, positive, _DOT_LIMBS)
-        difference = negative
-        result_negative = True
-    var result = _fixed_ball(difference, _DOT_LIMBS, 0, result_negative, unit, UInt64(lost), radius, bits)
+        var target = negative if x._negative != y._negative else positive
+        lost += _dot_place(x, y, unit, target, limbs)
+        radius = radius.add(_ball_product_radius(xs[i], ys[i]))
+    var sign = _compare(positive, negative, limbs) < 0
+    var difference = negative if sign else positive
+    _ = _subtract_limbs(difference, positive if sign else negative, limbs)
+    var result = _fixed_ball(difference, limbs, 0, sign, unit, lost, radius, bits)
     _ = store^
     return result^
-
-
-def _dot_place(value: UInt256, shift: Int, target: Pointer[UInt64, MutUntrackedOrigin]) -> Int:
-    """Add `floor(value 2**shift)` into the accumulator; 1 when bits fell
-    below its unit, else 0. Every term lies below `2**(bits + 64)` units and
-    the accumulators have room for their sum."""
-    if shift <= -256:
-        return 1
-    var cut = False
-    var v = value
-    var at = shift
-    if at < 0:
-        cut = (v & ((UInt256(1) << UInt256(-at)) - 1)) != 0
-        v >>= UInt256(-at)
-        at = 0
-    var q = at >> 6
-    var r = UInt256(at & 63)
-    var limbs = Array[UInt64, 5](fill=0)
-    var shifted_low = v << r
-    limbs[0] = UInt64(shifted_low)
-    limbs[1] = UInt64(shifted_low >> 64)
-    limbs[2] = UInt64(shifted_low >> 128)
-    limbs[3] = UInt64(shifted_low >> 192)
-    limbs[4] = UInt64(v >> (UInt256(256) - r)) if r else 0
-    var carry = UInt64(0)
-    for i in range(5):
-        if q + i >= _DOT_LIMBS:
-            break
-        var sum = UInt128(target.unsafe_offset(q + i)[]) + UInt128(limbs[i]) + UInt128(carry)
-        target.unsafe_offset(q + i)[] = UInt64(sum)
-        carry = UInt64(sum >> 64)
-    if carry and q + 5 < _DOT_LIMBS:
-        _ = _add_one(target.unsafe_offset(q + 5), _DOT_LIMBS - q - 5, carry)
-    return Int(cut)
