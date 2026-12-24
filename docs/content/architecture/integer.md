@@ -78,13 +78,20 @@ words move to a larger allocation only when there is none.
   one heap buffer. The kernel borrows the workspace once and uses bounded
   slices for the three ranges.
 
-  Normalization sets the divisor's highest bit. A partial top limb of the
-  dividend is already smaller than the leading divisor limb, so it can
-  start the division without an extra zero limb. The kernel estimates each
-  digit from the two leading limbs using a precomputed reciprocal (Möller
-  and Granlund, *Improved division by invariant integers*, 2011). A third
-  limb corrects the estimate to within one unit. The kernel leaves the
-  remainder in the low limbs of the dividend. The `%` operator skips
+  Normalization sets the divisor's highest bit. The loader packs pairs of
+  32-bit words into limbs, handling zero padding and any unpaired word
+  outside the loop. A partial top limb of the dividend is already smaller
+  than the leading divisor limb, so division can start without an extra
+  zero limb.
+
+  For each quotient digit, the kernel compares the two leading limbs of
+  the current dividend window with the divisor's leading limb. If the
+  window starts with zero, the estimate is at most one. A comparison and
+  at most one subtraction give the estimate and its residual. Otherwise
+  the kernel uses a precomputed reciprocal (Möller and Granlund,
+  *Improved division by invariant integers*, 2011). A third limb corrects
+  the estimate to within one unit. The kernel leaves the remainder in
+  the low limbs of the dividend. The `%` operator skips
   allocating an Integer for the quotient. The floating-point rounder uses
   the same kernel and compares the remainder with half the divisor.
 

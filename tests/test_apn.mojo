@@ -5,6 +5,7 @@ from std.memory import ArcPointer, bitcast
 from std.sys import size_of
 from std.builtin.builtin_slice import StridedSlice
 from apn_mojo.common._memory import _MemoryCensus
+from apn_mojo.integer._division import _load_limbs
 from apn_mojo.integer._multiplication import _multiply_into, _product_scratch_size, _high_product_into
 from apn_mojo.float._multiplication import _try_high_product
 from apn_mojo.float._multiplication import _binary_product
@@ -404,6 +405,38 @@ def test_integer_signed_division() raises:
     assert_equal(value, 5)
 
 
+def test_load_limbs_padding_and_truncation() raises:
+    # Shift the complete value independently, then compare the requested
+    # low limbs. Sentinels also catch writes outside an empty output.
+    var words: List[UInt32] = [0xDEADBEEF, 0x81234567, 0xFEDCBA98, 1, 0xFFFFFFFF]
+    var mask = (Integer(1) << 64) - 1
+    var value = Integer(0)
+    for count in range(len(words) + 1):
+        if count:
+            value += Integer(UInt64(words[count - 1])) << (32 * (count - 1))
+        for shift in [0, 1, 31, 32, 33, 63, 64, 65, 127, 192]:
+            var shifted = value << shift
+            for size in range(8):
+                var output = List[UInt64](length=size + 2, fill=UInt64.max)
+                _load_limbs(Span(words)[:count], shift, Span(output)[1:size + 1])
+                assert_equal(output[0], UInt64.max)
+                assert_equal(output[size + 1], UInt64.max)
+                for i in range(size):
+                    assert_equal(Integer(output[i + 1]), (shifted >> (64 * i)) & mask)
+
+
+def test_long_division_zero_high_limb() raises:
+    # With a zero high limb, estimates are zero or one. Equal top limbs
+    # can require either correction by the next limb or a final add-back.
+    var radix = Integer(1) << 64
+    var b = (Integer(1) << 191) + 11 * radix + 7
+    for delta in [-12 * radix, -radix, Integer(-1), Integer(0), Integer(1), radix * radix]:
+        var a = b + delta
+        var q, r, _ = _long_divide[True](a, b, 0, False, False)
+        assert_equal(q, Integer(Int(delta >= 0)))
+        assert_equal(r, a if delta < 0 else delta)
+
+
 def test_long_division_workspace_boundaries() raises:
     # A 40-limb dividend, a 39-limb divisor and one quotient digit fill
     # the stack workspace exactly. The next size needs the heap.
@@ -429,6 +462,16 @@ def test_long_division_workspace_boundaries() raises:
 
 
 def test_long_division_rounding_remainders() raises:
+    # At 64k + 1 bits the larger numerator gives a leading digit of one.
+    # The two ratios round to 1 + 2/scale and 1 - 2/scale, respectively.
+    for bits in [193, 257, 321, 385]:
+        var c = ArithmeticContext(format=FloatFormat(bits))
+        var scale = Integer(1) << (bits - 1)
+        var x = Float(scale + 3, context=c)
+        var y = Float(scale + 1, context=c)
+        assert_equal(divide(x, y, context=c), Float(Rational(scale + 2, scale), context=c))
+        assert_equal(divide(y, x, context=c), Float(Rational(scale - 2, scale), context=c))
+
     # The Float path classifies the normalized remainder without storing it.
     # Scale both operands equally so the expected quotient and tie stay exact.
     for bits in [3, 64, 65, 191, 2432, 2496, 2560]:

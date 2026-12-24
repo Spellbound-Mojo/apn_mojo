@@ -91,30 +91,33 @@ def _divide_into(
 
 
 @always_inline
-def _pair_at(words: ImmSpan[UInt32, _], j: Int) -> UInt64:
-    """Pair j with the low word first, zero outside the input."""
-    if j < 0 or 2 * j >= len(words):
-        return 0
-    if 2 * j + 2 <= len(words):
-        return _word_pair(words.unsafe_ptr(), 2 * j)
-    return UInt64(words[2 * j])
-
-
-@always_inline
 def _load_limbs(words: ImmSpan[UInt32, _], shift: Int, target: MutPointer[UInt64, _], limbs: Int):
     _load_limbs(words, shift, Span(unsafe_ptr=target, length=limbs))
 
 
 def _load_limbs(words: ImmSpan[UInt32, _], shift: Int, target: MutSpan[UInt64, _]):
-    """Write words * 2**shift to target. Each limb needs one pair load
-    and the previous pair's top bits for a partial shift."""
-    var whole = shift >> 6
+    """Write the low target limbs of words * 2**shift, with zero padding."""
+    debug_assert(shift >= 0)
+    var whole = min(shift >> 6, len(target))
     var bits = UInt64(shift & 63)
+    target[:whole].fill(0)
+    var out_limbs = target[whole:]
+    # Only the prefix and tail need padding. Each iteration in the
+    # middle reads two complete, adjacent words.
+    var pairs = min(len(out_limbs), len(words) // 2)
     var below = UInt64(0)
-    for i in range(len(target)):
-        var limb = _pair_at(words, i - whole)
-        target[i] = ((limb << bits) | (below >> (64 - bits))) if bits else limb
+    for i in range(pairs):
+        var limb = UInt64(words[2 * i]) | (UInt64(words[2 * i + 1]) << 32)
+        out_limbs[i] = ((limb << bits) | (below >> (64 - bits))) if bits else limb
         below = limb
+    if pairs == len(out_limbs):
+        return
+    # A partial pair can spill into one more limb when shifted.
+    var last = UInt64(words[2 * pairs]) if len(words) & 1 else UInt64(0)
+    out_limbs[pairs] = ((last << bits) | (below >> (64 - bits))) if bits else last
+    if pairs + 1 < len(out_limbs):
+        out_limbs[pairs + 1] = (last >> (64 - bits)) if bits else 0
+        out_limbs[pairs + 2:].fill(0)
 
 
 @always_inline
@@ -294,21 +297,25 @@ def _divide_ranges[packed: Bool](
         var window = u[j:j + n + 1]
         var u2 = window[n]
         var u1 = window[n - 1]
-        # A zero digit leaves the entire window unchanged.
-        if not u2 and u1 < d1:
-            q[j] = 0
-            continue
-        # A two-limb estimate of the digit, corrected by the third limb: at
-        # most one too large afterwards (Knuth, TAOCP 4.3.1, Algorithm D).
+        # A normalized divisor has the high bit set. If the leading limb
+        # is zero, the two-limb estimate is at most one.
         var estimate: UInt128
         var rest: UInt128
-        if u2 >= d1:
+        if not u2:
+            if u1 < d1:
+                q[j] = 0
+                continue
+            estimate = 1
+            rest = UInt128(u1 - d1)
+        elif u2 >= d1:
             estimate = UInt128(UInt64.max)
             rest = ((UInt128(u2) << 64) | UInt128(u1)) - estimate * UInt128(d1)
         else:
             var digit, remainder = _divide_2by1(u2, u1, d1, v)
             estimate = UInt128(digit)
             rest = UInt128(remainder)
+        # Correct even an estimate of one. Equal top limbs alone cannot
+        # decide whether the whole divisor fits in the window.
         while rest >> 64 == 0 and estimate * UInt128(d0) > ((rest << 64) | UInt128(window[n - 2])):
             estimate -= 1
             rest += UInt128(d1)
