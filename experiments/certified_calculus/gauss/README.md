@@ -12,6 +12,8 @@ The [scheduling comparison](SCHEDULING.md) measures how a second
 proof can recover a cheaper order under a tight call limit. It also
 compares [order selection on unequal pieces](SCHEDULING.md#unequal-breakpoints)
 and the cost of reserving calls for fallback.
+The [subdivision comparison](COVERAGE.md) tests how soon the same
+solver encloses the entire interval near a pole or branch cut.
 
 The package includes certified cells for orders 4 through 40 in steps
 of four on 128-, 192- and 256-bit grids. To check the committed table

@@ -267,10 +267,32 @@ def _inverse_square(x: Ball, /, *, context: BallContext) raises -> Ball:
     return ball.divide(1, ball.square(x, context=context), context=context)
 
 
+def _inverse_fourth(x: Ball, /, *, context: BallContext) raises -> Ball:
+    return ball.divide(120, ball.pow_int(x, 6, context=context), context=context)
+
+
 def _inverse_limit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
     if not z.real().certainly_positive():
         return None
     return Rational(1) / (z.real().lower_rational() ** 2)
+
+
+def test_protect_subdivision_while_a_child_has_no_bound() raises:
+    var a = Rational(1, 256)
+    var plain = integrate[_inverse_square, analytic_bound=_inverse_limit](
+        a, 1, abs_bits=16, max_evaluations=40,
+    )
+    var smooth = integrate[_inverse_square, _inverse_fourth, analytic_bound=_inverse_limit](
+        a, 1, abs_bits=8, max_evaluations=57,
+    )
+    _check(plain, 255, 16, 40)
+    _check(smooth, 255, 8, 57)
+    # Forcing every sibling to take the cheapest range loses this goal.
+    var tight = integrate[_inverse_square, analytic_bound=_inverse_limit](
+        a, 1, abs_bits=8, max_evaluations=97,
+    )
+    _check(tight, 255, 8, 97)
+    assert_true(tight.stop() == IntegralStop.goal_met)
 
 
 def test_initial_width_does_not_change_later_splits_near_a_pole() raises:

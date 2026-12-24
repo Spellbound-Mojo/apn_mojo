@@ -306,6 +306,11 @@ struct _Gauss[f: _Evaluator, fourth: _Evaluator, certify: _AnalyticBound, smooth
         # unsampled. Allow a fourth derivative and three fresh points.
         return 4 if Self.smooth else 1
 
+    def gap_reserve(self, depth: Int) -> Int:
+        # Allow another path as deep as this one at two range calls
+        # per split. Every level already has two entries in the tree.
+        return 2 * depth
+
     def begin_precision(mut self):
         self.probes = _Probes()
 

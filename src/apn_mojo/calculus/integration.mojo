@@ -204,6 +204,10 @@ trait _PanelRule:
         """Preferred calls per untouched piece when the budget permits."""
         return 1
 
+    def gap_reserve(self, depth: Int) -> Int:
+        """Calls to protect if splitting a gap leaves a child unresolved."""
+        return 0
+
     def should_stop(mut self, area: Ball, next_panel: _Panel, leaves: Int, mut work: _Work) raises -> Bool:
         """Allow a monitored solve to return its best cover between splits."""
         return False
@@ -218,6 +222,19 @@ trait _PanelRule:
     ) raises -> Ball:
         """Spend at least one available call. A nonfinite result leaves a gap."""
         ...
+
+    def area_with_reserve(
+        mut self, lo: Rational, hi: Rational, depth: Int, indices: Tuple[Int, Int, Int],
+        mut samples: _Samples, mut work: _Work, reserve: Int,
+    ) raises -> Ball:
+        """Keep calls for later panels while allowing this panel to make progress."""
+        if not reserve or not work.available():
+            return self.area(lo, hi, depth, indices, samples, work)
+        var cap = work.max_calls
+        work.max_calls = max(work.calls + 1, cap - reserve)
+        var area = self.area(lo, hi, depth, indices, samples, work)
+        work.max_calls = cap
+        return area^
 
 
 @fieldwise_init
@@ -378,16 +395,13 @@ def _partition[R: _PanelRule](
             # Protect each initial fallback if all remaining pieces,
             # including this one, can afford it. Otherwise allow a range
             # call per later piece where possible. Divide before multiplying.
-            var cap = work.max_calls
             var later = len(cuts) - start
             var reserve = later
-            if cost > 1 and (cap - work.calls) // cost > later:
+            if cost > 1 and (work.max_calls - work.calls) // cost > later:
                 reserve = cost * later
-            work.max_calls = max(work.calls + 1, cap - reserve)
-            var area = rule.area(
-                nodes[i].lo, nodes[i].hi, nodes[i].depth, (left, i + 2, right), samples, work,
+            var area = rule.area_with_reserve(
+                nodes[i].lo, nodes[i].hi, nodes[i].depth, (left, i + 2, right), samples, work, reserve,
             )
-            work.max_calls = cap
             nodes[i].area = area^
     rule.set_partition_width(None)
     # A parent always precedes its children. Combine once per internal
@@ -401,6 +415,7 @@ def _partition[R: _PanelRule](
 
 def _split[R: _PanelRule](
     mut nodes: List[_Panel], mut rule: R, mut samples: _Samples, mut work: _Work,
+    *, need_cover: Bool = False,
 ) raises:
     var i = nodes[0].candidate
     var lo = nodes[i].lo
@@ -415,8 +430,15 @@ def _split[R: _PanelRule](
         hi_slot = _endpoint_slot(nodes, i, False)
     var shared = i + 2
     var first = index + 2
-    var left = rule.area(lo, mid, depth, (lo_slot, first, shared), samples, work)
-    var right = rule.area(mid, hi, depth, (shared, first + 1, hi_slot), samples, work)
+    # Give the right child one call if possible. Protect further splits
+    # only after the left child has actually failed to provide a bound.
+    var reserve = rule.gap_reserve(depth) if need_cover else 0
+    var left = rule.area_with_reserve(
+        lo, mid, depth, (lo_slot, first, shared), samples, work, Int(reserve > 0),
+    )
+    var right = rule.area_with_reserve(
+        mid, hi, depth, (shared, first + 1, hi_slot), samples, work, 0 if left.is_finite() else reserve,
+    )
     _children(nodes, i, mid, left^, right^)
     _update(nodes, i, work.context())
 
@@ -474,7 +496,7 @@ def _refine[R: _PanelRule, monitor: Bool](
                 ):
                     return None
             var previous = nodes[0].area
-            _split(nodes, rule, samples, work)
+            _split(nodes, rule, samples, work, need_cover=not best.is_finite())
             # Allow at least one sweep's worth of splits without improvement.
             # An incomplete cover needs spatial subdivision first.
             if not nodes[0].area.is_finite() or _tighter(nodes[0].area, previous):

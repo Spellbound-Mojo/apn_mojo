@@ -1,7 +1,7 @@
 """Run identical public integration requests against two solver revisions."""
 
 from std.sys import argv
-from apn_mojo import BallContext, ComplexBall, Rational
+from apn_mojo import Ball, BallContext, ComplexBall, Rational, ball
 from apn_mojo.calculus import integrate
 from cases import _inverse_fourth, _inverse_limit, _inverse_square, _sqrt, _sqrt_box, _sqrt_fourth
 from limits import _late
@@ -16,6 +16,19 @@ def _narrow(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Ratio
     if z.imag().upper_rational() > 1:
         return None
     return _exp_limit(z, context=context)
+
+
+def _reflected[f: Callback](x: Ball, /, *, context: BallContext) raises -> Ball:
+    # Reflection about the midpoint of [1/256, 1] preserves the integral
+    # and has positive sign in the fourth derivative.
+    return f(ball.subtract(Rational(257, 256), x, context=context), context=context)
+
+
+def _reflected_limit(z: ComplexBall, /, *, context: BallContext) raises -> Optional[Rational]:
+    var distance = Rational(257, 256) - z.real().upper_rational()
+    if distance <= 0:
+        return None
+    return Rational(1) / (distance ** 2)
 
 
 comptime Trial = Tuple[Job, List[Rational]]
@@ -91,6 +104,10 @@ def main() raises:
             _run[_exponential, _exponential, _late[8]](0, goal, budget, cuts, method, target)
         elif args[1] == "pole":
             _run[_inverse_square, _inverse_fourth, _inverse_limit](Rational(1, 256), goal, budget, cuts, method, target)
+        elif args[1] == "reflected":
+            _run[_reflected[_inverse_square], _reflected[_inverse_fourth], _reflected_limit](
+                Rational(1, 256), goal, budget, cuts, method, target,
+            )
         elif args[1] == "cut":
             _run[_sqrt, _sqrt_fourth, _sqrt_box](Rational(1, 256), goal, budget, cuts, method, target)
         else:

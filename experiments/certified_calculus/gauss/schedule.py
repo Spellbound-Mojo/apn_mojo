@@ -55,16 +55,32 @@ def derivatives():
                 yield "derivative", name, 0, 1, budget, goal
 
 
+def coverage():
+    for name in ("pole", "reflected", "cut"):
+        for cuts in (0, 1, 127, "1,2,3", "125,126,127", "1,2,4,8,16,32,64"):
+            for budget in (*range(4, 101), 112, 128, 160, 192, 224, 256, 320, 384, 512):
+                for goal in (8, 16, 40, 80):
+                    yield "coverage", name, cuts, 128, budget, goal
+
+
+def frontier():
+    for cuts in (0, 1, 127):
+        for name in ("pole", "reflected"):
+            for goal in (8, 16, 40, 80):
+                for budget in range(80, 181 if goal < 40 else 341, 2):
+                    yield "frontier", name, cuts, 128, budget, goal
+
+
 def validate(line, name, method, budget, goal):
     fields = line.split()
     if fields[0] == "gap":
         _, calls, bits, left, right = fields
-        start = Fraction(1, 256) if name in ("cut", "pole") else 0
+        start = Fraction(1, 256) if name in ("cut", "pole", "reflected") else 0
         if (int(calls) != budget or int(bits) < max(32, goal + 16)
                 or not start <= Fraction(left) < Fraction(right) <= 1):
             raise ValueError(line)
         return "gap", None, int(calls), int(bits)
-    reference = "exp" if name == "narrow" else name
+    reference = {"narrow": "exp", "reflected": "pole"}.get(name, name)
     return check((reference, method, goal), fields, budget)
 
 
@@ -123,6 +139,10 @@ def main():
                        help="Check every budget from 6 through 85 on unequal pieces")
     group.add_argument("--derivatives", dest="cases", action="store_const", const=derivatives,
                        help="Exercise inexpensive Simpson alternatives to recovered orders")
+    group.add_argument("--coverage", dest="cases", action="store_const", const=coverage,
+                       help="Compare initial coverage and final accuracy near a pole and a branch cut")
+    group.add_argument("--frontier", dest="cases", action="store_const", const=frontier,
+                       help="Check a denser set of budgets around the first achieved pole goals")
     parser.set_defaults(cases=requests)
     args = parser.parse_args()
     cases = list(args.cases())

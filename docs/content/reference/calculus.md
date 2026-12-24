@@ -143,6 +143,11 @@ real node and fallback evaluation counts toward the same limit. When a
 last node fails, the remaining budget can be too small for fallback.
 Check the returned coverage even if a smaller budget worked before.
 
+Near a pole, the solver may need several subdivisions to obtain its
+first complete bound. With an analytic bound, it can reserve calls for
+those subdivisions while a piece remains unresolved. A complete bound
+can still be wide. Check `stop()` before relying on the requested accuracy.
+
 ### Split at a known kink
 
 Pass `breakpoints` as a strictly increasing list of exact `Rational`
