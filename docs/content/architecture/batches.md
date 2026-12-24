@@ -442,12 +442,14 @@ jobs. See [thread controls](../reference/batch.md#threads). Workers take chunks
 through atomic counters and write results into separate slots. If several
 calls fail, the executor reports the lowest failing logical index.
 
-The failure counter has its own shared allocation, retained until all workers
-finish. With an inline atomic field in the mutable slot record, a Mojo 1.1 run
-could lose a worker's recorded failure: a lane wrote 997 of 1,000 outputs,
-recorded its error, and the caller later read the no-error sentinel. Keeping
-the atomic outside that record prevents an incomplete result from being
-published and lets cleanup destroy only the outputs that were written.
+An inline atomic tells workers when they can skip later tasks. After all
+workers finish, the caller checks the number of initialized outputs reported
+by the probe, the sequential tail or each parallel chunk. Only contiguous
+writes extend the completed prefix. If a lane writes 997 of 1,000 outputs,
+the prefix ends inside that lane even when later chunks finish or the
+cancellation signal is lost. The caller discards every initialized range and
+repeats the first incomplete task to report its error. Only a complete
+result can be published.
 
 Most runners consider the pool only for at least 64 elements; flat `vmap`
 keeps its initial probe for shorter runs too. For eligible runs, the calling

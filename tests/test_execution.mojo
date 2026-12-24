@@ -8,7 +8,53 @@ from apn_mojo import batch, sum_sequential, sum_tree
 from apn_mojo.common._threads import _requested_threads
 from std.os import setenv, unsetenv
 from std.testing import assert_true
-from apn_mojo.batch._parallel import _ElementKernel, _MapErrors, _execute_values
+from apn_mojo.batch._parallel import _ChunkLog, _ElementKernel, _MapErrors, _Slots, _execute_values, _parallel_map
+
+
+def _short_write(job: _Job, begin: Int, end: Int, mut slots: _Slots[Integer]) -> Int:
+    # Simulate a lost cancellation signal. Other chunks can still finish.
+    if not begin:
+        var start = perf_counter_ns()
+        while perf_counter_ns() - start < 20_000:
+            pass
+    for index in range(3 * begin, 3 * end):
+        if index == job.fail or index == job.fail + 73:
+            return index - 3 * begin
+        slots.put(index, job.value)
+    return 3 * (end - begin)
+
+
+def test_incomplete_output_never_published_without_cancellation() raises:
+    var old = get_num_threads()
+    var wide = Integer(1) << 600
+    var owners = wide._storage[Integer._Shared].count()
+    try:
+        for workers in [1, 4]:
+            set_num_threads(workers)
+            for missing in [0, 47, 48, 49, 997, 2999]:
+                var result = _parallel_map[_short_write](_Job(wide, missing, -1), 1000, 3)
+                assert_equal(result.failed, missing // 3)
+                assert_equal(len(result.values), 0)
+                assert_equal(wide._storage[Integer._Shared].count(), owners)
+    finally:
+        set_num_threads(old)
+
+
+def test_chunk_accounting_handles_coalesced_tail_and_partial_last_chunk() raises:
+    var log = _ChunkLog(3)
+    log.start(16, 4, 10)
+    # The pool is busy, so all ten tasks run as one callback.
+    log.record(0, 0, 30)
+    assert_equal(log.first_incomplete(26, 48), -1)
+    log.record(0, 0, 29)
+    assert_equal(log.first_incomplete(26, 48), 25)
+    # A completed later chunk cannot fill a hole in an earlier chunk.
+    log.record(8, 1, 6)
+    log.record(0, 0, 12)
+    log.record(4, 2, 7)
+    assert_equal(log.first_incomplete(26, 48), 22)
+    log.record(4, 2, 12)
+    assert_equal(log.first_incomplete(26, 48), -1)
 
 
 @fieldwise_init

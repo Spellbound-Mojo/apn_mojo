@@ -9,7 +9,7 @@ the error the sequential path would have raised.
 """
 
 from std.atomic import Atomic, Ordering
-from std.memory import ArcPointer, dealloc, Layout, ThinAllocation
+from std.memory import dealloc, Layout, ThinAllocation
 from std.sys import size_of
 from std.time import perf_counter_ns
 from std.traits import is_trivially_deinitable
@@ -30,18 +30,18 @@ struct _Slots[R: ImplicitlyCopyable & Deinitable]:
     """Output slots of one run, shared by every chunk."""
 
     var values: Pointer[Self.R, MutUntrackedOrigin]
-    # Keep the counter outside the mutable slot record: with an inline
-    # Atomic, Mojo 1.1 workers could lose a recorded failure.
-    var failed: ArcPointer[Atomic[Int64]]
+    # Cooperative cancellation only. The caller checks the initialized
+    # prefix after the join even if this hint never changed.
+    var stop_after: Atomic[Int64]
 
     def __init__(out self, values: Pointer[Self.R, MutUntrackedOrigin]):
         self.values = values
-        self.failed = ArcPointer(Atomic(Int64.max))
+        self.stop_after = Atomic(Int64.max)
 
     @always_inline
     def stopped(mut self, index: Int) -> Bool:
         """Whether a lower index already failed, so index needn't run."""
-        return Int64(index) > self.failed[].load[ordering=Ordering.relaxed]()
+        return Int64(index) > self.stop_after.load[ordering=Ordering.relaxed]()
 
     @always_inline
     def put(self, index: Int, var value: Self.R):
@@ -50,9 +50,9 @@ struct _Slots[R: ImplicitlyCopyable & Deinitable]:
         self.values.unsafe_offset(index).unsafe_write(value^)
 
     def fail(mut self, index: Int):
-        var current = self.failed[].load[ordering=Ordering.relaxed]()
+        var current = self.stop_after.load[ordering=Ordering.relaxed]()
         while Int64(index) < current:
-            if self.failed[].compare_exchange[
+            if self.stop_after.compare_exchange[
                 success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed
             ](current, Int64(index)):
                 return
@@ -96,6 +96,21 @@ struct _ChunkLog(Movable):
         var index = begin // self.chunk
         self.owners[index] = UInt16(worker)
         self.done[index] = written
+
+    @no_inline
+    def first_incomplete(self, count: Int, written: Int) -> Int:
+        """First task missing an output after the join, or -1 for a full run.
+
+        Start with the probe and any sequential tail. Only consecutive
+        initialized ranges extend the prefix. A busy pool runs the entire
+        tail as one callback, so done[0] may cover several planned chunks.
+        """
+        var prefix = written
+        for i in range(len(self.done)):
+            if prefix != (self.offset + i * self.chunk) * self.width:
+                break
+            prefix += self.done[i]
+        return -1 if prefix == count * self.width else prefix // self.width
 
     @no_inline
     def ownership(mut self) -> Optional[_Ownership]:
@@ -170,8 +185,8 @@ def _parallel_map[
             _parallel_for(_run_chunk[kernel], context, rest, chunk)
         else:
             tail = kernel(run.state, probe, count, run.slots)
-    var failed = Int(run.slots.failed[].load[ordering=Ordering.acquire]())
-    if failed == Int(Int64.max):
+    var failed = run.log.first_incomplete(count, probed + tail)
+    if failed < 0:
         var ownership: Optional[_Ownership] = None
         # Values without a destructor have nothing for their owners to free.
         comptime if not is_trivially_deinitable[R]:
