@@ -1,7 +1,6 @@
-"""Private base-2^32 unsigned long division on owned, normalized magnitudes."""
+"""Unsigned division on 32-bit words and normalized 64-bit limbs."""
 
 from std.bit import count_leading_zeros
-from ..common._sizes import _checked_count, _checked_sum
 from ._words import _word_pair, _put_word_pair
 
 
@@ -92,45 +91,54 @@ def _divide_into(
 
 
 @always_inline
-def _pair_at(p: Pointer[mut=False, UInt32, _], n: Int, j: Int) -> UInt64:
-    """64-bit pair j of n words (words 2j and 2j + 1), zero outside them."""
-    if j < 0 or 2 * j >= n:
+def _pair_at(words: ImmSpan[UInt32, _], j: Int) -> UInt64:
+    """Pair j with the low word first, zero outside the input."""
+    if j < 0 or 2 * j >= len(words):
         return 0
-    if 2 * j + 2 <= n:
-        return _word_pair(p, 2 * j)
-    return UInt64(p.unsafe_offset(2 * j)[])
+    if 2 * j + 2 <= len(words):
+        return _word_pair(words.unsafe_ptr(), 2 * j)
+    return UInt64(words[2 * j])
 
 
-def _load_limbs(
-    words: Span[mut=False, UInt32, _], shift: Int, target: Pointer[mut=True, UInt64, _], limbs: Int,
-):
-    """Write words * 2**shift into `limbs` 64-bit limbs at target: one pair
-    load per limb, and the previous pair's top bits for a partial shift."""
+@always_inline
+def _load_limbs(words: ImmSpan[UInt32, _], shift: Int, target: MutPointer[UInt64, _], limbs: Int):
+    _load_limbs(words, shift, Span(unsafe_ptr=target, length=limbs))
+
+
+def _load_limbs(words: ImmSpan[UInt32, _], shift: Int, target: MutSpan[UInt64, _]):
+    """Write words * 2**shift to target. Each limb needs one pair load
+    and the previous pair's top bits for a partial shift."""
     var whole = shift >> 6
     var bits = UInt64(shift & 63)
-    var p = words.unsafe_ptr()
-    var n = len(words)
     var below = UInt64(0)
-    for i in range(limbs):
-        var limb = _pair_at(p, n, i - whole)
-        target.unsafe_offset(i)[] = ((limb << bits) | (below >> (64 - bits))) if bits else limb
+    for i in range(len(target)):
+        var limb = _pair_at(words, i - whole)
+        target[i] = ((limb << bits) | (below >> (64 - bits))) if bits else limb
         below = limb
 
 
+@always_inline
 def _store_words(
-    source: Pointer[mut=False, UInt64, _], limbs: Int, shift: Int, target: Pointer[mut=True, UInt32, _],
+    source: ImmPointer[UInt64, _], limbs: Int, shift: Int, target: MutPointer[UInt32, _],
 ) -> Int:
-    """Write the limbs shifted right by `shift` < 64 bits as 2 * limbs words at
-    target; return the count without leading zero words."""
-    for i in range(limbs):
-        var limb = source.unsafe_offset(i)[]
+    return _store_words(
+        Span(unsafe_ptr=source, length=limbs), shift, Span(unsafe_ptr=target, length=2 * limbs),
+    )
+
+
+def _store_words(source: ImmSpan[UInt64, _], shift: Int, target: MutSpan[UInt32, _]) -> Int:
+    """Write two words per limb after a right shift of less than 64 bits.
+    Return the word count without leading zeros."""
+    var words = target[:2 * len(source)]
+    for i in range(len(source)):
+        var limb = source[i]
         if shift:
             limb >>= UInt64(shift)
-            if i + 1 < limbs:
-                limb |= source.unsafe_offset(i + 1)[] << UInt64(64 - shift)
-        _put_word_pair(target, 2 * i, limb)
-    var used = 2 * limbs
-    while used and target.unsafe_offset(used - 1)[] == 0:
+            if i + 1 < len(source):
+                limb |= source[i + 1] << UInt64(64 - shift)
+        _put_word_pair(words.unsafe_ptr(), 2 * i, limb)
+    var used = len(words)
+    while used and words[used - 1] == 0:
         used -= 1
     return used
 
@@ -233,27 +241,63 @@ def _divide_by_limb_into[quotient: Bool, in_place: Bool = False](
     return rest >> shift
 
 
+@always_inline
 def _divide_limbs(
-    u: Pointer[mut=True, UInt64, _], size: Int, d: Pointer[mut=False, UInt64, _], n: Int,
-    q: Pointer[mut=True, UInt64, _],
+    u: MutPointer[UInt64, _], size: Int, d: ImmPointer[UInt64, _], n: Int,
+    q: MutPointer[UInt64, _],
 ):
-    """Knuth's long division on 64-bit limbs: divide u[0, size) by d[0, n),
-    whose top limb has its high bit set, with u[size - 1] = 0. Writes the
-    size - n quotient limbs to q and leaves the remainder in u[0, n)."""
-    var d1 = d.unsafe_offset(n - 1)[]
+    """Adapt three separately supplied buffers to the normalized division kernel."""
+    _divide_limbs(
+        Span(unsafe_ptr=u, length=size), Span(unsafe_ptr=d, length=n),
+        Span(unsafe_ptr=q, length=size - n),
+    )
+
+
+@always_inline
+def _divide_limbs(u: MutSpan[UInt64, _], d: ImmSpan[UInt64, _], q: MutSpan[UInt64, _]):
+    _divide_ranges[packed=False](u, len(d), d, q[:len(u) - len(d)])
+
+
+def _divide_ranges[packed: Bool](
+    work: MutSpan[UInt64, _], divisor_size: Int,
+    divisor: ImmSpan[UInt64, _] = Span[UInt64, ImmStaticOrigin](),
+    quotient: MutSpan[UInt64, _] = Span[UInt64, MutAnyOrigin](),
+):
+    """Knuth's long division on normalized 64-bit limbs.
+
+    The dividend's top limb is below the divisor's normalized top limb.
+    In a packed workspace, the first half is the dividend and the second
+    holds the divisor then the quotient. Take one mutable borrow and split
+    it here so the caller need not pass three aliases of the same owner.
+    Otherwise work is just the dividend. Its low n limbs hold the remainder.
+    """
+    var size = len(work) // 2 if packed else len(work)
+    var u = work[:size]
+    var d = work[size:size + divisor_size].as_imm() if packed else divisor
+    var n = len(d)
+    var q = work[size + n:] if packed else quotient
+    debug_assert(0 < n < size and len(q) == size - n)
+    var d1 = d[n - 1]
+    debug_assert(d1 >> 63 != 0 and u[size - 1] < d1)
     var v = _reciprocal(d1)
     if n == 1:
-        var rest = UInt64(0)
+        var rest = u[size - 1]
         for j in range(size - 2, -1, -1):
-            var digit, next_rest = _divide_2by1(rest, u.unsafe_offset(j)[], d1, v)
-            q.unsafe_offset(j)[] = digit
+            var digit, next_rest = _divide_2by1(rest, u[j], d1, v)
+            q[j] = digit
             rest = next_rest
-        u.unsafe_offset(0)[] = rest
+        u[0] = rest
         return
-    var d0 = d.unsafe_offset(n - 2)[]
+    var d0 = d[n - 2]
     for j in range(size - n - 1, -1, -1):
-        var u2 = u.unsafe_offset(j + n)[]
-        var u1 = u.unsafe_offset(j + n - 1)[]
+        # One quotient digit touches a window of n + 1 dividend limbs.
+        var window = u[j:j + n + 1]
+        var u2 = window[n]
+        var u1 = window[n - 1]
+        # A zero digit leaves the entire window unchanged.
+        if not u2 and u1 < d1:
+            q[j] = 0
+            continue
         # A two-limb estimate of the digit, corrected by the third limb: at
         # most one too large afterwards (Knuth, TAOCP 4.3.1, Algorithm D).
         var estimate: UInt128
@@ -265,27 +309,27 @@ def _divide_limbs(
             var digit, remainder = _divide_2by1(u2, u1, d1, v)
             estimate = UInt128(digit)
             rest = UInt128(remainder)
-        while rest >> 64 == 0 and estimate * UInt128(d0) > ((rest << 64) | UInt128(u.unsafe_offset(j + n - 2)[])):
+        while rest >> 64 == 0 and estimate * UInt128(d0) > ((rest << 64) | UInt128(window[n - 2])):
             estimate -= 1
             rest += UInt128(d1)
         var digit = UInt64(estimate)
         # The carry fits one limb: digit * d[i] + carry < 2**128 - 2**64.
         var carry = UInt64(0)
         for i in range(n):
-            var product = UInt128(digit) * UInt128(d.unsafe_offset(i)[]) + UInt128(carry)
+            var product = UInt128(digit) * UInt128(d[i]) + UInt128(carry)
             var low = UInt64(product)
-            var word = u.unsafe_offset(j + i)[]
-            u.unsafe_offset(j + i)[] = word - low
+            var word = window[i]
+            window[i] = word - low
             carry = UInt64(product >> 64) + UInt64(word < low)
-        var last = u.unsafe_offset(j + n)[]
-        u.unsafe_offset(j + n)[] = last - carry
+        var last = window[n]
+        window[n] = last - carry
         if last < carry:
             # The estimate was one too large: add the divisor back.
             digit -= 1
             var sum_carry = UInt128(0)
             for i in range(n):
-                var total = UInt128(u.unsafe_offset(j + i)[]) + UInt128(d.unsafe_offset(i)[]) + sum_carry
-                u.unsafe_offset(j + i)[] = UInt64(total & UInt128(UInt64.max))
+                var total = UInt128(window[i]) + UInt128(d[i]) + sum_carry
+                window[i] = UInt64(total & UInt128(UInt64.max))
                 sum_carry = total >> 64
-            u.unsafe_offset(j + n)[] = u.unsafe_offset(j + n)[] + UInt64(sum_carry)
-        q.unsafe_offset(j)[] = digit
+            window[n] += UInt64(sum_carry)
+        q[j] = digit

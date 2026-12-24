@@ -71,17 +71,26 @@ words move to a larger allocation only when there is none.
   loops. Karatsuba uses a stack array for up to 512 scratch words of 32 bits
   each and a list for larger workspaces. Recursive calls borrow slices of the
   same workspace. Each kernel must write its scratch words before reading them.
-- **Division (`//`, `%`, `div_rem_*`)**: Implements Knuth's Algorithm D over
-  64-bit limbs. A single scratch buffer (allocated on the stack for inputs up to
-  80 limbs) holds normalized operands with the divisor's leading bit set. Each
-  quotient digit is approximated from the two leading limbs using a precomputed
-  reciprocal (requiring two multiplications instead of hardware division, based
-  on Möller and Granlund, *Improved division by invariant integers*, 2011), and
-  corrected by the third limb to ensure error never exceeds one unit. The quotient
-  and remainder are written directly into target allocations. The floating-point
-  single-rounding core uses the same division engine. A divisor of at
-  most 64 bits needs no scratch block. One pass from the dividend's top pair
-  normalizes each pair as it reads it and divides with the same reciprocal.
+- **Division (`//`, `%`, `div_rem_*`)** uses Knuth's Algorithm D over 64-bit
+  limbs. The first half of one workspace holds the normalized dividend.
+  The second half holds the divisor followed by the quotient digits. The
+  entire workspace fits on the stack up to 80 limbs. Larger divisions use
+  one heap buffer. The kernel borrows the workspace once and uses bounded
+  slices for the three ranges.
+
+  Normalization sets the divisor's highest bit. A partial top limb of the
+  dividend is already smaller than the leading divisor limb, so it can
+  start the division without an extra zero limb. The kernel estimates each
+  digit from the two leading limbs using a precomputed reciprocal (Möller
+  and Granlund, *Improved division by invariant integers*, 2011). A third
+  limb corrects the estimate to within one unit. The kernel leaves the
+  remainder in the low limbs of the dividend. The `%` operator skips
+  allocating an Integer for the quotient. The floating-point rounder uses
+  the same kernel and compares the remainder with half the divisor.
+
+  When the divisor fits in 64 bits, Integer division needs no scratch
+  block. One pass from the dividend's top pair normalizes each pair
+  as it reads it and divides with the same reciprocal.
   The quotient goes to a separate allocation or overwrites the dividend.
   In-place division borrows a single mutable span and reads each pair before
   replacing it. Remainder-only calls from `%` and `gcd` skip the quotient.

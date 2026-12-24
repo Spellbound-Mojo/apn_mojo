@@ -228,16 +228,16 @@ def _put_magnitude(words: Span[mut=True, UInt32, _], magnitude: UInt128) -> Int:
 
 
 @always_inline
-def _put_limbs(value: UInt256, shift: Int, target: Pointer[mut=True, UInt64, _]):
+def _put_limbs(value: UInt256, shift: Int, target: MutSpan[UInt64, _]):
     """Or the 64-bit limbs of value * 2**shift into zeroed limbs at target."""
     var whole = shift // 64
     var part = UInt64(shift % 64)
     comptime for i in range(4):
         var limb = UInt64(value >> UInt256(64 * i))
         if limb:
-            target.unsafe_offset(i + whole)[] |= limb << part
+            target[i + whole] |= limb << part
             if part:
-                target.unsafe_offset(i + whole + 1)[] |= limb >> (64 - part)
+                target[i + whole + 1] |= limb >> (64 - part)
 
 
 def _native_quotient(numerator: UInt256, denominator: UInt128) -> UInt128:
@@ -245,14 +245,13 @@ def _native_quotient(numerator: UInt256, denominator: UInt128) -> UInt128:
     below 2**128: long division on stack limbs, the divisor normalized."""
     var limbs = 2 if denominator >> 64 else 1
     var norm = Int(count_leading_zeros(denominator)) - (0 if limbs == 2 else 64)
-    # Distinct stack arrays let Mojo track the three division operands.
-    # The dividend includes a zero limb above its five normalized limbs.
-    var u = Array[UInt64, 6](fill=0)
-    var d = Array[UInt64, 4](fill=0)
-    var q = Array[UInt64, 6](fill=0)
-    _put_limbs(numerator, norm, Span(u).unsafe_ptr())
-    _put_limbs(UInt256(denominator), norm, Span(d).unsafe_ptr())
-    _divide_limbs(Span(u).unsafe_ptr(), 6, Span(d).unsafe_ptr(), limbs, Span(q).unsafe_ptr())
+    # The quotient fits two limbs. Allow one high zero in the dividend.
+    var u = Array[UInt64, 5](fill=0)
+    var d = Array[UInt64, 3](fill=0)
+    var q = Array[UInt64, 3](fill=0)
+    _put_limbs(numerator, norm, Span(u))
+    _put_limbs(UInt256(denominator), norm, Span(d))
+    _divide_limbs(Span(u)[:limbs + 3], Span(d)[:limbs], Span(q))
     return UInt128(q[0]) | (UInt128(q[1]) << 64)
 
 
@@ -300,12 +299,13 @@ def _round_quotient_native(
     var norm = 64 * limbs - denominator_bits - down
     var u = Array[UInt64, 12](fill=0)
     var d = Array[UInt64, 12](fill=0)
-    var q = Array[UInt64, 12](fill=0)
-    _put_limbs(numerator, up + norm, Span(u).unsafe_ptr())
-    _put_limbs(denominator, down + norm, Span(d).unsafe_ptr())
-    # One zero limb above the dividend, as the division requires.
-    var size = (numerator_bits + up + norm + 63) // 64 + 1
-    _divide_limbs(Span(u).unsafe_ptr(), size, Span(d).unsafe_ptr(), limbs, Span(q).unsafe_ptr())
+    var q = Array[UInt64, 3](fill=0)
+    _put_limbs(numerator, up + norm, Span(u))
+    _put_limbs(denominator, down + norm, Span(d))
+    # The normalized dividend has 64 * limbs + p + 2 bits. One zero
+    # high bit suffices, so the quotient needs at most three limbs.
+    var size = limbs + (p + 2) // 64 + 1
+    _divide_limbs(Span(u)[:size], Span(d)[:limbs], Span(q))
     var rest = UInt64(0)
     for i in range(limbs):
         rest |= u[i]

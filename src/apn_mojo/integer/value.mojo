@@ -18,7 +18,7 @@ from ..complex.value import Complex
 from ..float.value import Float
 from ..batch.mask import Mask
 from ..common._sizes import _checked_count, _checked_sum
-from ._division import _load_limbs, _store_words, _divide_limbs, _divide_2by1, _divide_by_limb_into, _divide_by_limb_in_place
+from ._division import _load_limbs, _store_words, _divide_ranges, _divide_2by1, _divide_by_limb_into, _divide_by_limb_in_place
 from ._gcd import _native_gcd, _limb_gcd
 from ._scalar_update import _finish_words, _update_words, _used
 from ._words import _add_words, _subtract_words, _shift_left_words, _shift_right_words, _compare_words, _bitwise_words
@@ -1181,16 +1181,9 @@ struct Integer(
         var value = Int128(magnitude)
         return Self._from_native_product(-value if negative else value)
 
-    def _div_rem_trunc[with_quotient: Bool = True](self, rhs: Self) raises -> Tuple[Self, Self]:
-        """The truncated quotient and remainder. Without `with_quotient`, the
-        quotient is zero when a dividend of three or more words has a one-limb
-        divisor; every other division computes it anyway, through the one
-        instantiation that holds the general path, so its long division keeps
-        a single call site and stays inlined."""
-        comptime if not with_quotient:
-            if self._word_count() > 2 and rhs._word_count() <= 2 and rhs:
-                return self._divide_by_limb[False](UInt64(rhs._word(0)) | (UInt64(rhs._word(1)) << 32))
-            return self._div_rem_trunc[True](rhs)
+    def _div_rem_trunc(self, rhs: Self, *, with_quotient: Bool = True) raises -> Tuple[Self, Self]:
+        """Truncated division. Remainder-only callers can discard the quotient
+        before allocating an Integer for it. Keep one general division path."""
         if not rhs:
             raise Error(
                 "Cannot divide Integer: divisor is 0; use a nonzero divisor."
@@ -1215,10 +1208,15 @@ struct Integer(
                 ),
                 Self._from_wide_magnitude(a % b, self._negative()),
             )
-        if rhs._word_count() == 1 and rhs._word(0) == 1:
-            return (-self if rhs._negative() else self), Self(0)
         if rhs._word_count() <= 2:
-            return self._divide_by_limb[True](UInt64(rhs._word(0)) | (UInt64(rhs._word(1)) << 32), rhs._negative())
+            var divisor = UInt64(rhs._word(0)) | (UInt64(rhs._word(1)) << 32)
+            if divisor == 1:
+                if not with_quotient:
+                    return Self(0), Self(0)
+                return (-self if rhs._negative() else self), Self(0)
+            if not with_quotient:
+                return self._divide_by_limb[False](divisor)
+            return self._divide_by_limb[True](divisor, rhs._negative())
         var order = self._compare_magnitude(rhs)
         if order < 0:
             return Self(0), self
@@ -1227,7 +1225,8 @@ struct Integer(
                 0
             )
         var parts = _long_divide[True](
-            self, rhs, 0, self._negative() != rhs._negative(), self._negative()
+            self, rhs, 0, self._negative() != rhs._negative(), self._negative(),
+            with_quotient=with_quotient,
         )
         var quotient, remainder, _ = parts^
         return quotient^, remainder^
@@ -1349,7 +1348,7 @@ struct Integer(
                 # A one-limb divisor rounds its quotient inside the division, in
                 # its words, rather than through a 1024-bit Integer subtraction.
                 return self._divide_by_limb[True](divisor, rhs._negative(), convention)
-        var parts = self._div_rem_trunc[with_quotient](rhs)
+        var parts = self._div_rem_trunc(rhs, with_quotient=with_quotient)
         if parts[1]:
             if convention == 0 and self._negative() != rhs._negative():
                 comptime if with_quotient:
@@ -2581,16 +2580,29 @@ def div_rem_floor(a: Integer, b: Integer) raises -> Tuple[Integer, Integer]:
 comptime _STACK_LIMBS = 80
 
 
+@always_inline
+def _division_result(limbs: ImmSpan[UInt64, _], shift: Int, negative: Bool) raises -> Integer:
+    """Unnormalize a nonempty division result, avoiding a temporary allocation
+    for a small quotient when the operands have similar bit lengths."""
+    if len(limbs) == 1:
+        return Integer._from_wide_magnitude(limbs[0] >> UInt64(shift), negative)
+    var owner = Integer._Shared.uninitialized(2 * len(limbs), negative)
+    var used = _store_words(limbs, shift, owner[].words.span())
+    return Integer._from_product[False](owner^, used)
+
+
 def _long_divide[remainder: Bool](
     a: Integer, b: Integer, shift: Int, quotient_negative: Bool, remainder_negative: Bool,
+    *, with_quotient: Bool = True,
 ) raises -> Tuple[Integer, Integer, Int]:
-    """Divide |a| * 2**shift by nonzero |b|: the quotient and, with `remainder`,
-    the remainder (else 0); then the remainder's place against half of |b|
-    when not asked for (0 none, 1 below, 2 half, 3 above).
+    """Divide |a| * 2**shift by nonzero |b| and apply the requested signs.
 
-    One scratch block (on the stack up to _STACK_LIMBS limbs) holds both
-    operands, normalized, and the quotient; results go straight into their
-    own allocations.
+    The first result is the quotient or zero if the caller only needs the
+    remainder. With `remainder`, return the remainder and zero. Otherwise
+    return zero and the remainder's position relative to half of |b|
+    (0 for exact division, 1 below, 2 half, 3 above).
+
+    A single workspace holds the normalized operands and quotient digits.
     """
     var a_small = a._inline_words()
     var a_words = a._words_span(a_small)
@@ -2599,53 +2611,49 @@ def _long_divide[remainder: Bool](
     var b_bits = b.magnitude_bit_length()
     var n = (b_bits + 63) // 64
     var norm = 64 * n - b_bits
-    var size = _checked_sum(max((_checked_sum(a.magnitude_bit_length(), _checked_sum(shift, norm)) + 63) // 64, n), 1)
+    # A zero high bit suffices. The normalized divisor has its high bit set,
+    # so a partial top limb is already below it. Reserve an extra zero limb
+    # only on exact boundaries or to leave room for at least one digit.
+    var up = _checked_sum(shift, norm)
+    var bits = _checked_sum(a.magnitude_bit_length(), up)
+    var size = max(bits // 64, n) + 1
+    var capacity = _checked_count(2 * size, 8)
     var stack = Array[UInt64, _STACK_LIMBS](uninitialized=True)
     var heap = List[UInt64]()
-    var scratch: Pointer[UInt64, MutUntrackedOrigin]
-    if 2 * size <= _STACK_LIMBS:
-        scratch = Span(stack).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    else:
-        heap = List[UInt64](unsafe_uninit_length=_checked_count(2 * size, 8))
-        scratch = heap.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var u = scratch
-    var d = scratch.unsafe_offset(size)
-    var q = scratch.unsafe_offset(size + n)
-    _load_limbs(a_words, shift + norm, u, size)
-    _load_limbs(b_words, norm, d, n)
-    _divide_limbs(u, size, d, n, q)
-    var limbs = size - n
-    var owner = Integer._Shared.uninitialized(2 * limbs, quotient_negative)
-    var used = _store_words(q, limbs, 0, owner[].words.unsafe_ptr())
-    var quotient = Integer._from_product[False](owner^, used)
+    if capacity > _STACK_LIMBS:
+        heap = List[UInt64](unsafe_uninit_length=capacity)
+    var work = Span(stack)[:capacity] if capacity <= _STACK_LIMBS else Span(heap)
+    _load_limbs(a_words, up, work[:size])
+    _load_limbs(b_words, norm, work[size:size + n])
+    _divide_ranges[packed=True](work, n)
+    var u = work[:n]
+    var quotient = Integer(0)
+    if with_quotient:
+        quotient = _division_result(work[size + n:], 0, quotient_negative)
     var rest = Integer(0)
     var place = 0
     comptime if remainder:
-        var rest_owner = Integer._Shared.uninitialized(2 * n, remainder_negative)
-        var rest_used = _store_words(u, n, norm, rest_owner[].words.unsafe_ptr())
-        rest = Integer._from_product[False](rest_owner^, rest_used)
+        rest = _division_result(u, norm, remainder_negative)
     else:
+        var d = work[size:size + n]
         # Both operands carry the normalizing shift, so 2 * rest against b
         # compares the normalized limbs directly.
         var nonzero = False
         for i in range(n):
-            nonzero = nonzero or u.unsafe_offset(i)[] != 0
+            nonzero = nonzero or u[i] != 0
         if nonzero:
             place = 2
-            if u.unsafe_offset(n - 1)[] >> 63:
+            if u[n - 1] >> 63:
                 place = 3
             else:
                 for i in range(n - 1, -1, -1):
-                    var twice = u.unsafe_offset(i)[] << 1
+                    var twice = u[i] << 1
                     if i:
-                        twice |= u.unsafe_offset(i - 1)[] >> 63
-                    var limb = d.unsafe_offset(i)[]
+                        twice |= u[i - 1] >> 63
+                    var limb = d[i]
                     if twice != limb:
                         place = 3 if twice > limb else 1
                         break
-    # The scratch block lives until here.
-    _ = stack^
-    _ = heap^
     return (quotient^, rest^, place)
 
 

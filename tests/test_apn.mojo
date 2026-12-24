@@ -8,7 +8,7 @@ from apn_mojo.common._memory import _MemoryCensus
 from apn_mojo.integer._multiplication import _multiply_into, _product_scratch_size, _high_product_into
 from apn_mojo.float._multiplication import _try_high_product
 from apn_mojo.float._multiplication import _binary_product
-from apn_mojo.float._rounding import _round_ratio, _finish_round, _RoundedBinary
+from apn_mojo.float._rounding import _round_ratio, _finish_round, _native_quotient, _RoundedBinary
 from apn_mojo.rational._batch_storage import _native_rational_iterator
 from apn_mojo.rational._batch_json import _parse_rational_batch_json
 from apn_mojo.float._batch_json import _parse_float_batch_json
@@ -22,6 +22,7 @@ from apn_mojo.batch._values import _Values
 from apn_mojo.batch._parallel import _map_tensor
 from apn_mojo.batch.value import _float_integral, _float_sign, _float_comparison
 from apn_mojo.integer._limits import _MAX_RESULT_BITS
+from apn_mojo.integer.value import _long_divide
 from apn_mojo.batch.value import _complex_result, _complex_comparison, _complex_power, _complex_unary
 from apn_mojo.batch.value import _rational_operand
 from apn_mojo.batch.value import _rational_result, _rational_power, _rational_unary
@@ -401,6 +402,47 @@ def test_integer_signed_division() raises:
     assert_equal(value, 17)
     value //= 3
     assert_equal(value, 5)
+
+
+def test_long_division_workspace_boundaries() raises:
+    # A 40-limb dividend, a 39-limb divisor and one quotient digit fill
+    # the stack workspace exactly. The next size needs the heap.
+    var radix = Integer(1) << 64
+    for n in [2, 3, 38, 39, 40, 41]:
+        for norm in [0, 1, 63]:
+            var b = (Integer(1) << (64 * n - 1 - norm)) + 5
+            for q in [Integer(1), radix >> 1, radix - 1, radix, radix + 1, (radix << 128) + 1]:
+                # With q = radix and n >= 3, the last estimate sees the
+                # leading limbs of b, but b - 1 needs a digit of zero.
+                var a = b * q + (b - 1)
+                assert_equal(a // b, q)
+                assert_equal(a % b, b - 1)
+                assert_equal((-a) % b, 1)
+                assert_equal(a % (-b), -1)
+                var tq, tr = div_rem_trunc(-a, b)
+                assert_equal(tq, -q)
+                assert_equal(tr, 1 - b)
+                var fq, fr = div_rem_floor(a, -b)
+                assert_equal(fq, -q - 1)
+                assert_equal(fr, -1)
+                assert_equal((q * b) % b, 0)
+
+
+def test_long_division_rounding_remainders() raises:
+    # The Float path classifies the normalized remainder without storing it.
+    # Scale both operands equally so the expected quotient and tie stay exact.
+    for bits in [3, 64, 65, 191, 2432, 2496, 2560]:
+        var b = (Integer(1) << (bits - 1)) + 2
+        var half = b >> 1
+        for shift in [0, 1, 63, 64, 65]:
+            for q in [Integer(0), Integer(1), (Integer(1) << 66) + 3]:
+                for place in range(4):
+                    var rest = Integer(0) if place == 0 else half + (place - 2)
+                    var a = q * b + rest
+                    var result, unused, actual = _long_divide[False](a, b << shift, shift, False, False)
+                    assert_equal(result, q)
+                    assert_equal(unused, 0)
+                    assert_equal(actual, place)
 
 
 def test_in_place_limb_division_and_shared_magnitudes() raises:
@@ -5872,6 +5914,12 @@ def _round_to_bits(value: Rational, p: Int, mode: RoundingMode) raises -> Ration
 
 
 def test_native_quotients_round_once() raises:
+    # Fill both quotient limbs, with a remainder just below the divisor.
+    for bits in [1, 2, 63, 64, 65, 66, 127, 128]:
+        var d = (UInt128(1) << UInt128(bits - 1)) | 1
+        var top = UInt256(d) * UInt256(UInt128.max) + UInt256(d - 1)
+        assert_equal(_native_quotient(top, d), UInt128.max)
+
     # Operands of at most 256 bits round through a native quotient, and Complex
     # division with short binary parts forms its numerators and denominator
     # natively; each result must be the exact value rounded once.
@@ -5879,7 +5927,8 @@ def test_native_quotients_round_once() raises:
         RoundingMode.nearest_even, RoundingMode.toward_zero, RoundingMode.toward_positive,
         RoundingMode.toward_negative, RoundingMode.away_from_zero,
     ]
-    var precisions = [2, 11, 24, 53, 64, 100, 113, 128]
+    # The normalized quotient workspace grows when p + 2 crosses a limb.
+    var precisions = [2, 11, 24, 53, 61, 62, 63, 64, 100, 113, 125, 126, 127, 128]
     var state = Integer(0x9E3779B97F4A7C15)
     var limit = Integer(1) << 256
     for trial in range(60):
