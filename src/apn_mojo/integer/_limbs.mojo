@@ -215,21 +215,20 @@ def _multiply_limbs(
     square, with square, when a and b are one operand); the length without
     leading zero limbs. result must not overlap either operand."""
     if min(an, bn) <= _BASECASE_LIMBS:
-        var r = result.unsafe_origin_cast[MutUntrackedOrigin]()
         if an == bn and an <= 4:
             if an == 1:
-                _product_rows[1](a, b, r)
+                _product_rows[1](a, b, result)
             elif an == 2:
-                _product_rows[2](a, b, r)
+                _product_rows[2](a, b, result)
             elif an == 3:
-                _product_rows[3](a, b, r)
+                _product_rows[3](a, b, result)
             else:
-                _product_rows[4](a, b, r)
+                _product_rows[4](a, b, result)
         else:
-            r.unsafe_offset(an)[] = _multiply_limb_into(r, a, an, b.unsafe_offset(0)[])
+            result.unsafe_offset(an)[] = _multiply_limb_into(result, a, an, b.unsafe_offset(0)[])
             for j in range(1, bn):
-                r.unsafe_offset(j + an)[] = _add_mul_limbs(r.unsafe_offset(j), a, an, b.unsafe_offset(j)[])
-        return _used(r, an + bn)
+                result.unsafe_offset(j + an)[] = _add_mul_limbs(result.unsafe_offset(j), a, an, b.unsafe_offset(j)[])
+        return _used(result, an + bn)
     var words = _multiply_with_scratch(
         Span(unsafe_ptr=a.unsafe_bitcast[UInt32](), length=2 * an),
         Span(unsafe_ptr=b.unsafe_bitcast[UInt32](), length=2 * bn),

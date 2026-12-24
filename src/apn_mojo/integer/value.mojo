@@ -1295,19 +1295,13 @@ struct Integer(
             return Self(0)
         var stack = Array[UInt64, _STACK_LIMBS](uninitialized=True)
         var heap = List[UInt64]()
-        var scratch: Pointer[UInt64, MutUntrackedOrigin]
-        if digits <= _STACK_LIMBS:
-            scratch = Span(stack).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-        else:
+        if digits > _STACK_LIMBS:
             heap = List[UInt64](unsafe_uninit_length=_checked_count(digits, 8))
-            scratch = heap.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var scratch = (Span(stack) if digits <= _STACK_LIMBS else Span(heap)).unsafe_ptr()
         _ = _high_product_into(a, b, omitted, Span(unsafe_ptr=scratch.unsafe_bitcast[UInt32](), length=2 * digits))
         var limbs = digits - whole
         var owner = Self._Shared.uninitialized(2 * limbs, self._negative() != rhs._negative())
         var used = _store_words(scratch.unsafe_offset(whole), limbs, rest % 64, owner[].words.unsafe_ptr())
-        # The scratch block lives until here.
-        _ = stack^
-        _ = heap^
         return Self._from_product[False](owner^, used)
 
     def _divide_by_word_in_place(mut self, d: UInt64) raises:
@@ -1921,7 +1915,7 @@ struct Integer(
                 fresh.unsafe_offset(i)[] = 0
             # The old words are no longer read past this point.
             self._storage = Self._Storage(owner^)
-        var w = self._storage[Self._Shared][].words.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var w = self._storage[Self._Shared][].words.unsafe_ptr()
         if negative == term_negative:
             var carry = UInt64(0)
             var i = 0
@@ -2731,10 +2725,11 @@ struct _ResultWords[wide: Bool = False](Movable):
             self.owner = None
 
     @always_inline
-    def ptr(mut self) -> Pointer[UInt32, MutUntrackedOrigin]:
-        if Self.wide or self.count > 4:
-            return self.owner.unsafe_value()[].words.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-        return Pointer(to=self.small[0]).unsafe_origin_cast[MutUntrackedOrigin]()
+    def ptr(mut self) -> MutPointer[UInt32, origin_of(self.owner.value()[].words, self.small)]:
+        return (
+            self.owner.value()[].words.unsafe_ptr()
+            if Self.wide or self.count > 4 else Pointer(to=self.small[0])
+        )
 
     @always_inline
     def finish(deinit self, negative: Bool) raises -> Integer:

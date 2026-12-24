@@ -187,7 +187,7 @@ struct _SharedMagnitude(ImplicitlyCopyable):
         return self._raw[].value.unsafe_ptr().unsafe_mut_cast[origin_of(self).mut]().unsafe_origin_cast[origin_of(self)]()[]
 
     def ptr(self) -> Pointer[_LargeInteger, origin_of(self)]:
-        return self._raw[].value.unsafe_ptr().as_imm().unsafe_origin_cast[origin_of(self)]()
+        return Pointer(to=self[])
 
     def count(self) -> UInt64:
         return self._raw[].strong.load[ordering=Ordering.relaxed]()

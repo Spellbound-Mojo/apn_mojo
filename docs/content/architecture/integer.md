@@ -67,8 +67,10 @@ words move to a larger allocation only when there is none.
   kernels based on word width: native limb multiplication for small values, a
   dedicated squaring kernel for identical operands, Karatsuba multiplication for
   medium-sized integers, and blocked multiplication for operands of mismatched
-  lengths. Multiplication kernels never allocate dynamically; callers prepare
-  result and scratch buffers before entering limb loops.
+  lengths. Callers prepare result and scratch buffers before entering limb
+  loops. Karatsuba uses a stack array for up to 512 scratch words of 32 bits
+  each and a list for larger workspaces. Recursive calls borrow slices of the
+  same workspace. Each kernel must write its scratch words before reading them.
 - **Division (`//`, `%`, `div_rem_*`)**: Implements Knuth's Algorithm D over
   64-bit limbs. A single scratch buffer (allocated on the stack for inputs up to
   80 limbs) holds normalized operands with the divisor's leading bit set. Each

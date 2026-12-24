@@ -30,8 +30,8 @@ def _add_words(
     """Write |a| + |b| into max(len) + 1 words at target."""
     var shorter = min(len(a), len(b))
     var length = max(len(a), len(b))
-    var x = a.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var y = b.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var x = a.unsafe_ptr()
+    var y = b.unsafe_ptr()
     var rest = x if len(a) > len(b) else y
     var carry = UInt64(0)
     var i = 0
@@ -63,8 +63,8 @@ def _subtract_words(
     target: Pointer[mut=True, UInt32, _],
 ):
     """Write |a| - |b| into len(a) words at target; requires |a| >= |b|."""
-    var x = a.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
-    var y = b.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin]()
+    var x = a.unsafe_ptr()
+    var y = b.unsafe_ptr()
     var shorter = min(len(a), len(b))
     var borrow = UInt64(0)
     var i = 0

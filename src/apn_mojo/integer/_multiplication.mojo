@@ -1,7 +1,6 @@
 """Magnitude products over preflighted buffers; no allocation in limb kernels."""
 
 from ..common._sizes import _checked_count, _checked_sum
-from std.memory import MaybeUninit
 
 comptime _KARATSUBA_WORDS = 96
 comptime _KARATSUBA_SQUARE_WORDS = 96
@@ -42,8 +41,8 @@ def _multiply_using_workspace(
 ) -> Int:
     # Keep the recursive stack buffer out of calls that need no workspace.
     if scratch_size <= 512:
-        var stack = MaybeUninit[Array[UInt32, 512]]()
-        var work = Span(unsafe_ptr=stack.unsafe_ptr().unsafe_bitcast[UInt32](), length=scratch_size)
+        var stack = Array[UInt32, 512](uninitialized=True)
+        var work = Span(stack)[:scratch_size]
         return _multiply_into(a, b, result, same_operand, work)
     var work = List[UInt32](unsafe_uninit_length=scratch_size)
     return _multiply_into(a, b, result, same_operand, Span(work))
@@ -60,8 +59,7 @@ def _product_used(a: Span[mut=False, UInt32, _]) -> Int:
 def _product_slice[mutable: Bool, //, origin: Origin[mut=mutable]](
     words: Span[UInt32, origin], start: Int, end: Int,
 ) -> Span[UInt32, origin]:
-    # Only internal, preflighted layouts call this unchecked slice constructor.
-    return Span(unsafe_ptr=words.unsafe_ptr().unsafe_offset(start), length=end - start)
+    return words[start:end]
 
 
 @always_inline

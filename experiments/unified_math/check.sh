@@ -57,6 +57,18 @@ def main() raises:
 MOJO
 reject 'error: use of invalidated interior reference' 'data.scalar["value"]'
 
+# Finishing an Integer consumes its word buffer and ends the pointer loan.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer.value import _ResultWords
+
+def main() raises:
+    var words = _ResultWords(5)
+    var target = words.ptr()
+    var result = words^.finish(False)
+    print(result, target[])
+MOJO
+reject "error: use of uninitialized value 'words'" 'print(result, target[])'
+
 # Compile these independently. One failed specialization can otherwise
 # prevent all later calls in the same file from being checked.
 sparse_reject() {

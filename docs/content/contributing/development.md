@@ -48,7 +48,10 @@ each platform separately.
   Heap string accounting follows the pinned standard library's eight-byte
   rounding and `Atomic[Int]` reference-count header.
 - Ownership tests explicitly destroy source owners before checking retained
-  views and returned values.
+  views and returned values. The compile-only tests in
+  `experiments/unified_math/check.sh` also check that Mojo rejects stale
+  borrows after a list append, a scalar replacement or an Integer result
+  buffer move.
 
 Ball's addition and subtraction wrapper, `_sum`, uses `@always_inline`.
 ComplexBall addition calls it for both components. On Linux x86-64 with
@@ -66,19 +69,21 @@ precompilation. Ownership changes also need focused AddressSanitizer checks.
 Run numerical reference comparisons and representative benchmarks to check
 compiler changes to arithmetic and code generation.
 
-For 1.0.3, all 555 numerical cases passed on Linux x86-64 and macOS
-ARM64. The macOS run checked each result against both the Linux output
-and independent references. All 400 tests in 35 suites passed on macOS
-at `-O3` with `--Werror` and floating-point contraction disabled. The core
-suite used the source directly and the other suites used the precompiled
-package. All 71 documentation programs produced the expected output.
+For 1.0.3, Linux x86-64 and macOS ARM64 produced byte-identical results
+for all 555 numerical cases. Each platform also passed 673 comparisons
+against saved independent references. All 507 tests in 43 suites passed
+on both platforms at `-O3` and at `-O1 --sanitize=address`, with `--Werror`
+and floating-point contraction disabled. The core suite used the source
+directly and the other suites used the precompiled package. All 77
+documentation programs produced the expected output.
 
 On macOS with Apple Clang 21, Mojo 1.3.0 requests the LLVM AddressSanitizer
 symbol `__asan_version_mismatch_check_v8`. If linking fails on that symbol,
 use LLVM's matching sanitizer runtime for the instrumented builds. The
 1.0.3 checks used conda-forge's `compiler-rt23_osx-arm64` 23.1.7 in a
-separate environment and passed its Clang resource directory to `cc` with
-`-resource-dir`. All 118 focused tests passed at `-O1 --sanitize=address`.
+separate environment. The instrumented builds linked
+`libclang_rt.asan_osx_dynamic.dylib` explicitly and added its directory to
+the runtime search path.
 
 ## Repository layout
 

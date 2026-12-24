@@ -66,12 +66,10 @@ def _wide_magnitude(a: Integer) -> UInt256:
     # Four limbs from the words at once, not a storage dispatch per word.
     var small = a._inline_words()
     var limbs = Array[UInt64, 4](fill=0)
-    var target = Span(limbs).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    _load_limbs(a._words_span(small), 0, target, 4)
-    var n = UInt256(target.unsafe_offset(0)[])
+    _load_limbs(a._words_span(small), 0, Span(limbs).unsafe_ptr(), 4)
+    var n = UInt256(limbs[0])
     for i in range(1, 4):
-        n |= UInt256(target.unsafe_offset(i)[]) << UInt256(64 * i)
-    _ = limbs^
+        n |= UInt256(limbs[i]) << UInt256(64 * i)
     return n
 
 

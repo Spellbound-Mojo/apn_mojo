@@ -892,6 +892,20 @@ def test_float_product_rounding_and_sparse_significands() raises:
     assert_true(_op_flags(Float.infinity(), Float.zero(), 2).invalid())
 
 
+def test_high_product_scratch_boundaries() raises:
+    # At 2561 bits the two operands need 82 limbs together. Omitting
+    # one or two diagonals puts the workspace just above or at 80 limbs.
+    for n in [63, 256, 2497, 2560, 2561, 2688, 4096, 16384]:
+        var a = (Integer(1) << n) - 3
+        var b = (Integer(1) << n) - 77
+        var product = a * b
+        for shift in [0, 1, 63, 64, 192, 256, 257, n - 5, n + 1]:
+            var actual = a._high_product(b, shift)
+            var expected = product >> shift
+            assert_true(actual == expected or actual + 1 == expected)
+            assert_equal((-a)._high_product(b, shift), -actual)
+
+
 def test_high_product_bounds_and_certification() raises:
     var seed = UInt64(0xD1B54A32D192ED03)
     var certified = 0
