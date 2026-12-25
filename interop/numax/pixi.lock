@@ -70,7 +70,7 @@ environments:
       - conda: https://conda.modular.com/max/linux-64/mojo-compiler-1.3.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mblack-26.8.0-release.conda
       - conda: https://conda.modular.com/max/noarch/mojo-python-1.3.0-libpython_release.conda
-      - conda: https://prefix.dev/mojo-forge/linux-64/numax-0.4.0-hb0f4dca_0.conda
+      - conda: https://prefix.dev/mojo-forge/linux-64/numax-0.5.0-hb0f4dca_0.conda
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda
@@ -117,7 +117,7 @@ environments:
       - conda: https://conda.modular.com/max/osx-arm64/max-core-26.8.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-1.3.0-release.conda
       - conda: https://conda.modular.com/max/osx-arm64/mojo-compiler-1.3.0-release.conda
-      - conda: https://prefix.dev/mojo-forge/osx-arm64/numax-0.4.0-h60d57d3_0.conda
+      - conda: https://prefix.dev/mojo-forge/osx-arm64/numax-0.5.0-h60d57d3_0.conda
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -1073,23 +1073,25 @@ packages:
   run_exports: {}
   size: 59349113
   timestamp: 1797487020135
-- conda: https://prefix.dev/mojo-forge/linux-64/numax-0.4.0-hb0f4dca_0.conda
-  sha256: b48425c1a3b9fb433198cd540bb25adbcd8fe605ddb02e24b025eddfe6d6f64e
-  md5: 430e99db2ef033d8661edbaa3ad16f3d
+- conda: https://prefix.dev/mojo-forge/linux-64/numax-0.5.0-hb0f4dca_0.conda
+  sha256: dacf98db4405298e04f041080be0ab30afee8618e3bfd928b14e39656d3a3ade
+  md5: 4efb6fab1f3adfb02fa756e3045e52c6
+  attestations_sha256: 7632946782805eb323afad45eb321b6e6ef68b170f04af7f8e3ee9b7381517aa
   depends:
   - max-core ==26.8
   - mojo >=1.3.0,<2.0.0
   license: Apache-2.0 WITH LLVM-exception
   run_exports: {}
-  size: 806495
-  timestamp: 1797806541824
-- conda: https://prefix.dev/mojo-forge/osx-arm64/numax-0.4.0-h60d57d3_0.conda
-  sha256: ffb769474ebfdfe4a39deee418e799753956853f28b5012df1b6a7bef09cddc3
-  md5: 086386d5caec7391dca982f3fb289a7c
+  size: 821802
+  timestamp: 1798177980567
+- conda: https://prefix.dev/mojo-forge/osx-arm64/numax-0.5.0-h60d57d3_0.conda
+  sha256: c9fabf08cade46fa5ea33e722752e00ffc59afb9c34621e894db198ca61dcf5d
+  md5: bff5c5ca76b643271e04736ad8a4d863
+  attestations_sha256: 6f3b4dd65e40745147183eadb60c95836fd297107a40802f6658ddbe52404c0f
   depends:
   - max-core ==26.8
   - mojo >=1.3.0,<2.0.0
   license: Apache-2.0 WITH LLVM-exception
   run_exports: {}
-  size: 806471
-  timestamp: 1797807597909
+  size: 821793
+  timestamp: 1798178161729

@@ -4,8 +4,9 @@ Use `to_numax[dtype, rank]` to copy a dense APN batch to an independently
 owned [Numax](https://github.com/ehsanmok/numax) tensor. The adapter is
 optional. Only the project importing it needs Numax and MAX.
 
-From this repository, run the [adapter tests](test_numax.mojo) on Linux
-x86-64 or Apple silicon with the separate Mojo 1.3.0 and Numax 0.4.0 environment.
+The [adapter tests](test_numax.mojo) use a separate environment with
+Mojo 1.3.0 and [Numax 0.5.0](https://github.com/ehsanmok/numax/releases/tag/v0.5.0).
+Run them on Linux x86-64 or Apple silicon from the repository root.
 
 ```sh
 cd interop/numax
@@ -45,6 +46,5 @@ The adapter uses [APN's native conversion rules](../../docs/content/reference/ba
 - To export a sparse batch, call `to_dense(max_elements=limit)` first.
   Choose a limit that fits your memory budget, including the native copy.
 
-With Mojo 1.3.0, some Numax 0.4.0 operations such as tensor addition
-emit closure capture warnings in `numax/core/_drive.mojo`. These can stop
-a build using `--Werror`. The adapter tests use `--Werror` on both platforms.
+The tests compile with `--Werror` and check that Numax can add the exported
+tensor to itself after the original batch changes.

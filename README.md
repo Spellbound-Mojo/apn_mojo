@@ -161,8 +161,8 @@ pixi run --locked -e docs docs-serve
 | [Quick reference](docs/content/guides/quick-reference.md) | One-page cheat sheet of everyday calls, contexts, batches, and gotchas |
 | [Tutorials (1–9)](docs/content/tutorial/index.md) | Hands-on walkthroughs for every number type, batches, `vmap`/`lift`, errors, and JSON |
 | [Precision and accuracy](docs/content/guides/precision.md) | Choosing bit widths, avoiding cancellation, and certifying decimal digits |
-| [API reference](docs/content/reference/index.md) | Task-organized lookup for all 10 packages, core types, and functions |
-| [Example gallery](docs/content/examples/index.md) | 71 complete runnable `.mojo` programs tested by `pixi run docs-test` |
+| [API reference](docs/content/reference/index.md) | Find packages, types, and functions by task |
+| [Example gallery](docs/content/examples/index.md) | Complete `.mojo` programs verified by `pixi run --locked docs-test` |
 | [Support and limitations](docs/content/guides/status.md) | Supported platforms, family boundaries, and troubleshooting |
 | [Architecture](docs/content/architecture/overview.md) | Internal algorithms, rounding proofs, storage, and benchmarks |
 
@@ -171,7 +171,7 @@ pixi run --locked -e docs docs-serve
 ```sh
 pixi run --locked test --timeout 1500            # functional tests (one suite at a time)
 pixi run --locked test --suite ball              # run a single suite
-pixi run --locked docs-test                      # compile and verify all 71 doc examples
+pixi run --locked docs-test                      # compile and verify every documentation example
 pixi run --locked -e docs docs-check             # strict MkDocs build + link and search audit
 ```
 

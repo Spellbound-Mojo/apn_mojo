@@ -46,7 +46,7 @@ Try the interactive tour or run the test and documentation suites:
 pixi run --locked example                # Run the Integer tour
 pixi run --locked test --timeout 1500    # Functional tests (compiled one suite at a time)
 pixi run --locked test --suite ball      # Run just one suite
-pixi run --locked docs-test              # Compile and check all 71 doc examples
+pixi run --locked docs-test              # Compile and check every documentation example
 ```
 
 Run Mojo compilations one at a time to stay within memory limits (the runner

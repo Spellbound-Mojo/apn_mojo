@@ -77,11 +77,12 @@ compiler changes to arithmetic and code generation.
 
 For 1.0.3, Linux x86-64 and macOS ARM64 produced byte-identical results
 for all 555 numerical cases. Each platform also passed 673 comparisons
-against saved independent references. All 525 tests in 43 suites passed
+against saved independent references. All 530 tests in 43 suites passed
 on both platforms at `-O3` and at `-O1 --sanitize=address`, with `--Werror`
-and floating-point contraction disabled. The core suite used the source
-directly and the other suites used the precompiled package. All 77
-documentation programs produced the expected output.
+and floating-point contraction disabled. Both hosts produced identical
+`apn_mojo.mojoc` files. We ran every suite and all 77 documentation
+programs in clean Pixi environments with only the precompiled library
+installed. Each program produced the expected output.
 
 On macOS with Apple Clang 21, Mojo 1.3.0 requests the LLVM AddressSanitizer
 symbol `__asan_version_mismatch_check_v8`. If linking fails on that symbol,

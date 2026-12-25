@@ -12,6 +12,8 @@ def test_transpose_and_independent_storage() raises:
     assert_equal(a.dim[1](), 2)
     x[0, 0] = 99
     assert_equal(a.to_host(), [Float64(1), 4, 2, 5, 3, 6])
+    var doubled = a + a
+    assert_equal(doubled.to_host(), [Float64(2), 8, 4, 10, 6, 12])
     var fixed = a^.as_static[3, 2]()
     fixed.copy_from_host([Float64(10), 11, 12, 13, 14, 15])
     assert_equal(fixed.to_host()[0], Float64(10))
