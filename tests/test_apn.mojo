@@ -738,7 +738,7 @@ def test_integer_math_fixed_answers_and_boundaries() raises:
 
 def test_square_root_remainders_across_sizes() raises:
     # Every length from 100 to 700 bits, native and limb-level, and wide ones
-    # past the stack scratch (about 5800 bits) and the Karatsuba squaring
+    # past the stack scratch (16,384 bits) and the Karatsuba squaring
     # threshold: perfect squares and their neighbours, powers of two, all-ones
     # radicands (whose uncorrected root overflows) and dense values.
     # s**2 + r == a with 0 <= r <= 2 s holds for s = floor(sqrt(a)) alone.
@@ -746,7 +746,7 @@ def test_square_root_remainders_across_sizes() raises:
     var lengths = List[Int]()
     for bits in range(100, 701):
         lengths.append(bits)
-    for bits in [2000, 5759, 5761, 6000, 12345, 70001]:
+    for bits in [2000, 5759, 5761, 6000, 12345, 16383, 16384, 16385, 70001]:
         lengths.append(bits)
     for bits in lengths:
         var root = (Integer(1) << (bits // 2)) - 3
@@ -758,6 +758,32 @@ def test_square_root_remainders_across_sizes() raises:
         for value in values:
             var pair = _sqrt_rem(value)
             assert_equal(pair[0] * pair[0] + pair[1], value)
+            assert_true(pair[1].sign() >= 0 and pair[1] <= pair[0] << 1)
+
+    # Construct both extreme high remainders for odd and even root sizes.
+    # A perfect high square gives q = 0. The value just before the next
+    # square gives q = b, including the case where the trial root overflows.
+    for n in [3, 4, 5, 6, 33, 128, 129]:
+        var l = n // 2
+        var b = Integer(1) << (64 * l)
+        var limit = Integer(1) << (64 * (n - l))
+        for upper in [(limit >> 1) + 3, limit - 1]:
+            for tail in [Integer(0), b - 1, b * b - 1]:
+                var first = upper * b
+                var last = first + b - 1
+                var low = _sqrt_rem(first * first + tail)
+                assert_equal(low[0], first)
+                assert_equal(low[1], tail)
+                var value = (upper * upper + 2 * upper) * (b * b) + tail
+                var high = _sqrt_rem(value)
+                assert_equal(high[0], last)
+                assert_equal(high[1], value - last * last)
+        # Loading the shift straight into the radicand must agree with
+        # materializing it, including a shift wider than one limb.
+        var seed = (Integer(1) << (128 * n - 129)) + 7
+        for shift in [1, 63, 64, 65, 127, 128, 129]:
+            var pair = _sqrt_rem(seed, shift)
+            assert_equal(pair[0] * pair[0] + pair[1], seed << shift)
             assert_true(pair[1].sign() >= 0 and pair[1] <= pair[0] << 1)
 
 

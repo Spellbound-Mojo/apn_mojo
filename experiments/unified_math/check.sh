@@ -117,6 +117,17 @@ def main() raises:
 MOJO
 reject 'error:' 'return result.value().sine' 'buffers.sin_a' 'owner.sin_a'
 
+# The quotient becomes the square, so it must have its own storage.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._square_root import _dc_sqrt_rem
+
+def main() raises:
+    var digits = List[UInt64](length=6, fill=UInt64.max)
+    var root = List[UInt64](length=3, fill=0)
+    _ = _dc_sqrt_rem(Span(root), Span(digits), Span(root))
+MOJO
+reject 'error: aliasing values passed' "argument in '_dc_sqrt_rem' call"
+
 # Multiplying in place has its own single-span kernel.
 cat > "$out/reject.mojo" <<'MOJO'
 from apn_mojo.integer._limbs import _multiply_limb_into

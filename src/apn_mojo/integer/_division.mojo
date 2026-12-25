@@ -90,11 +90,6 @@ def _divide_into(
     return used
 
 
-@always_inline
-def _load_limbs(words: ImmSpan[UInt32, _], shift: Int, target: MutPointer[UInt64, _], limbs: Int):
-    _load_limbs(words, shift, Span(unsafe_ptr=target, length=limbs))
-
-
 def _load_limbs(words: ImmSpan[UInt32, _], shift: Int, target: MutSpan[UInt64, _]):
     """Write the low target limbs of words * 2**shift, with zero padding."""
     debug_assert(shift >= 0)
@@ -242,18 +237,6 @@ def _divide_by_limb_into[quotient: Bool, in_place: Bool = False](
             _put_word_pair(target, 2 * i, digit)
         rest = remainder
     return rest >> shift
-
-
-@always_inline
-def _divide_limbs(
-    u: MutPointer[UInt64, _], size: Int, d: ImmPointer[UInt64, _], n: Int,
-    q: MutPointer[UInt64, _],
-):
-    """Adapt three separately supplied buffers to the normalized division kernel."""
-    _divide_limbs(
-        Span(unsafe_ptr=u, length=size), Span(unsafe_ptr=d, length=n),
-        Span(unsafe_ptr=q, length=size - n),
-    )
 
 
 @always_inline

@@ -181,15 +181,20 @@ words move to a larger allocation only when there is none.
     is that of $(r' b + a_1) \gg 1$ by $s'$, a 128-by-64-bit division, and the
     dropped bit returns in the remainder.
   - Beyond, the step runs on 64-bit limbs (Zimmermann, *Karatsuba Square
-    Root*, INRIA Research Report 3805, 1999), in one
-    scratch block of $3.5n + 1$ limbs for an $n$-limb root (on the stack up to
-    $n = 45$). The radicand is shifted left by $2k$ bits so that its top limb is at
+    Root*, INRIA Research Report 3805, 1999). For an $n$-limb root, three
+    independently owned buffers hold the radicand ($2n$ limbs), root ($n$) and
+    quotient ($n$). The recursive steps reuse these buffers. Together they
+    fit in 4 KiB of stack storage through $n = 128$ (16,384 input bits).
+    Larger inputs use three heap allocations.
+    The radicand is shifted left by $2k$ bits so that its top limb is at
     least $2^{62}$. The top half's root is then $s' \ge B^h / 2$, already a
     normalized divisor for the in-place limb division, which divides by $s'$ and
-    halves the quotient: an odd quotient adds $s'$ to the remainder. $q^2$ goes to
-    limbs the division has freed. When $s'$ is all ones and $q = B^l$, the
-    uncorrected root $B^n$ overflows its limbs; the correction then adds $2B^n$ to
-    the remainder and brings the root back within them. With $4^k a = S^2 + R$
+    halves the quotient. An odd quotient adds $s'$ to the remainder. Once
+    the low root limbs are in place, $q^2$ reuses the quotient buffer.
+    Two cases skip both division and squaring. When $r'=0$, the low root
+    limbs are zero. When $r'=2s'$, the root is $(s'+1)B^l-1$, so those
+    limbs are all ones. This avoids forming a trial root that could overflow.
+    With $4^k a = S^2 + R$
     and $s_0 = S \bmod 2^k$, the root is $S \gg k$ and the remainder
     $(R + 2 S s_0 - s_0^2) / 4^k$.
 - **Roots (`iroot`)**: Degree 2 takes the square root above. Higher degrees
