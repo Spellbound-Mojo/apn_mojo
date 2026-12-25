@@ -55,7 +55,9 @@ each platform separately.
   borrowed from normalized division scratch. They also check that the
   two-buffer right shift and single-limb multiplication reject overlapping
   input and output. Use the single-buffer shift overload or
-  `_multiply_by_limb` for in-place operations.
+  `_multiply_by_limb` for in-place operations. The sine and cosine views
+  must borrow the buffers that hold their limbs, including when a caller
+  unwraps the optional result.
 
 Ball's addition and subtraction wrapper, `_sum`, uses `@always_inline`.
 ComplexBall addition calls it for both components. On Linux x86-64 with
@@ -75,7 +77,7 @@ compiler changes to arithmetic and code generation.
 
 For 1.0.3, Linux x86-64 and macOS ARM64 produced byte-identical results
 for all 555 numerical cases. Each platform also passed 673 comparisons
-against saved independent references. All 524 tests in 43 suites passed
+against saved independent references. All 525 tests in 43 suites passed
 on both platforms at `-O3` and at `-O1 --sanitize=address`, with `--Werror`
 and floating-point contraction disabled. The core suite used the source
 directly and the other suites used the precompiled package. All 77

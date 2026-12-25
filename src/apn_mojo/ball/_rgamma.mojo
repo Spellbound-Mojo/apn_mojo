@@ -37,7 +37,7 @@ from std.collections import Array
 from std.bit import count_leading_zeros
 from ..integer.value import Integer
 from ..integer._limbs import (
-    _limb_slice, _multiply_limbs, _multiply_rows, _multiply_limb_into, _add_limbs, _subtract_limbs, _compare,
+    _limb_slice, _multiply_full, _multiply_rows, _multiply_limb_into, _add_limbs, _absolute_difference,
     _BASECASE_LIMBS, _used, _add_one,
 )
 from ..float.value import Float
@@ -89,13 +89,9 @@ def _accumulate(
     var n = len(s)
     debug_assert(len(b) == n)
     if negative == b_negative:
-        _ = _add_limbs(s.unsafe_ptr(), b.unsafe_ptr(), n)
+        _ = _add_limbs(s, b, n)
         return negative
-    if _compare(s.unsafe_ptr(), b.unsafe_ptr(), n) >= 0:
-        _ = _subtract_limbs(s.unsafe_ptr(), b.unsafe_ptr(), n)
-        return negative
-    _ = _subtract_limbs[reverse=True](s.unsafe_ptr(), b.unsafe_ptr(), n)
-    return b_negative
+    return b_negative if _absolute_difference(s, b, n) else negative
 
 
 @always_inline
@@ -118,7 +114,7 @@ def _scale_down(
     var sn = max(1, _used(s) - cut)
     var from_s = _limb_slice(s, cut, cut + sn)
     if xn > _BASECASE_LIMBS:
-        _ = _multiply_limbs(from_s.unsafe_ptr(), sn, top.unsafe_ptr(), xn, product.unsafe_ptr())
+        _ = _multiply_full(from_s, sn, top, xn, product)
     else:
         _multiply_rows(from_s, top, product)
     # The limbs above cut + sn were already zero (sn came from _used).
@@ -183,7 +179,7 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
     var product = _limb_slice(Span(scratch), 0, 2 * (wn + 1))
     var scaled = _limb_slice(product, 0, wn + 1)
     # |u| at the fixed point, truncated.
-    var truncated = _fixed_from_float(u, x.unsafe_ptr(), wn, fraction)
+    var truncated = _fixed_from_float(u, x, wn, fraction)
     var low = 0
     while low < wn - 1 and x[low] == 0:
         low += 1
@@ -214,11 +210,11 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
             negative = not negative
         negative = _accumulate(s, negative, b, b_negative)
     var value_error = UInt64(8) if truncated else UInt64(5)
-    var value = _fixed_ball(s.unsafe_ptr(), wn + 1, wn, negative, 0, value_error, _Radius.power_of_two(value_tail), w)
+    var value = _fixed_ball(s, wn + 1, wn, negative, 0, value_error, _Radius.power_of_two(value_tail), w)
     var slope = Ball(Integer(0), precision=w)
     if derivative:
         var slope_error = UInt64(13) if truncated else UInt64(7)
-        slope = _fixed_ball(t.unsafe_ptr(), wn + 1, wn, slope_negative, 0, slope_error, _Radius.power_of_two(slope_tail), w)
+        slope = _fixed_ball(t, wn + 1, wn, slope_negative, 0, slope_error, _Radius.power_of_two(slope_tail), w)
     return (value^, slope^)
 
 
@@ -272,7 +268,7 @@ def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard_bits: Int =
     var q = _limb_slice(Span(slope_store), 0, n + 1)
     var prod = _limb_slice(Span(scratch), 0, n + wn + 1)
     var prod2 = _limb_slice(Span(slope_scratch), 0, n + wn + 3)
-    if _fixed_from_float(u, x.unsafe_ptr(), wn, fraction):
+    if _fixed_from_float(u, x, wn, fraction):
         return None
     # The factors' fraction: |u|, or 2**F - |u| below the integer k - 1.
     var negative = u._negative and not u.is_zero()
@@ -303,7 +299,7 @@ def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard_bits: Int =
             if qn:
                 _multiply_rows(_limb_slice(q, 0, qn), _limb_slice(f, 0, fl), prod2)
             _limb_slice(prod2, qn + fl if qn else 0, length2).fill(0)
-            var c = _add_limbs(_limb_slice(prod2, wn, len(prod2)).unsafe_ptr(), p.unsafe_ptr(), pn)
+            var c = _add_limbs(_limb_slice(prod2, wn, length2), p, pn)
             if c:
                 _ = _add_one(_limb_slice(prod2, wn + pn, length2), c)
             length2 = _used(prod2, length2)
@@ -326,10 +322,10 @@ def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard_bits: Int =
         size = _up_word(UInt64(2 * m), False, exponent + 64)
     if cut or slope_cut:
         slope_size = _up_word(UInt64(4 * m), False, exponent + 128)
-    var product = _fixed_ball(p.unsafe_ptr(), pn, 0, False, exponent, 0, size, w)
+    var product = _fixed_ball(p, pn, 0, False, exponent, 0, size, w)
     var slope = Ball(Integer(0), precision=w)
     if derivative:
-        slope = _fixed_ball(q.unsafe_ptr(), qn, 0, False, exponent, 0, slope_size, w)
+        slope = _fixed_ball(q, qn, 0, False, exponent, 0, slope_size, w)
     return (product^, slope^)
 
 

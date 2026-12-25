@@ -192,7 +192,7 @@ def test_fixed_ball_shift_rounding() raises:
                     var value = -magnitude if negative else magnitude
                     var expected = Float(value, context=context)
                     var actual = _fixed_ball(
-                        Span(limbs).unsafe_ptr(), len(limbs), 0, negative, 0, 0, _Radius.zero(), bits,
+                        Span(limbs), len(limbs), 0, negative, 0, 0, _Radius.zero(), bits,
                     )
                     assert_true(actual.midpoint() == expected)
                     assert_equal(actual.is_exact(), expected.to_rational_exact() == Rational(value))

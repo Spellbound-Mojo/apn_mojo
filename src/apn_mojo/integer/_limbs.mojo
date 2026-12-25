@@ -68,6 +68,22 @@ def _subtract_limbs[reverse: Bool = False](x: Pointer[mut=True, UInt64, _], y: P
 
 
 @always_inline
+def _add_limbs(x: MutSpan[UInt64, _], y: ImmSpan[UInt64, _], n: Int) -> UInt64:
+    var a = _limb_slice(x, 0, n)
+    var b = _limb_slice(y, 0, n)
+    return _add_limbs(a.unsafe_ptr(), b.unsafe_ptr(), n)
+
+
+@always_inline
+def _subtract_limbs[reverse: Bool = False](
+    x: MutSpan[UInt64, _], y: ImmSpan[UInt64, _], n: Int,
+) -> UInt64:
+    var a = _limb_slice(x, 0, n)
+    var b = _limb_slice(y, 0, n)
+    return _subtract_limbs[reverse](a.unsafe_ptr(), b.unsafe_ptr(), n)
+
+
+@always_inline
 def _add_one(x: MutSpan[UInt64, _], value: UInt64) -> UInt64:
     """x += value; the carry out."""
     var carry = value
@@ -189,13 +205,25 @@ def _used(limbs: ImmSpan[UInt64, _], var n: Int) -> Int:
 
 
 @always_inline
-def _compare(a: Pointer[mut=False, UInt64, _], b: Pointer[mut=False, UInt64, _], n: Int) -> Int:
+def _compare(a: ImmSpan[UInt64, _], b: ImmSpan[UInt64, _], n: Int) -> Int:
+    var left = _limb_slice(a, 0, n)
+    var right = _limb_slice(b, 0, n)
     for i in range(n - 1, -1, -1):
-        var x = a.unsafe_offset(i)[]
-        var y = b.unsafe_offset(i)[]
+        var x = left[i]
+        var y = right[i]
         if x != y:
             return -1 if x < y else 1
     return 0
+
+
+@always_inline
+def _absolute_difference(a: MutSpan[UInt64, _], b: ImmSpan[UInt64, _], n: Int) -> Bool:
+    """Replace the first n limbs of a with |a - b| and return whether a < b."""
+    if _compare(a, b, n) < 0:
+        _ = _subtract_limbs[reverse=True](a, b, n)
+        return True
+    _ = _subtract_limbs(a, b, n)
+    return False
 
 
 @always_inline
@@ -284,7 +312,7 @@ def _shift_left_limbs(x: MutSpan[UInt64, _], n: Int, shift: Int) -> Int:
 
 comptime _BASECASE_LIMBS = 16
 """Up to this many limbs in the shorter operand, a product takes rows of
-word multiply-adds on the limbs themselves, unrolled for equal sizes up to 4
+word multiply-adds on the limbs themselves, unrolled for equal sizes up to 5
 limbs: the word kernels' operand scans,
 scratch sizing and dispatch cost more than such a product."""
 
@@ -297,15 +325,17 @@ def _multiply_limbs(
     square, with square, when a and b are one operand); the length without
     leading zero limbs. result must not overlap either operand."""
     if min(an, bn) <= _BASECASE_LIMBS:
-        if an == bn and an <= 4:
+        if an == bn and an <= 5:
             if an == 1:
                 _product_rows[1](a, b, result)
             elif an == 2:
                 _product_rows[2](a, b, result)
             elif an == 3:
                 _product_rows[3](a, b, result)
-            else:
+            elif an == 4:
                 _product_rows[4](a, b, result)
+            else:
+                _product_rows[5](a, b, result)
         else:
             _multiply_rows(
                 Span(unsafe_ptr=a, length=an), Span(unsafe_ptr=b, length=bn),
@@ -320,6 +350,18 @@ def _multiply_limbs(
         _product_scratch_size(2 * an, 2 * bn, square),
     )
     return (words + 1) // 2
+
+
+@always_inline
+def _multiply_full(
+    a: ImmSpan[UInt64, _], an: Int, b: ImmSpan[UInt64, _], bn: Int,
+    result: MutSpan[UInt64, _], *, square: Bool = False,
+) raises -> Int:
+    """Multiply active prefixes, allowing leading zero limbs in either input."""
+    var left = _limb_slice(a, 0, an)
+    var right = _limb_slice(b, 0, bn)
+    var output = _limb_slice(result, 0, an + bn)
+    return _multiply_limbs(left.unsafe_ptr(), an, right.unsafe_ptr(), bn, output.unsafe_ptr(), square)
 
 
 @always_inline

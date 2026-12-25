@@ -7,8 +7,7 @@ arbitrary-precision dot product and matrix multiplication", ARITH 26, 2019).
 from std.collections import Array
 from ..float.context import FloatFormat
 from ..float.value import Float
-from ..integer._division import _load_limbs
-from ..integer._limbs import _limb_slice, _add_one, _subtract_limbs, _compare, _multiply_limbs
+from ..integer._limbs import _limb_slice, _add_one, _absolute_difference, _multiply_limbs
 from .value import Ball, _FINITE
 from ._arithmetic import _plain, _ball_product_radius, _ball_sum, _ball_product
 from ._medium import _fixed_ball, _fixed_from_float
@@ -20,11 +19,19 @@ comptime _MAX_BITS = 64 * _INPUT_LIMBS
 comptime _DOT_LIMBS = 2 * _INPUT_LIMBS + 2  # full product, guard, carry
 
 
-def _load(x: Float, target: Pointer[mut=True, UInt64, _]) -> Int:
-    var n = (x.precision() + 63) >> 6
+@always_inline
+def _load(x: Float, target: MutSpan[UInt64, _]) -> ImmSpan[UInt64, origin_of(target.origin)]:
     var small = x._significand._inline_words()
-    _load_limbs(x._significand._words_span(small), 0, target, n)
-    return n
+    var words = x._significand._words_span(small)
+    # The significand is normalized and unshifted. Pack complete pairs,
+    # then zero-extend a single remaining word.
+    var out_limbs = _limb_slice(target, 0, (len(words) + 1) >> 1)
+    var pairs = len(words) // 2
+    for i in range(pairs):
+        out_limbs[i] = UInt64(words[2 * i]) | (UInt64(words[2 * i + 1]) << 32)
+    if len(words) & 1:
+        out_limbs[pairs] = UInt64(words[2 * pairs])
+    return out_limbs.as_imm()
 
 
 def _dot_place(
@@ -44,12 +51,9 @@ def _dot_place(
         product[1] = UInt64(value >> 64)
         n = 1 + Int(product[1] != 0)
     else:
-        var inputs = Array[UInt64, 2 * _INPUT_LIMBS](uninitialized=True)
-        var a = Span(inputs).unsafe_ptr()
-        var b = a.unsafe_offset(_INPUT_LIMBS)
-        var an = _load(x, a)
-        var bn = _load(y, b)
-        n = _multiply_limbs(a, an, b, bn, Span(product).unsafe_ptr())
+        var left = Array[UInt64, _INPUT_LIMBS](uninitialized=True)
+        var right = Array[UInt64, _INPUT_LIMBS](uninitialized=True)
+        n = _multiply_limbs(_load(x, Span(left)), _load(y, Span(right)), Span(product))
 
     # Align and add in one pass. Even below the unit, high bits of a
     # shifted limb pass into the next limb. Only discarded low bits count.
@@ -114,16 +118,12 @@ def _ball_dot(initial: Ball, xs: List[Ball], ys: List[Ball], bits: Int) raises -
     ref m = initial._midpoint
     if m._kind == 1:
         var target = negative if m._negative else positive
-        lost += UInt64(m._exponent <= unit or _fixed_from_float(m, target.unsafe_ptr(), limbs, -unit))
+        lost += UInt64(m._exponent <= unit or _fixed_from_float(m, target, limbs, -unit))
     for i in range(len(xs)):
         ref x = xs[i]._midpoint
         ref y = ys[i]._midpoint
         var target = negative if x._negative != y._negative else positive
         lost += _dot_place(x, y, unit, target)
         radius = radius.add(_ball_product_radius(xs[i], ys[i]))
-    var sign = _compare(positive.unsafe_ptr(), negative.unsafe_ptr(), limbs) < 0
-    if sign:
-        _ = _subtract_limbs(negative.unsafe_ptr(), positive.unsafe_ptr(), limbs)
-    else:
-        _ = _subtract_limbs(positive.unsafe_ptr(), negative.unsafe_ptr(), limbs)
-    return _fixed_ball((negative if sign else positive).unsafe_ptr(), limbs, 0, sign, unit, lost, radius, bits)
+    var sign = _absolute_difference(positive, negative, limbs)
+    return _fixed_ball(positive, limbs, 0, sign, unit, lost, radius, bits)

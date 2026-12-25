@@ -97,7 +97,7 @@ def _table_bits(table: StaticString, bits: Int) raises -> Integer:
     """The top `bits <= 4608` bits of a constant's table: `floor(f 2**bits)`."""
     var count = (bits + 63) // 64
     var limbs = Array[UInt64, _LONG_LIMBS](uninitialized=True)
-    var p = Span(limbs).unsafe_ptr()
+    var p = Span(limbs)
     _read_limbs(table, 0, _LONG_LIMBS, count, p)
     return _limbs_integer(p, count, False) >> (64 * count - bits)
 

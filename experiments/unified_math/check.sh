@@ -99,6 +99,24 @@ MOJO
     reject 'error: aliasing values passed' "argument in '_power_limbs' call"
 done
 
+# A sine view must borrow the actual buffer, even after unwrapping it.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo import Float
+from apn_mojo.ball._medium import _TrigBuffers, _sin_cos_fixed
+
+def escape(owner: _TrigBuffers) raises -> ImmSpan[
+    UInt64, origin_of(owner.sin_a, owner.sin_b, owner.cos_a, owner.cos_b)
+]:
+    var buffers = _TrigBuffers()
+    var result = _sin_cos_fixed(Float(1), 61, 1, buffers)
+    return result.value().sine
+
+def main() raises:
+    var owner = _TrigBuffers()
+    print(escape(owner)[0])
+MOJO
+reject 'error:' 'return result.value().sine' 'buffers.sin_a' 'owner.sin_a'
+
 # Multiplying in place has its own single-span kernel.
 cat > "$out/reject.mojo" <<'MOJO'
 from apn_mojo.integer._limbs import _multiply_limb_into

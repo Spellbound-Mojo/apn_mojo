@@ -210,11 +210,8 @@ def test_constant_tables() raises:
 def _entry_top(table: StaticString, entry: Int, limbs: Int) raises -> Integer:
     """An entry's top two limbs: `floor(f 2**128)`."""
     var a = Array[UInt64, 2](uninitialized=True)
-    var p = Span(a).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    _read_limbs(table, entry, limbs, 2, p)
-    var value = (Integer(p.unsafe_offset(1)[]) << 64) + Integer(p.unsafe_offset(0)[])
-    _ = a^
-    return value^
+    _read_limbs(table, entry, limbs, 2, Span(a))
+    return (Integer(a[1]) << 64) + Integer(a[0])
 
 
 def _near(entry: Integer, value: _Fix) raises -> Bool:

@@ -78,9 +78,9 @@ def _evaluate(name: String, fields: List[String], context: ArithmeticContext) ra
     return _gammainc_rounded(_input(fields, 4), _input(fields, 8), name == "gammaincc", context)
 
 
-def test_fixed_series_division_in_both_term_buffers() raises:
-    # Each multi-limb product switches buffers. The equal lower factor
-    # cancels it, leaving the first three terms of exp(1) exactly.
+def test_fixed_series_term_storage() raises:
+    # Each multi-limb product returns to the term buffer before division.
+    # An equal lower factor cancels it, leaving three terms of exp(1).
     var factor = Ball((Integer(1) << 80) + 1, precision=128)
     var params: List[Ball] = [factor]
     var result = _fixed_terms(params, params, Ball(1), 3, 128, 0.0, 2.0, 8)
@@ -91,6 +91,14 @@ def test_fixed_series_division_in_both_term_buffers() raises:
     # term even when all the factors cancel. Fall back before writing it.
     var many = List[Ball](length=12, fill=factor)
     assert_false(Bool(_fixed_terms(many, many, Ball(1), 3, 128, 0.0, 2.0, 8)))
+    # A long factor list can outgrow the inline storage while still
+    # fitting the arithmetic budget. Beyond the budget, fall back.
+    var ones = List[Ball](length=430, fill=Ball(1))
+    var single = _fixed_terms(ones, ones, Ball(1), 1, 128, 0.0, 0.0, 8)
+    assert_true(Bool(single))
+    assert_true(_contains(single.value()[0], Float(1)))
+    var over = List[Ball](length=1100, fill=Ball(1))
+    assert_false(Bool(_fixed_terms(over, over, Ball(1), 1, 128, 0.0, 0.0, 8)))
 
 
 def test_correct_rounding() raises:
