@@ -99,6 +99,30 @@ MOJO
     reject 'error: aliasing values passed' "argument in '_power_limbs' call"
 done
 
+# An in-place shift must use the single-buffer overload.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._limbs import _shift_right_limbs
+
+def main():
+    var words: List[UInt64] = [3, 1]
+    _shift_right_limbs(Span(words), 1, Span(words))
+MOJO
+reject 'error: aliasing values passed' "argument in '_shift_right_limbs' call"
+
+# Replacing the limb buffer's heap invalidates the first view.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._limbs import _LimbBuffer
+
+def main():
+    var space = _LimbBuffer[4]()
+    var first = space.allocate(12)
+    first[0] = 1
+    var second = space.allocate(24)
+    second[0] = 2
+    print(first[0], second[0])
+MOJO
+reject 'error: use of invalidated interior reference' 'space.heap["element"]'
+
 # Compile these independently. One failed specialization can otherwise
 # prevent all later calls in the same file from being checked.
 sparse_reject() {

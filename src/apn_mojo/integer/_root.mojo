@@ -23,8 +23,8 @@ from .value import Integer
 from ._division import _load_limbs, _store_words
 from ._square_root import _wide_magnitude
 from ._limbs import (
-    _add_one, _compare_used, _divide_normalized, _multiply_by_limb, _multiply_limbs, _power_limbs,
-    _shift_left_limbs, _shift_right_limbs, _subtract_limbs, _subtract_one, _used,
+    _LimbBuffer, _add_one, _compare_used, _divide_normalized, _multiply_by_limb, _multiply_limbs,
+    _power_limbs, _shift_left_limbs, _shift_right_limbs, _subtract_limbs, _subtract_one, _used,
 )
 
 comptime _ESTIMATE_SHIFT_LIMIT = 960
@@ -46,25 +46,6 @@ comptime _MAX_LEVELS = 64
 
 comptime _STACK_INPUT = 64
 """Radicands up to 4,096 bits fit all root buffers on the stack."""
-
-
-struct _RootBuffer[capacity: Int]:
-    """Independently owned scratch with a stack fast path."""
-
-    var local: Array[UInt64, Self.capacity]
-    var heap: List[UInt64]
-
-    @always_inline
-    def __init__(out self):
-        self.local = Array[UInt64, Self.capacity](uninitialized=True)
-        self.heap = List[UInt64]()
-
-    @always_inline
-    def allocate(mut self, size: Int) -> MutSpan[UInt64, origin_of(self.local, self.heap[0])]:
-        if size <= Self.capacity:
-            return Span(self.local)[:size]
-        self.heap = List[UInt64](unsafe_uninit_length=size)
-        return Span(self.heap)
 
 
 def _schedule(xnb: Int, k: Int, mut sizes: Array[Int, _MAX_LEVELS]) -> Int:
@@ -322,7 +303,7 @@ def _certify(
     var work_start = denom_size + len(digits) + 1
     var prefix = division[work_start:]
     if shift:
-        _shift_right_limbs(digits.unsafe_ptr(), len(digits), shift, prefix.unsafe_ptr(), pn)
+        _shift_right_limbs(digits, shift, prefix[:pn])
     var p = prefix.as_imm() if shift else digits
     var derivative = division[:denom_size]
     var rest = division[denom_size:work_start]
@@ -428,11 +409,11 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
     comptime max_division = max_big + 1 + _STACK_INPUT + 1 + 2 * (_STACK_INPUT + 2)
     # Inputs, root and the two power outputs need distinct origins.
     # The three ranges inside division are always borrowed together.
-    var input_space = _RootBuffer[_STACK_INPUT]()
-    var root_space = _RootBuffer[(_STACK_INPUT + 2) // 3 + 2]()
-    var other_space = _RootBuffer[max_big]()
-    var product_space = _RootBuffer[max_big]()
-    var division_space = _RootBuffer[max_division]()
+    var input_space = _LimbBuffer[_STACK_INPUT]()
+    var root_space = _LimbBuffer[(_STACK_INPUT + 2) // 3 + 2]()
+    var other_space = _LimbBuffer[max_big]()
+    var product_space = _LimbBuffer[max_big]()
+    var division_space = _LimbBuffer[max_division]()
     var digits = input_space.allocate(un)
     var root_digits = root_space.allocate(max(rootn + 2, 4))
     var other = other_space.allocate(big)
@@ -440,8 +421,6 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
     var division = division_space.allocate(work_start + 2 * (wide + 1))
     var dividend = division[denom_size:work_start]
     var derivative = division[:denom_size]
-    var u = digits.unsafe_ptr()
-    var s = root_digits.unsafe_ptr()
     var w = derivative.unsafe_ptr()
     var small = magnitude._inline_words()
     _load_limbs(magnitude._words_span(small), 0, digits)
@@ -457,7 +436,7 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         # The prefix fits 256 bits. The full input is larger, so at
         # least one level follows this native seed.
         var p = division[work_start:work_start + 4]
-        _shift_right_limbs(u, un, k * t, p.unsafe_ptr(), 4)
+        _shift_right_limbs(digits, k * t, p)
         var prefix = UInt256(0)
         comptime for i in range(4):
             prefix |= UInt256(p[i]) << UInt256(64 * i)
@@ -476,21 +455,20 @@ def _integer_root(magnitude: Integer, degree: Int) raises -> Tuple[Integer, Bool
         # current prefix.
         var b = sizes[level - 1] - sizes[level]
         var bn = (b + 63) // 64
-        # A nonzero remainder fills at least bn limbs after the shift.
-        # A zero remainder leaves old dividend data to clear explicitly.
         var nn = bn
+        var high = UInt64(0)
         if rn:
-            nn = _shift_left_limbs(dividend.unsafe_ptr(), rn, b)
-        else:
-            dividend[:bn].fill(0)
-        _shift_right_limbs(u, un, k * t - b, other.unsafe_ptr(), bn)
+            nn = _shift_left_limbs(dividend, rn, b)
+            high = dividend[bn - 1]
+        # Only the last incoming limb can overlap the shifted remainder.
+        _shift_right_limbs(digits, k * t - b, dividend[:bn])
         if b & 63:
-            other[bn - 1] &= (UInt64(1) << UInt64(b & 63)) - 1
-        for i in range(bn):
-            dividend[i] |= other[i]
-        nn = _used(dividend[:nn])
+            dividend[bn - 1] &= (UInt64(1) << UInt64(b & 63)) - 1
+            dividend[bn - 1] |= high
+        if not rn:
+            nn = _used(dividend, nn)
         # The next b root bits: the quotient by k s**(k - 1), below 2**b.
-        sn = _shift_left_limbs(s, sn, b)
+        sn = _shift_left_limbs(root_digits, sn, b)
         if _compare_used(dividend.unsafe_ptr(), nn, w, wn) >= 0:
             var numerator = ContiguousSlice(denom_size, denom_size + nn, None)
             var denominator = ContiguousSlice(0, wn, None)

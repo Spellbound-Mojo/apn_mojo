@@ -1,10 +1,30 @@
 """Arithmetic on little-endian 64-bit limbs for integer and fixed-point
-kernels. Callers own the buffers. Nothing here allocates."""
+kernels. Callers own all scratch storage."""
 
+from std.collections import Array
 from std.bit import count_leading_zeros, pop_count
 from std.builtin.builtin_slice import ContiguousSlice
 from ._division import _divide_ranges, _divide_by_limb_in_place
 from ._multiplication import _multiply_with_scratch, _product_scratch_size
+
+
+struct _LimbBuffer[capacity: Int]:
+    """Independently owned scratch with a stack fast path."""
+
+    var local: Array[UInt64, Self.capacity]
+    var heap: List[UInt64]
+
+    @always_inline
+    def __init__(out self):
+        self.local = Array[UInt64, Self.capacity](uninitialized=True)
+        self.heap = List[UInt64]()
+
+    @always_inline
+    def allocate(mut self, size: Int) -> MutSpan[UInt64, origin_of(self.local, self.heap[0])]:
+        if size <= Self.capacity:
+            return Span(self.local)[:size]
+        self.heap = List[UInt64](unsafe_uninit_length=size)
+        return Span(self.heap)
 
 
 @always_inline
@@ -172,41 +192,64 @@ def _multiply_by_limb(x: Pointer[mut=True, UInt64, _], n: Int, factor: UInt64) -
     return carry
 
 
-def _shift_right_limbs(
-    source: Pointer[mut=False, UInt64, _], n: Int, shift: Int, target: Pointer[mut=True, UInt64, _], m: Int,
-):
-    """target[0, m) = source[0, n) >> shift, zero past the source's end."""
+@always_inline
+def _right_limb(source: ImmSpan[UInt64, _], index: Int, bits: UInt64) -> UInt64:
+    """One word of the right shift, reading zeros beyond the source."""
+    if index >= len(source):
+        return 0
+    var word = source[index]
+    if bits:
+        word >>= bits
+        if index + 1 < len(source):
+            word |= source[index + 1] << (64 - bits)
+    return word
+
+
+@always_inline
+def _shift_right_limbs(source: ImmSpan[UInt64, _], shift: Int, target: MutSpan[UInt64, _]):
+    """Write the low len(target) limbs of source >> shift, zero padding as needed."""
+    debug_assert(shift >= 0)
     var whole = shift >> 6
     var bits = UInt64(shift & 63)
-    for i in range(m):
-        var j = i + whole
-        var limb = source.unsafe_offset(j)[] if j < n else 0
-        if bits:
-            var above = source.unsafe_offset(j + 1)[] if j + 1 < n else 0
-            limb = (limb >> bits) | (above << (64 - bits))
-        target.unsafe_offset(i)[] = limb
+    for i in range(len(target)):
+        target[i] = _right_limb(source, i + whole, bits)
 
 
-def _shift_left_limbs(x: Pointer[mut=True, UInt64, _], n: Int, shift: Int) -> Int:
-    """x[0, n) <<= shift in place, x having room for n + shift / 64 + 1
-    limbs; the new length without leading zero limbs."""
+@always_inline
+def _shift_right_limbs(x: MutSpan[UInt64, _], shift: Int):
+    """Shift in place, reading each word before it can be overwritten."""
+    debug_assert(shift >= 0)
+    var whole = shift >> 6
+    var bits = UInt64(shift & 63)
+    for i in range(len(x)):
+        x[i] = _right_limb(x, i + whole, bits)
+
+
+@always_inline
+def _shift_left_limbs(x: MutSpan[UInt64, _], n: Int, shift: Int) -> Int:
+    """Shift x[:n] in place and return the normalized length.
+
+    A nonempty input needs n + ceil(shift / 64) slots, including any
+    zero carry. Traverse high to low so the lower input stays intact.
+    """
+    debug_assert(0 <= n <= len(x) and shift >= 0)
     if not n:
         return 0
     var whole = shift >> 6
     var bits = UInt64(shift & 63)
-    var top = n + whole
+    var top = n + whole + Int(bits != 0)
+    var output = x[:top]
     if bits:
-        x.unsafe_offset(top)[] = x.unsafe_offset(n - 1)[] >> (64 - bits)
+        output[n + whole] = output[n - 1] >> (64 - bits)
         for i in range(n - 1, 0, -1):
-            x.unsafe_offset(i + whole)[] = (x.unsafe_offset(i)[] << bits) | (x.unsafe_offset(i - 1)[] >> (64 - bits))
-        x.unsafe_offset(whole)[] = x.unsafe_offset(0)[] << bits
-        top += 1
-    else:
+            output[i + whole] = (output[i] << bits) | (output[i - 1] >> (64 - bits))
+        output[whole] = output[0] << bits
+    elif whole:
         for i in range(n - 1, -1, -1):
-            x.unsafe_offset(i + whole)[] = x.unsafe_offset(i)[]
-    for i in range(whole):
-        x.unsafe_offset(i)[] = 0
-    return _used(x, top)
+            output[i + whole] = output[i]
+    if whole:
+        output[:whole].fill(0)
+    return _used(output)
 
 
 comptime _BASECASE_LIMBS = 16

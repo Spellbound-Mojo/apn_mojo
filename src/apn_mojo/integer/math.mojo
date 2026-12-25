@@ -5,9 +5,8 @@ from ..common._stable_hash import _StableHash
 from ..rational.value import Rational
 from .number_theory import isqrt
 from std.bit import count_leading_zeros, pop_count
-from std.collections import Array
 from ._division import _store_words
-from ._limbs import _multiply_by_limb, _multiply_limbs, _shift_left_limbs
+from ._limbs import _LimbBuffer, _multiply_by_limb, _multiply_limbs, _shift_left_limbs
 from ._limits import _MAX_RESULT_BITS
 from ._root import _integer_root
 
@@ -61,30 +60,52 @@ def _math_count(value: Integer, limit: Int, operation: String) raises -> Int:
     return Int(value)
 
 
-comptime _CHAIN_LIMBS = 96
-"""Products of fewer limbs multiply into one accumulator a limb at a time; a
-balanced split costs as many limb products below Karatsuba's threshold (48
-limbs a side), plus a call each. Longer ones split in halves, so that the
-products past that threshold meet at the top."""
+comptime _CHAIN_LIMBS = 48
+"""Maximum number of packed factors multiplied into one accumulator.
+Larger groups split in halves so the longer products use the row and
+Karatsuba kernels. Recheck the crossover if packing changes."""
 
-comptime _FACTORIAL_STACK_LIMBS = 1024
-"""Scratch limbs on the stack: odd parts of factorials up to about 1,500!."""
+comptime _FACTORIAL_STACK_LIMBS = 512
+"""Stack capacity of each of the two alternating factor buffers."""
+
+comptime _MAX_FACTORIAL_ARGUMENT = Int.max // 8 - 64
+"""Leave room in a UInt64 buffer for one slot per factor plus partial
+groups and a carry. Larger n already exceed the result bit limit even
+for n!!, with at least floor(n / 4) factors of 58 bits or more."""
 
 
-def _odd_words(n: Int, every_level: Bool, words: Pointer[mut=True, UInt64, _]) -> Int:
-    """Store in words the odd numbers 3, 5, ... up to n (with every_level, then
-    up to n / 2, n / 4 and so on), packed into words of at most 64 bits;
-    return their count. In a level whose terms have at most b bits, any
-    64 / b of them fit a word, so words fill in groups of that many with no
-    comparison; checking each product against a bound instead cost 11
-    instructions a term. The words' multiplications do not wait on one
-    another."""
+def _odd_words(n: Int, every_level: Bool, words: MutSpan[UInt64, _]) -> Int:
+    """Pack odd factors from 3 through n, then through n // 2 and so on
+    if every_level is set. Return the number of packed words. For terms
+    with at most b bits, groups of floor(64 / b) need no overflow test."""
     var count = 0
     var top = n
     while top >= 3:
+        # All remaining levels form the odd part of top!. Reuse the
+        # small factorial table and leave its powers of two to the caller.
+        if every_level and top <= 20:
+            var tail = _table_value[32, _SMALL_FACTORIALS](top)
+            words[count] = tail >> UInt64(top - Int(pop_count(UInt64(top))))
+            return count + 1
         var group = 64 // (64 - Int(count_leading_zeros(UInt64(top))))
         var last = UInt64(top)
         var term = UInt64(3)
+        # 33!! packs the first sixteen odd factors into one word.
+        if top >= 33:
+            words[count] = _SMALL_DOUBLE_FACTORIALS[33]
+            count += 1
+            term = 35
+        # Eight odd factors below 256 always fit in a word. Form
+        # the same initial groups at compile time for every large level.
+        if top >= 241:
+            var prefix = words[count:count + 13]
+            comptime for i in range(13):
+                var packed = UInt64(1)
+                comptime for j in range(8):
+                    packed *= UInt64(35 + 16 * i + 2 * j)
+                prefix[i] = packed
+            count += 13
+            term = 243
         while term <= last:
             var word = term
             var end = min(term + UInt64(2 * (group - 1)), last)
@@ -92,7 +113,7 @@ def _odd_words(n: Int, every_level: Bool, words: Pointer[mut=True, UInt64, _]) -
             while term <= end:
                 word *= term
                 term += 2
-            words.unsafe_offset(count)[] = word
+            words[count] = word
             count += 1
         if not every_level:
             break
@@ -100,29 +121,41 @@ def _odd_words(n: Int, every_level: Bool, words: Pointer[mut=True, UInt64, _]) -
     return count
 
 
+@always_inline
+def _factor_chain(words: MutSpan[UInt64, _], spare: MutSpan[UInt64, _], into_spare: Bool) -> Int:
+    """Multiply a leaf in place or into the other buffer."""
+    var product = spare if into_spare else words
+    product[0] = words[0]
+    var n = 1
+    for i in range(1, len(words)):
+        # The first i factors occupy at most i limbs. Read the next
+        # factor before the carry can overwrite it in the same buffer.
+        var factor = words[i]
+        var carry = _multiply_by_limb(product.unsafe_ptr(), n, factor)
+        if carry:
+            product[n] = carry
+            n += 1
+    return n
+
+
 def _limb_product(
-    words: Pointer[mut=True, UInt64, _], k: Int, product: Pointer[mut=True, UInt64, _],
-    work: Pointer[mut=True, UInt64, _],
+    words: MutSpan[UInt64, _], spare: MutSpan[UInt64, _], into_spare: Bool,
 ) raises -> Int:
-    """product = words[0] words[1] ... words[k - 1], for k >= 1 nonzero words:
-    product has room for k limbs, work for 2 k plus the recursion's depth.
-    Returns the product's length."""
-    if k <= _CHAIN_LIMBS:
-        product.unsafe_offset(0)[] = words.unsafe_offset(0)[]
-        var n = 1
-        for i in range(1, k):
-            var carry = _multiply_by_limb(product, n, words.unsafe_offset(i)[])
-            if carry:
-                product.unsafe_offset(n)[] = carry
-                n += 1
-        return n
-    # The halves' products go to work[0, k); their own scratch follows, in
-    # disjoint slices of one block.
-    var half = k // 2
-    var block = work.unsafe_origin_cast[MutUntrackedOrigin]()
-    var left = _limb_product(words, half, block, block.unsafe_offset(k))
-    var right = _limb_product(words.unsafe_offset(half), k - half, block.unsafe_offset(half), block.unsafe_offset(k))
-    return _multiply_limbs(block, left, block.unsafe_offset(half), right, product)
+    """Multiply nonzero words into the selected buffer and return the used length.
+
+    Each half has at most one limb per factor. Children write to the
+    opposite buffer so neither input overlaps the multiplication result.
+    """
+    var count = len(words)
+    debug_assert(0 < count <= len(spare))
+    if count <= _CHAIN_LIMBS:
+        return _factor_chain(words, spare, into_spare)
+    var half = count // 2
+    var left = _limb_product(words[:half], spare[:half], not into_spare)
+    var right = _limb_product(words[half:], spare[half:], not into_spare)
+    if into_spare:
+        return _multiply_limbs(words[:left], words[half:half + right], spare)
+    return _multiply_limbs(spare[:left], spare[half:half + right], words)
 
 
 def _odd_product(n: Int, every_level: Bool, shift: Int) raises -> Integer:
@@ -130,43 +163,33 @@ def _odd_product(n: Int, every_level: Bool, shift: Int) raises -> Integer:
     every_level, of those up to n, n / 2, n / 4 and so on: the odd part of n!,
     whose odd numbers j come in once for each a with j 2**a <= n.
 
-    The odd numbers pack into words, which multiply on limbs in one scratch
-    block with one
-    allocation for the result. A level whose terms have b bits packs at least
-    64 / b - 1 of them a word, so the words number at most
-    n log2(n) / (64 - log2(n)), plus one partial word a level."""
+    Fewer than n odd terms across all levels pack at least floor(64 / bits)
+    to a word, except for one partial word per level. The product tree
+    alternates between two buffers."""
     var bits = 64 - Int(count_leading_zeros(UInt64(n)))
     var levels = bits if every_level else 1
-    # For n below 2**16 a constant divisor, which compiles to a multiplication.
-    var full = n * bits // 48 if bits <= 16 else n * bits // (64 - bits)
-    var capacity = full + levels + 6
-    var limbs = capacity + (capacity + 1) + (2 * capacity + 64)
-    var stack = Array[UInt64, _FACTORIAL_STACK_LIMBS](uninitialized=True)
-    var heap = List[UInt64]()
-    var scratch: Pointer[UInt64, MutUntrackedOrigin]
-    if limbs <= _FACTORIAL_STACK_LIMBS:
-        scratch = Span(stack).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    else:
-        heap = List[UInt64](unsafe_uninit_length=limbs)
-        scratch = heap.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var words = scratch
-    var product = words.unsafe_offset(capacity)
-    var work = product.unsafe_offset(capacity + 1)
+    # For bits <= 16, floor(64 / bits) >= 48 / bits. Use a constant
+    # divisor there and avoid forming n * bits for large arguments.
+    var full = n * bits // 48 if bits <= 16 else n // (64 // bits)
+    var capacity = full + levels
+    var factors = _LimbBuffer[_FACTORIAL_STACK_LIMBS]()
+    var result = _LimbBuffer[_FACTORIAL_STACK_LIMBS]()
+    var words = factors.allocate(capacity)
+    # The table handles all small inputs, so at least one odd factor remains.
     var count = _odd_words(n, every_level, words)
-    var used = 1
-    if count:
-        used = _limb_product(words, count, product, work)
+    # Reserve one extra limb for a possible carry from the final shift.
+    var product = result.allocate(count + 1)
+    var used: Int
+    if count <= _CHAIN_LIMBS:
+        used = _factor_chain(words[:count], product, True)
     else:
-        product.unsafe_offset(0)[] = 1
+        used = _limb_product(words[:count], product[:count], True)
     used = _shift_left_limbs(product, used, shift & 63)
     var whole = shift >> 6
     var owner = Integer._Shared.uninitialized(2 * (used + whole), False)
-    var target = owner[].words.unsafe_ptr()
-    for i in range(2 * whole):
-        target.unsafe_offset(i)[] = 0
-    var stored = _store_words(product, used, 0, target.unsafe_offset(2 * whole))
-    _ = heap^
-    _ = stack^
+    var target = owner[].words.span()
+    target[:2 * whole].fill(0)
+    var stored = _store_words(product[:used], 0, target[2 * whole:])
     return Integer._from_product[False](owner^, 2 * whole + stored)
 
 
@@ -184,7 +207,7 @@ def factorial(n: Integer) raises -> Integer:
     """
     if n._negative():
         raise Error("Cannot compute factorial: use a nonnegative integer n.")
-    var count = _math_count(n, _MAX_RESULT_BITS, "factorial")
+    var count = _math_count(n, _MAX_FACTORIAL_ARGUMENT, "factorial")
     if count <= 20:
         return Integer(Int64(_table_value[32, _SMALL_FACTORIALS](count)))
     # n! is its odd part times 2**(n - popcount(n)).
@@ -208,7 +231,7 @@ def factorial2(n: Integer) raises -> Integer:
         raise Error(
             "Cannot compute factorial2: use a nonnegative integer n."
         )
-    var value = _math_count(n, 2 * _MAX_RESULT_BITS + 1, "factorial2")
+    var value = _math_count(n, _MAX_FACTORIAL_ARGUMENT, "factorial2")
     if value <= 33:
         return Integer(Int64(_table_value[64, _SMALL_DOUBLE_FACTORIALS](value)))
     if value % 2:

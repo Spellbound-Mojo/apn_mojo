@@ -52,7 +52,9 @@ each platform separately.
   `experiments/unified_math/check.sh` also check that Mojo rejects stale
   borrows after a list append, a scalar replacement or an Integer result
   buffer move. These checks cover both the quotient and the remainder
-  borrowed from normalized division scratch.
+  borrowed from normalized division scratch. They also check that the
+  two-buffer right shift rejects overlapping input and output. Use the
+  single-buffer overload for an in-place right shift.
 
 Ball's addition and subtraction wrapper, `_sum`, uses `@always_inline`.
 ComplexBall addition calls it for both components. On Linux x86-64 with
@@ -72,7 +74,7 @@ compiler changes to arithmetic and code generation.
 
 For 1.0.3, Linux x86-64 and macOS ARM64 produced byte-identical results
 for all 555 numerical cases. Each platform also passed 673 comparisons
-against saved independent references. All 522 tests in 43 suites passed
+against saved independent references. All 524 tests in 43 suites passed
 on both platforms at `-O3` and at `-O1 --sanitize=address`, with `--Werror`
 and floating-point contraction disabled. The core suite used the source
 directly and the other suites used the precompiled package. All 77

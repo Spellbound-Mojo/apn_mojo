@@ -6,7 +6,7 @@ from std.sys import size_of
 from std.builtin.builtin_slice import ContiguousSlice, StridedSlice
 from apn_mojo.common._memory import _MemoryCensus
 from apn_mojo.integer._division import _load_limbs
-from apn_mojo.integer._limbs import _divide_normalized, _power_limbs
+from apn_mojo.integer._limbs import _divide_normalized, _power_limbs, _shift_left_limbs, _shift_right_limbs
 from apn_mojo.integer._multiplication import _multiply_into, _product_scratch_size, _high_product_into
 from apn_mojo.float._multiplication import _try_high_product
 from apn_mojo.float._multiplication import _binary_product
@@ -433,6 +433,42 @@ def _limb_value(limbs: ImmSpan[UInt64, _]) raises -> Integer:
     return value^
 
 
+def test_bounded_limb_shifts() raises:
+    # Prefixes include empty, all-zero, full and unnormalized inputs.
+    var words: List[UInt64] = [0, UInt64.max, 0x123456789ABCDEF, 0, 1]
+    var sentinel = UInt64(0xD00DCAFEDEADBEEF)
+    for n in range(len(words) + 1):
+        var source = Span(words)[:n].as_imm()
+        var value = _limb_value(source)
+        for shift in [0, 1, 31, 32, 63, 64, 65, 127, 128, 191, 320, 385]:
+            var size = n + (shift + 63) // 64 if n else 0
+            var left = List[UInt64](length=size + 2, fill=sentinel)
+            var active = Span(left)[1:size + 1]
+            for i in range(n):
+                active[i] = source[i]
+            var used = _shift_left_limbs(active, n, shift)
+            var expected = value << shift
+            assert_equal(used, (expected.magnitude_bit_length() + 63) // 64)
+            assert_equal(_limb_value(active), expected)
+            assert_equal(left[0], sentinel)
+            assert_equal(left[size + 1], sentinel)
+
+            var right = value >> shift
+            for width in [0, 1, n, n + 2]:
+                var output = List[UInt64](length=width + 2, fill=sentinel)
+                var target = Span(output)[1:width + 1]
+                _shift_right_limbs(source, shift, target)
+                assert_equal(_limb_value(target), right & ((Integer(1) << (64 * width)) - 1))
+                if width == n:
+                    for i in range(n):
+                        target[i] = source[i]
+                    _shift_right_limbs(target, shift)
+                    assert_equal(_limb_value(target), right)
+                assert_equal(output[0], sentinel)
+                assert_equal(output[width + 1], sentinel)
+        assert_equal(_limb_value(source), value)
+
+
 def test_normalized_division_borrowed_ranges() raises:
     # All shifts, including the largest possible carry into the top limb.
     # Give the kernel exactly its advertised scratch capacity.
@@ -737,24 +773,33 @@ def test_integer_root_staging_and_native_boundaries() raises:
 
 
 def test_factorials_against_running_products() raises:
-    # Odd parts and their shifts, limb chains, halved products past 96 limbs
-    # and heap scratch past about 1,500!: every n up to 400, then sparse ones
-    # to 3,000, against running products; double factorials of both parities.
+    # Cross the product tree and both stack limits. Include enough levels
+    # to write leaves into either buffer, with both double factorial parities.
     var product = Integer(1)
     var odd = Integer(1)
     var even = Integer(1)
-    for n in range(1, 3001):
+    for n in range(1, 6002):
         product *= n
         if n % 2:
             odd *= n
         else:
             even *= n
-        if n <= 400 or n % 97 == 0 or n in [512, 1024, 1500, 1501, 2048, 2049, 3000]:
+        if n <= 400 or n % 97 == 0 or n in [
+            421, 422, 423, 480, 481, 482, 511, 512, 513, 649, 651, 653,
+            715, 716, 717, 842, 844, 846, 1023, 1024, 1025, 1061, 1063,
+            1222, 1223, 1224, 1500, 1501, 2021, 2023, 2047, 2048, 2049,
+            2891, 2892, 2893, 3000, 4096, 4217, 4219, 6000, 6001,
+        ]:
             assert_equal(factorial(n), product)
             assert_equal(factorial2(n), odd if n % 2 else even)
 
 
 def test_integer_math_domains_and_diagnostics() raises:
+    # These inputs fit Int but their scratch byte counts would overflow.
+    with assert_raises(contains="addressable storage"):
+        _ = factorial(Integer(1) << 60)
+    with assert_raises(contains="addressable storage"):
+        _ = factorial2((Integer(1) << 60) + 1)
     var remedies = [
         "nonnegative", "nonnegative", "nonnegative", "odd positive degree",
         "greatest common divisor", "floor division", "nonzero modulus",

@@ -14,7 +14,8 @@ from apn_mojo.float.context import _exact_context
 from apn_mojo.float._rounding import _RoundedBinary
 from apn_mojo.float._elementary import _real_rounded, _sin_cos_rounded, _pow_rounded, _atan2_rounded
 from apn_mojo.float._functions import _rootn_float
-from apn_mojo.ball._medium import _reduce_fixed
+from apn_mojo.ball._medium import _fixed_ball, _reduce_fixed
+from apn_mojo.ball._radius import _Radius
 from apn_mojo.ball._kernels import (
     _EXP, _EXPM1, _EXP2, _LOG, _LOG1P, _LOG2, _LOG10, _SIN, _COS, _TAN, _ATAN, _ASIN, _ACOS,
     _SINH, _COSH, _TANH, _ASINH, _ACOSH, _ATANH,
@@ -175,6 +176,26 @@ def _bounds(name: String, t: Float) raises -> Tuple[Float, Float]:
     var up = ArithmeticContext(format=FloatFormat(300), rounding=RoundingMode.toward_positive)
     var code = _code(name)
     return (Float(_rounded=_real_rounded(code, t, down)), Float(_rounded=_real_rounded(code, t, up)))
+
+
+def test_fixed_ball_shift_rounding() raises:
+    # A leading zero limb exercises trimming. At 64 bits the high limb
+    # is the candidate and the low limb decides rounding, including ties.
+    var half = UInt64(1) << 63
+    for high in [UInt64(0), UInt64(1), half, half + 1, UInt64.max]:
+        for low in [UInt64(1), half - 1, half, half + 1, UInt64.max]:
+            var limbs: List[UInt64] = [low, high, 0]
+            var magnitude = (Integer(high) << 64) + Integer(low)
+            for bits in [53, 63, 64, 65, 127, 128, 129, 192, 257]:
+                var context = ArithmeticContext(format=FloatFormat(bits))
+                for negative in [False, True]:
+                    var value = -magnitude if negative else magnitude
+                    var expected = Float(value, context=context)
+                    var actual = _fixed_ball(
+                        Span(limbs).unsafe_ptr(), len(limbs), 0, negative, 0, 0, _Radius.zero(), bits,
+                    )
+                    assert_true(actual.midpoint() == expected)
+                    assert_equal(actual.is_exact(), expected.to_rational_exact() == Rational(value))
 
 
 def test_fixed_reduction_quotients() raises:

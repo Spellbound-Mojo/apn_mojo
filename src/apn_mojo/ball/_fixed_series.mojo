@@ -317,7 +317,8 @@ def _fixed_terms(
                 v = spare
                 spare = swap
             if zf.shift:
-                _shift_right_limbs(v, vn, zf.shift, v, vn)
+                var start = 0 if v == block else term_room
+                _shift_right_limbs(storage[start:start + vn], zf.shift)
             vn = _used(v, vn)
         error = (error * z_magnitude + (1.0 if zf.shift else 0.0)) * _MARGIN
         # The upper factors.
@@ -346,7 +347,8 @@ def _fixed_terms(
                     v = spare
                     spare = swap
                 if f.shift:
-                    _shift_right_limbs(v, vn, f.shift, v, vn)
+                    var start = 0 if v == block else term_room
+                    _shift_right_limbs(storage[start:start + vn], f.shift)
                 vn = _used(v, vn)
             error = (error * m_up + (1.0 if f.shift else 0.0)) * _MARGIN
         # The lower factors: the floor of `V 2**d_l / |f_l|`.
@@ -369,7 +371,8 @@ def _fixed_terms(
                 if f.shift:
                     if vn + (f.shift + 63) // 64 > term_room:
                         return None
-                    vn = _shift_left_limbs(v, vn, f.shift)
+                    var start = 0 if v == block else term_room
+                    vn = _shift_left_limbs(storage[start:start + term_room], vn, f.shift)
                 if fu == 1:
                     _ = _divide_limbs_by_limb(v, vn, fl[])
                 elif vn < fu:

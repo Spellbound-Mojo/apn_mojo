@@ -151,13 +151,21 @@ words move to a larger allocation only when there is none.
   is the product over $a \ge 0$ of the odd numbers up to
   $\lfloor n / 2^a \rfloor$, each odd $j$ coming in once for every $a$ with
   $j 2^a \le n$. An odd double factorial is one such level, and
-  $(2m)!! = 2^m m!$. The odd numbers pack into 64-bit words in fixed groups:
-  in a level whose terms have at most $b$ bits, any $\lfloor 64 / b \rfloor$
-  of them fit a word, so no product is checked. The words multiply on limbs
-  in one scratch block, into one accumulator a limb at a time up to 96 words
-  and in halves beyond, so that products past the Karatsuba threshold meet
-  at the top. The power of two is a shift as the result's words are stored,
-  in one allocation.
+  $(2m)!! = 2^m m!$. Each level that reaches 33 starts with the stored
+  value of $33!!$. For levels that reach 241, the compiler also packs the
+  odd factors from 35 through 241 into 13 words of eight factors each.
+  The remaining odd numbers pack into 64-bit words at runtime.
+  Any $\lfloor 64 / b \rfloor$ factors of at most $b$ bits fit in one word.
+  Once the remaining factorial fits the table, its odd part finishes the
+  sequence in a single word.
+
+  Up to 48 packed words multiply into one accumulator. Larger products
+  split in halves and alternate between two buffers, each with 512 limbs
+  on the stack. Each child writes into the buffer opposite its parent's
+  destination. At a leaf, the first $i$ factors occupy at most $i$ limbs,
+  so the algorithm can reuse their storage once it has read the next factor.
+  A final shift restores the power of two. Whole zero limbs go directly
+  into the result.
 - **Square roots (`isqrt`)**: Zimmermann's Karatsuba square root (Brent and
   Zimmermann, *Modern Computer Arithmetic*, Algorithm 1.12) returns the root and
   its remainder together. Write $a = (a_3 b + a_2) b^2 + a_1 b + a_0$ with

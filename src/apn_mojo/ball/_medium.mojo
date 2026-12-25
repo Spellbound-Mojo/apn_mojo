@@ -168,51 +168,56 @@ def _fixed_ball(
     bits, then the half bit and the sticky bits below; the rounding is added
     to the radius."""
     var radius = _up(UInt128(error), exponent - 64 * wn).add(extra)
+    # The caller supplies tn initialized limbs. Trim only this prefix.
+    var source = Span(unsafe_ptr=t, length=tn)
     var n = tn
-    while n and t.unsafe_offset(n - 1)[] == 0:
+    while n and source[n - 1] == 0:
         n -= 1
     if not n:
         var zero = _RoundedBinary(0, negative, Integer(0), 0, FloatFormat(prec), NumericStatus())
         return _from_record(zero^, radius, prec)
-    var bits = 64 * n - Int(count_leading_zeros(t.unsafe_offset(n - 1)[]))
+    var bits = 64 * n - Int(count_leading_zeros(source[n - 1]))
     var limbs = (prec + 63) // 64
     var buffer = Array[UInt64, _LONG_LIMBS + 2](uninitialized=True)
-    var top = Span(buffer).unsafe_ptr()
+    var top = Span(buffer)
     var discard = bits - prec
     var inexact = False
     var up = False
     if discard > 0:
-        _shift_right_limbs(t, n, discard, top, limbs)
+        _shift_right_limbs(source, discard, top[:limbs])
         var at = discard - 1
-        var half = (t.unsafe_offset(at >> 6)[] >> UInt64(at & 63)) & 1
-        var sticky = (t.unsafe_offset(at >> 6)[] & ((UInt64(1) << UInt64(at & 63)) - 1)) != 0
+        var half = (source[at >> 6] >> UInt64(at & 63)) & 1
+        var sticky = (source[at >> 6] & ((UInt64(1) << UInt64(at & 63)) - 1)) != 0
         for i in range(at >> 6):
-            sticky = sticky or t.unsafe_offset(i)[] != 0
+            if sticky:
+                break
+            sticky = source[i] != 0
         inexact = half == 1 or sticky
-        up = half == 1 and (sticky or (top.unsafe_offset(0)[] & 1) == 1)
+        up = half == 1 and (sticky or (top[0] & 1) == 1)
         if up:
             var carry = UInt64(1)
             for i in range(limbs):
-                var v = top.unsafe_offset(i)[] + carry
+                var v = top[i] + carry
                 carry = UInt64(Int(v < carry))
-                top.unsafe_offset(i)[] = v
+                top[i] = v
             # A carry into bit prec: 2**prec, which is 2**(prec - 1) at the next exponent.
             var overflow: Bool
             if prec & 63 == 0:
                 overflow = carry == 1
             else:
-                overflow = ((top.unsafe_offset(limbs - 1)[] >> UInt64(prec & 63)) & 1) == 1
+                overflow = ((top[limbs - 1] >> UInt64(prec & 63)) & 1) == 1
             if overflow:
                 # All lower limbs wrapped to zero. Set the only remaining
                 # significand bit directly, including at a limb boundary.
-                buffer[limbs - 1] = UInt64(1) << UInt64((prec - 1) & 63)
+                top[limbs - 1] = UInt64(1) << UInt64((prec - 1) & 63)
                 bits += 1
     else:
-        _copy(top, t, n)
-        for i in range(n, limbs + 1):
-            top.unsafe_offset(i)[] = 0
+        for i in range(n):
+            top[i] = source[i]
+        # The shifted value occupies exactly limbs words. Its zero carry
+        # can use the extra slot when the two bit counts round up.
         _ = _shift_left_limbs(top, n, -discard)
-    var significand = _limbs_integer(top, limbs, False)
+    var significand = _limbs_integer(top.unsafe_ptr(), limbs, False)
     var e = bits + exponent - 64 * wn
     if inexact:
         radius = radius.add(_Radius.power_of_two(e - prec - 1))
@@ -346,11 +351,13 @@ def _exp_series(y: _Limbs, x: _Limbs, xn: Int, terms: Int, work: _Limbs) raises 
             y.unsafe_offset(xn)[] = 1
             return 0
         # 1 + x + x**2 / 2
-        var square = work
-        _ = _multiply_limbs(x, xn, x, xn, square, square=True)
-        _shift_right_limbs(square.unsafe_offset(xn), xn, 1, square.unsafe_offset(xn), xn)
+        # The square occupies the first 2 * xn limbs of series scratch.
+        var square = Span(unsafe_ptr=work, length=2 * xn)
+        _ = _multiply_limbs(x, xn, x, xn, square.unsafe_ptr(), square=True)
+        var upper = square[xn:]
+        _shift_right_limbs(upper, 1)
         _copy(y, x, xn)
-        y.unsafe_offset(xn)[] = _add_limbs(y, square.unsafe_offset(xn), xn) + 1
+        y.unsafe_offset(xn)[] = _add_limbs(y, upper.unsafe_ptr(), xn) + 1
         return 2
     var m = _block_size(terms)
     var rows = work
@@ -604,15 +611,18 @@ def _exp_medium(x: Float, prec: Int, minus_one: Bool) raises -> Optional[Ball]:
     if wp > _LONG_PREC:
         return None
     var scratch = Array[UInt64, _SCRATCH](uninitialized=True)
-    var block = Span(scratch).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var result = _exp_fixed(x, prec, minus_one, wp, wn, block)
+    var result = _exp_fixed(x, prec, minus_one, wp, wn, Span(scratch))
     _ = scratch^
     return result
 
 
-def _exp_fixed(x: Float, prec: Int, minus_one: Bool, wp: Int, wn: Int, block: _Limbs) raises -> Optional[Ball]:
+def _exp_fixed(
+    x: Float, prec: Int, minus_one: Bool, wp: Int, wn: Int, block: MutSpan[UInt64, _],
+) raises -> Optional[Ball]:
     var wprounded = 64 * wn
-    var w = block
+    # The series and table kernels still share disjoint raw buffers.
+    var w = block.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var middle = block[wn + 1:2 * (wn + 1)]
     var t = w.unsafe_offset(wn + 1)
     var u = t.unsafe_offset(wn + 1)
     var work = u.unsafe_offset(2 * wn + 1)
@@ -644,7 +654,7 @@ def _exp_fixed(x: Float, prec: Int, minus_one: Bool, wp: Int, wn: Int, block: _L
     if wp <= _SHORT_PREC:
         if p1 != 0:
             # t / 2 < 1 times exp(p1/256) / 2: (t + e1)(u + 1) + 1 within e1 + 4.
-            _shift_right_limbs(t, wn + 1, 1, t, wn + 1)
+            _shift_right_limbs(middle, 1)
             error = (error >> 1) + 2
             _read_limbs(_EXP_SHORT, Int(p1), _SHORT_LIMBS, wn, work)
             _ = _multiply_limbs(t, wn, work, wn, u)
@@ -653,7 +663,7 @@ def _exp_fixed(x: Float, prec: Int, minus_one: Bool, wp: Int, wn: Int, block: _L
             final_n = wn
             n += 2
     elif p1 != 0 or p2 != 0:
-        _shift_right_limbs(t, wn + 1, 1, t, wn + 1)
+        _shift_right_limbs(middle, 1)
         error = (error >> 1) + 2
         var a = work
         var b = a.unsafe_offset(wn)
@@ -986,7 +996,7 @@ def _reduce_fixed[atan: Bool](block: MutSpan[UInt64, _], wn: Int, p: UInt64, qbi
     u[:wn].fill(0)
     for i in range(wn):
         u[wn + i] = block[i]
-    _ = _shift_left_limbs(u[wn:].unsafe_ptr(), wn, qbits)
+    _ = _shift_left_limbs(u[wn:], wn, qbits)
     comptime if atan:
         for i in range(wn):
             t[i] = block[i]
@@ -1065,7 +1075,7 @@ def _log_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: MutSpan[UInt64, _])
         r = _leading_zeros(w, wn)
         big_n = max((wp - r + (2 * r - 1)) // (2 * r), 0)
         var series_error = _atan_series(t, w, wn, big_n, False, work)
-        _ = _shift_left_limbs(t, wn, 1)
+        _ = _shift_left_limbs(block[wn + 2:2 * (wn + 2)], wn, 1)
         error += series_error * 2
         used_series = True
     var tn = wn
