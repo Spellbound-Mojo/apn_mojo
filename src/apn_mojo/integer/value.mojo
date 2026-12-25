@@ -5,7 +5,6 @@ from std.builtin.comparable import Comparable
 from std.builtin.int import IntableRaising
 from std.sys import bit_width_of, size_of
 from std.utils import Variant
-from std.memory import MaybeUninit
 from std.bit import count_leading_zeros, count_trailing_zeros
 from std.hash import Hasher
 from std.os import abort
@@ -239,18 +238,16 @@ struct Integer(
         """A canonical Integer holding a copy of these magnitude words: inline up
         to 64 bits, otherwise one allocation with the words in it."""
         var used = len(words)
-        while used and words.unsafe_get(used - 1) == 0:
+        while used and words[used - 1] == 0:
             used -= 1
         if used <= 2:
-            var magnitude = UInt64(words.unsafe_get(0)) if used else UInt64(0)
+            var magnitude = UInt64(words[0]) if used else UInt64(0)
             if used == 2:
-                magnitude |= UInt64(words.unsafe_get(1)) << 32
+                magnitude |= UInt64(words[1]) << 32
             if magnitude <= UInt64(Int64.max) or (negative and magnitude == UInt64(1) << 63):
                 return Self._from_magnitude(magnitude, negative)
         var owner = Self._Shared.uninitialized(used, negative)
-        var target = owner[].words.unsafe_ptr()
-        for i in range(used):
-            target.unsafe_offset(i)[] = words.unsafe_get(i)
+        owner[].words.span().copy_from(words[:used])
         return Self._from_product[False](owner^, used)
 
     @staticmethod
@@ -325,6 +322,7 @@ struct Integer(
             words.unsafe_ptr().unsafe_offset(i).unsafe_write(source.unsafe_get(i))
         return words^
 
+    @always_inline
     def _inline_words(self) -> Array[UInt32, 2]:
         var words = Array[UInt32, 2](fill=0)
         if not self._storage.isa[Self._Shared]() and not self._storage.isa[_StaticInteger]():
@@ -332,27 +330,20 @@ struct Integer(
             words[1] = self._word(1)
         return words^
 
+    @always_inline
     def _words_span(
         self, small: Array[UInt32, 2]
-    ) -> Span[UInt32, origin_of(self, small)]:
-        # A borrowed self keeps its shared/static owner alive; small supplies the
-        # inline alternative. Neither origin escapes the arithmetic call.
+    ) -> ImmSpan[UInt32, origin_of(self._storage[Self._Shared].ptr()[].words, small, ImmStaticOrigin)]:
         if self._storage.isa[Self._Shared]():
-            return Span(
-                unsafe_ptr=self._storage[Self._Shared].ptr()[].words.unsafe_ptr()
-                    .unsafe_origin_cast[origin_of(self, small)](),
-                length=self._word_count(),
-            )
+            return self._storage[Self._Shared].ptr()[].words.span()
         if self._storage.isa[_StaticInteger]():
+            # SAFETY: The literal stores three metadata words followed by
+            # _word_count() immutable digits with static lifetime.
             return Span(
-                unsafe_ptr=self._storage[_StaticInteger].data.unsafe_offset(3)
-                    .unsafe_origin_cast[origin_of(self, small)](),
+                unsafe_ptr=self._storage[_StaticInteger].data.unsafe_offset(3),
                 length=self._word_count(),
             )
-        return Span(
-            unsafe_ptr=Span(small).unsafe_ptr().unsafe_origin_cast[origin_of(self, small)](),
-            length=self._word_count(),
-        )
+        return Span(small)[:self._word_count()]
 
     @staticmethod
     def _from_budgeted_words(
@@ -637,10 +628,11 @@ struct Integer(
         # Short operands take the native path above, so this result has at least
         # 64 bits and almost always more.
         var words = _ResultWords[wide=True](count, zeroed=False)
+        var output = words.span()
         for i in range(whole):
-            words.ptr().unsafe_offset(i)[] = 0
+            output[i] = 0
         var small = self._inline_words()
-        _shift_left_words(self._words_span(small), whole, Int(part), words.ptr())
+        _shift_left_words(self._words_span(small), whole, Int(part), output)
         return words^.finish(self._negative())
 
     def __rshift__(self, rhs: Self) raises -> Self:
@@ -656,6 +648,13 @@ struct Integer(
         """floor(self / 2**shift) for a nonzero self and 0 < shift < its bit length."""
         if self._storage.isa[Int64]():
             return Self(self._storage[Int64] >> Int64(shift))
+        if self._word_count() <= 2:
+            # A positive shift puts the result in Int64. For negative x,
+            # floor(-m / 2**s) = -1 - ((m - 1) >> s) without overflow.
+            var magnitude = self._low_magnitude()
+            if self._negative():
+                return Self(-1 - Int64((magnitude - 1) >> UInt64(shift)))
+            return Self(Int64(magnitude >> UInt64(shift)))
         var whole = shift // 32
         var part = UInt64(shift % 32)
         var count = self._word_count() - whole
@@ -665,18 +664,18 @@ struct Integer(
         )
         var small = self._inline_words()
         var source = self._words_span(small)
-        var target = words.ptr()
+        var target = words.span()
         var discarded = False
         for i in range(whole):
-            discarded |= source.unsafe_get(i) != 0
+            discarded |= source[i] != 0
         discarded |= (
-            UInt64(source.unsafe_get(whole)) & ((UInt64(1) << part) - 1)
+            UInt64(source[whole]) & ((UInt64(1) << part) - 1)
         ) != 0
         var carry = _shift_right_words(
             source, whole, Int(part), UInt64(self._negative() and discarded), target
         )
         if self._negative():
-            target.unsafe_offset(count)[] = UInt32(carry)
+            target[count] = UInt32(carry)
         return words^.finish(self._negative())
 
     def __pow__(self, rhs: Self) raises -> Self:
@@ -1250,13 +1249,13 @@ struct Integer(
         var remainder_negative = divisor_negative if convention == 0 else (negative if convention == 1 else False)
         comptime if with_quotient:
             var result = _ResultWords(len(words), zeroed=False)
-            var target = result.ptr()
-            var rest = _divide_by_limb_into[True](words, divisor, Span(unsafe_ptr=target, length=len(words)))
+            var target = result.span()
+            var rest = _divide_by_limb_into[True](words, divisor, target)
             if rest and away:
                 var i = 0
                 while True:
-                    var word = target.unsafe_offset(i)[] + 1
-                    target.unsafe_offset(i)[] = word
+                    var word = target[i] + 1
+                    target[i] = word
                     if word:
                         break
                     i += 1
@@ -1276,8 +1275,8 @@ struct Integer(
         `self rhs`, for `shift >= 0`: the fixed-point product. The 64-bit digit
         diagonals more than two digits below `shift` are left out
         (`_high_product_into`), which lowers the product by less than
-        `2**(shift - 64)`. The digits go to a stack block up to _STACK_LIMBS
-        and the result to its own allocation, shifted on the way."""
+        `2**(shift - 64)`. Build the retained digits in the result's own
+        storage and shift them down in place."""
         var a_small = self._inline_words()
         var a = self._words_span(a_small)
         var b_small = rhs._inline_words()
@@ -1287,18 +1286,19 @@ struct Integer(
         var omitted = max(0, shift // 64 - 2)
         var digits = (len(a) + 1) // 2 + (len(b) + 1) // 2 - omitted
         var rest = shift - 64 * omitted
-        var whole = rest // 64
-        if digits <= whole:
+        if digits <= rest // 64:
             return Self(0)
-        var stack = Array[UInt64, _STACK_LIMBS](uninitialized=True)
-        var heap = List[UInt64]()
-        if digits > _STACK_LIMBS:
-            heap = List[UInt64](unsafe_uninit_length=_checked_count(digits, 8))
-        var scratch = (Span(stack) if digits <= _STACK_LIMBS else Span(heap)).unsafe_ptr()
-        _ = _high_product_into(a, b, omitted, Span(unsafe_ptr=scratch.unsafe_bitcast[UInt32](), length=2 * digits))
-        var limbs = digits - whole
-        var owner = Self._Shared.uninitialized(2 * limbs, self._negative() != rhs._negative())
-        var used = _store_words(scratch.unsafe_offset(whole), limbs, rest % 64, owner[].words.unsafe_ptr())
+        var owner = Self._Shared.uninitialized(
+            2 * _checked_count(digits, 8), self._negative() != rhs._negative(),
+        )
+        var product = owner[].words.span()
+        var used = _high_product_into(a, b, omitted, product)
+        var skip = rest // 32
+        if used <= skip:
+            return Self(0)
+        if rest:
+            _shift_right_words(product[:used], skip, rest % 32)
+            used = _product_used(product[:used - skip])
         return Self._from_product[False](owner^, used)
 
     def _divide_by_word_in_place(mut self, d: UInt64) raises:
@@ -1873,8 +1873,8 @@ struct Integer(
         if count > _FUSED_WORDS or min(len(x), len(y)) >= _KARATSUBA_WORDS:
             self._accumulate(a * b, subtract)
             return
-        var stack = MaybeUninit[Array[UInt32, _FUSED_WORDS]]()
-        var product = Span(unsafe_ptr=stack.unsafe_ptr().unsafe_bitcast[UInt32](), length=count)
+        var stack = Array[UInt32, _FUSED_WORDS](uninitialized=True)
+        var product = Span(stack)[:count]
         var p_used: Int
         if len(y) <= 2:
             p_used = _multiply_short_into(x, y, product)
@@ -2726,6 +2726,12 @@ struct _ResultWords[wide: Bool = False](Movable):
             self.owner = None
 
     @always_inline
+    def span(mut self) -> MutSpan[UInt32, origin_of(self.owner.value()[].words, self.small)]:
+        if Self.wide or self.count > 4:
+            return self.owner.value()[].words.span()
+        return Span(self.small)[:self.count]
+
+    @always_inline
     def ptr(mut self) -> MutPointer[UInt32, origin_of(self.owner.value()[].words, self.small)]:
         return (
             self.owner.value()[].words.unsafe_ptr()
@@ -2753,5 +2759,3 @@ def _low_words[dtype: DType](value: Integer) -> Scalar[dtype]:
     for i in range(len(words)):
         result |= Scalar[dtype](words.unsafe_get(i)) << Scalar[dtype](32 * i)
     return result
-
-

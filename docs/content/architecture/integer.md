@@ -44,6 +44,18 @@ arithmetic; multiplication multiplies word pairs as 64-bit limbs. The in-place
 updates (`+=`, `<<=`) share these kernels. Pairing the words uses the target's
 64-bit arithmetic while preserving the existing storage representation.
 
+An arithmetic call borrows the magnitude from the shared allocation, a
+static literal, or a two-word inline buffer. The returned span keeps the
+borrow tied to its source. Division by one limb uses the same reciprocal
+and remainder calculation for paired words, 64-bit limbs, and fixed-point
+SIMD values. Each representation supplies its digits in descending order.
+
+Large limb products pass through the word multiplication kernels without
+copying the operands. A single helper views each aligned 64-bit limb as two
+32-bit words. It checks little-endian layout at compile time and preserves
+the source span's bounds, mutability, and lifetime. Fixed-point high products
+write retained digits directly into the result and shift them in place.
+
 ## Arithmetic
 
 Addition, subtraction, and comparison use native paths for small values and

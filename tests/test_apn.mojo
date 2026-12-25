@@ -9,8 +9,10 @@ from apn_mojo.integer._division import _load_limbs
 from apn_mojo.integer._limbs import (
     _add_one, _subtract_one, _multiply_by_limb, _multiply_limb_into, _multiply_rows,
     _subtract_mul_limbs, _divide_limbs_by_limb, _divide_normalized, _power_limbs,
-    _shift_left_limbs, _shift_right_limbs,
+    _shift_left_limbs, _shift_right_limbs, _multiply_full,
 )
+from apn_mojo.ball._fixed import _Wide
+from apn_mojo.ball._medium import _limbs_integer
 from apn_mojo.integer._multiplication import _multiply_into, _product_scratch_size, _high_product_into
 from apn_mojo.float._multiplication import _try_high_product
 from apn_mojo.float._multiplication import _binary_product
@@ -437,6 +439,67 @@ def _limb_value(limbs: ImmSpan[UInt64, _]) raises -> Integer:
     return value^
 
 
+def test_limb_storage_boundaries() raises:
+    var sentinel = UInt64(0xD00DCAFEDEADBEEF)
+    var zeros = List[UInt64](length=3, fill=0)
+    for i in range(4):
+        assert_equal(_limbs_integer(Span(zeros), i, True), Integer(0))
+    zeros[0] = UInt64(1) << 63
+    for i in range(1, 4):
+        assert_equal(_limbs_integer(Span(zeros), i, True), Integer(Int64.min))
+    for n in [0, 2]:
+        var empty_product = List[UInt64](length=n + 2, fill=sentinel)
+        var used = _multiply_full(Span(zeros), n, Span(zeros), 0, Span(empty_product)[1:n + 1])
+        assert_equal(used, 0)
+        assert_equal(empty_product[0], sentinel)
+        assert_equal(empty_product[n + 1], sentinel)
+        for i in range(n):
+            assert_equal(empty_product[i + 1], UInt64(0))
+    # Cross the unrolled rows and the transition to the word kernels.
+    for n in [1, 2, 3, 4, 5, 6, 16, 17, 47, 48, 49, 80]:
+        var left = List[UInt64](length=n + 2, fill=UInt64.max)
+        var right = List[UInt64](length=n + 2, fill=0xA0000000FFFFFFFF)
+        var output = List[UInt64](length=2 * n + 2, fill=sentinel)
+        if n > 1:
+            right[n] = 0
+        var a = Span(left)[1:n + 1].as_imm()
+        var b = Span(right)[1:n + 1].as_imm()
+        var expected = _limb_value(a) * _limb_value(b)
+        var used = _multiply_full(a, n, b, n, Span(output)[1:2 * n + 1])
+        assert_equal(used, (expected.magnitude_bit_length() + 63) // 64)
+        assert_equal(output[0], sentinel)
+        assert_equal(output[2 * n + 1], sentinel)
+        var digits = Span(output)[1:2 * n + 1].as_imm()
+        assert_equal(_limb_value(digits), expected)
+        assert_equal(_limbs_integer(digits, 2 * n, False), expected)
+        assert_equal(_limbs_integer(digits, 2 * n, True), -expected)
+        assert_equal(_limbs_integer(b, n, False), _limb_value(b))
+
+
+def _check_wide_division[n: Int]() raises:
+    var magnitude = SIMD[DType.uint64, n](0)
+    var exact = Integer(0)
+    for used in range(n + 1):
+        if used:
+            var limb = UInt64(0x1FFFFFFF00000001) + UInt64(used)
+            magnitude[used - 1] = limb
+            exact += Integer(limb) << (64 * (used - 1))
+        for negative in [False, True]:
+            var value = _Wide[n](_Wide[n]._signed(magnitude, negative), UInt64(0), 126)
+            for k in [1, 2, 3, 65537, Int.max]:
+                var result = value.div_int(k)
+                var mid = result.to_fix().mid
+                var q = -mid if negative else mid
+                assert_true(q * k <= exact and exact < (q + 1) * k)
+                assert_equal(result.err, UInt64(1))
+                assert_equal(result.scale, 126)
+
+
+def test_wide_limb_division() raises:
+    _check_wide_division[4]()
+    _check_wide_division[8]()
+
+
 def test_single_limb_arithmetic() raises:
     # Add a full limb, propagate across zero or maximal limbs, and
     # reconstruct the exact result from the returned carry or borrow.
@@ -488,6 +551,17 @@ def test_single_limb_arithmetic() raises:
 
 
 def test_bounded_limb_shifts() raises:
+    # A two-word magnitude fits Int64 after a positive right shift, even
+    # when rounding the most negative odd input down reaches Int64.min.
+    var maximum = Integer(UInt64.max)
+    var shared = (Integer(1) << 64) - 1
+    assert_equal(maximum >> 1, Integer(Int64.max))
+    assert_equal((-shared) >> Integer(1), Integer(Int64.min))
+    for shift in [1, 2, 31, 32, 33, 63]:
+        var divisor = Integer(1) << shift
+        for x in [maximum, shared, -shared, 1 - shared]:
+            assert_equal(x >> shift, x // divisor)
+            assert_equal(x >> Integer(shift), x // divisor)
     # Prefixes include empty, all-zero, full and unnormalized inputs.
     var words: List[UInt64] = [0, UInt64.max, 0x123456789ABCDEF, 0, 1]
     var sentinel = UInt64(0xD00DCAFEDEADBEEF)
@@ -1190,14 +1264,16 @@ def test_float_product_rounding_and_sparse_significands() raises:
     assert_true(_op_flags(Float.infinity(), Float.zero(), 2).invalid())
 
 
-def test_high_product_scratch_boundaries() raises:
-    # At 2561 bits the two operands need 82 limbs together. Omitting
-    # one or two diagonals puts the workspace just above or at 80 limbs.
+def test_high_product_word_boundaries() raises:
+    # Shift across word and limb boundaries, including past the last digit.
     for n in [63, 256, 2497, 2560, 2561, 2688, 4096, 16384]:
         var a = (Integer(1) << n) - 3
         var b = (Integer(1) << n) - 77
         var product = a * b
-        for shift in [0, 1, 63, 64, 192, 256, 257, n - 5, n + 1]:
+        for shift in [
+            0, 1, 31, 32, 33, 63, 64, 127, 128, 159, 160, 191, 192,
+            256, 257, n - 5, n + 1, 2 * n - 1, 2 * n, 2 * n + 65,
+        ]:
             var actual = a._high_product(b, shift)
             var expected = product >> shift
             assert_true(actual == expected or actual + 1 == expected)

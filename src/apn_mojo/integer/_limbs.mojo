@@ -3,9 +3,10 @@ kernels. Callers own all scratch storage."""
 
 from std.collections import Array
 from std.os import abort
+from std.memory import bitcast
 from std.bit import count_leading_zeros, pop_count
 from std.builtin.builtin_slice import ContiguousSlice
-from ._division import _divide_ranges, _divide_by_limb_in_place
+from ._division import _divide_ranges, _LimbDivider
 from ._multiplication import _multiply_with_scratch, _product_scratch_size
 
 
@@ -139,24 +140,24 @@ def _multiply_rows(a: ImmSpan[UInt64, _], b: ImmSpan[UInt64, _], target: MutSpan
 
 
 @always_inline
-def _product_rows[n: Int](a: Pointer[mut=False, UInt64, _], b: Pointer[mut=False, UInt64, _], r: Pointer[mut=True, UInt64, _]):
+def _product_rows[n: Int](a: ImmSpan[UInt64, _], b: ImmSpan[UInt64, _], r: MutSpan[UInt64, _]):
     """r[0, 2n) = a[0, n) * b[0, n) for a small fixed n, unrolled: the first
     row writes, the others add."""
     var carry = UInt64(0)
-    var factor = UInt128(b.unsafe_offset(0)[])
+    var factor = UInt128(b[0])
     comptime for i in range(n):
-        var total = UInt128(a.unsafe_offset(i)[]) * factor + UInt128(carry)
-        r.unsafe_offset(i)[] = UInt64(total)
+        var total = UInt128(a[i]) * factor + UInt128(carry)
+        r[i] = UInt64(total)
         carry = UInt64(total >> 64)
-    r.unsafe_offset(n)[] = carry
+    r[n] = carry
     comptime for j in range(1, n):
         carry = 0
-        factor = UInt128(b.unsafe_offset(j)[])
+        factor = UInt128(b[j])
         comptime for i in range(n):
-            var total = UInt128(a.unsafe_offset(i)[]) * factor + UInt128(r.unsafe_offset(i + j)[]) + UInt128(carry)
-            r.unsafe_offset(i + j)[] = UInt64(total)
+            var total = UInt128(a[i]) * factor + UInt128(r[i + j]) + UInt128(carry)
+            r[i + j] = UInt64(total)
             carry = UInt64(total >> 64)
-        r.unsafe_offset(j + n)[] = carry
+        r[j + n] = carry
 
 
 @always_inline
@@ -180,14 +181,17 @@ def _divide_limbs_by_limb(x: MutSpan[UInt64, _], d: UInt64) -> UInt64:
     debug_assert(d != 0)
     if not len(x):
         return 0
-    # Each aligned limb supplies exactly two words with the same origin.
-    var words = Span(unsafe_ptr=x.unsafe_ptr().unsafe_bitcast[UInt32](), length=2 * len(x))
-    return _divide_by_limb_in_place(words, d)
-
-
-@always_inline
-def _used(limbs: Pointer[mut=True, UInt64, _], n: Int) -> Int:
-    return _used(Span(unsafe_ptr=limbs, length=n))
+    if len(x) == 1:
+        var value = x[0]
+        x[0] = value // d
+        return value % d
+    var i = len(x) - 1
+    var divider = _LimbDivider(d, x[i])
+    while i:
+        x[i] = divider.step(x[i - 1])
+        i -= 1
+    x[0] = divider.step(0)
+    return divider.remainder()
 
 
 @always_inline
@@ -317,14 +321,27 @@ limbs: the word kernels' operand scans,
 scratch sizing and dispatch cost more than such a product."""
 
 
-def _multiply_limbs(
-    a: Pointer[mut=False, UInt64, _], an: Int, b: Pointer[mut=False, UInt64, _], bn: Int,
-    result: Pointer[mut=True, UInt64, _], square: Bool = False,
+@always_inline
+def _product_words[mutable: Bool, //, origin: Origin[mut=mutable]](
+    limbs: Span[UInt64, origin],
+) -> Span[UInt32, origin]:
+    """Borrow the same storage as least-significant words first."""
+    comptime assert bitcast[DType.uint32, 2](UInt64(1))[0] == 1, "The word kernels require little-endian storage."
+    # SAFETY: Each aligned limb contains exactly two valid UInt32 words on
+    # little-endian targets. Length, mutability and origin follow the input.
+    return Span(unsafe_ptr=limbs.unsafe_ptr().unsafe_bitcast[UInt32](), length=2 * len(limbs))
+
+
+def _product(
+    a: ImmSpan[UInt64, _], b: ImmSpan[UInt64, _], result: MutSpan[UInt64, _], square: Bool,
 ) raises -> Int:
-    """result[0, an + bn) = a[0, an) * b[0, bn) through the word kernels (a
-    square, with square, when a and b are one operand); the length without
-    leading zero limbs. result must not overlap either operand."""
+    """Multiply active limb ranges, including any high zero limbs."""
+    var an = len(a)
+    var bn = len(b)
     if min(an, bn) <= _BASECASE_LIMBS:
+        if not an or not bn:
+            result.fill(0)
+            return 0
         if an == bn and an <= 5:
             if an == 1:
                 _product_rows[1](a, b, result)
@@ -337,16 +354,10 @@ def _multiply_limbs(
             else:
                 _product_rows[5](a, b, result)
         else:
-            _multiply_rows(
-                Span(unsafe_ptr=a, length=an), Span(unsafe_ptr=b, length=bn),
-                Span(unsafe_ptr=result, length=an + bn),
-            )
-        return _used(result, an + bn)
+            _multiply_rows(a, b, result)
+        return _used(result)
     var words = _multiply_with_scratch(
-        Span(unsafe_ptr=a.unsafe_bitcast[UInt32](), length=2 * an),
-        Span(unsafe_ptr=b.unsafe_bitcast[UInt32](), length=2 * bn),
-        Span(unsafe_ptr=result.unsafe_bitcast[UInt32](), length=2 * (an + bn)),
-        square,
+        _product_words(a), _product_words(b), _product_words(result), square,
         _product_scratch_size(2 * an, 2 * bn, square),
     )
     return (words + 1) // 2
@@ -361,7 +372,7 @@ def _multiply_full(
     var left = _limb_slice(a, 0, an)
     var right = _limb_slice(b, 0, bn)
     var output = _limb_slice(result, 0, an + bn)
-    return _multiply_limbs(left.unsafe_ptr(), an, right.unsafe_ptr(), bn, output.unsafe_ptr(), square)
+    return _product(left, right, output, square)
 
 
 @always_inline
@@ -369,20 +380,19 @@ def _multiply_limbs(
     a: ImmSpan[UInt64, _], b: ImmSpan[UInt64, _], result: MutSpan[UInt64, _], *, square: Bool = False,
 ) raises -> Int:
     """Multiply two normalized nonzero magnitudes into a separate buffer."""
-    # SAFETY: Even a normalized product can write a zero high limb.
-    # Check room for both full lengths before entering the pointer kernel.
+    # Even a normalized product can write a zero high limb.
     debug_assert(len(a) > 0 and len(b) > 0)
     var output = _limb_slice(result, 0, len(a) + len(b))
     # A normalized product loses at most its top limb. Give the row
     # kernel the same operand twice so it can share cross products.
     if square and len(a) == 2 and len(b) == 2:
-        _product_rows[2](a.unsafe_ptr(), a.unsafe_ptr(), output.unsafe_ptr())
+        _product_rows[2](a, a, output)
         return 3 + Int(output[3] != 0)
     if len(b) == 1:
         var high = _multiply_limb_into(output, a, b[0])
         output[len(a)] = high
         return len(a) + Int(high != 0)
-    return _multiply_limbs(a.unsafe_ptr(), len(a), b.unsafe_ptr(), len(b), output.unsafe_ptr(), square)
+    return _product(a, b, output, square)
 
 
 @always_inline

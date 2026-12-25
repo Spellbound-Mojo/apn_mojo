@@ -23,11 +23,11 @@ from std.os import abort
 from std.collections import Array
 from std.builtin.globals import global_constant
 from std.builtin.builtin_slice import ContiguousSlice
-from ..integer.value import Integer
+from ..integer.value import Integer, _division_result
 from ..integer.number_theory import isqrt
 from ..integer._division import _divide_ranges, _load_limbs
 from ..integer._limbs import (
-    _limb_slice, _add_limbs, _subtract_limbs, _compare, _absolute_difference,
+    _limb_slice, _used, _add_limbs, _subtract_limbs, _compare, _absolute_difference,
     _subtract_one, _multiply_limb_into, _subtract_mul_limbs, _multiply_by_limb,
     _multiply_full, _divide_normalized, _divide_limbs_by_limb, _shift_left_limbs, _shift_right_limbs,
 )
@@ -177,11 +177,15 @@ def _fixed_from_float(x: Float, target: MutSpan[UInt64, _], n: Int, shift: Int) 
     return False
 
 
+@always_inline
 def _limbs_integer(t: ImmSpan[UInt64, _], n: Int, negative: Bool) raises -> Integer:
     var source = _limb_slice(t, 0, n)
-    # Each limb supplies two aligned words in the same borrow.
-    var words = Span(unsafe_ptr=source.unsafe_ptr().unsafe_bitcast[UInt32](), length=2 * n)
-    return Integer._from_span(words, negative)
+    if n == 1:
+        return Integer._from_wide_magnitude(source[0], negative)
+    var used = _used(source)
+    if not used:
+        return Integer(0)
+    return _division_result(_limb_slice(source, 0, used), 0, negative)
 
 
 def _fixed_ball(

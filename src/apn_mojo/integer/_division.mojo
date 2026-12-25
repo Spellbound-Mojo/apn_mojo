@@ -115,15 +115,6 @@ def _load_limbs(words: ImmSpan[UInt32, _], shift: Int, target: MutSpan[UInt64, _
         out_limbs[pairs + 2:].fill(0)
 
 
-@always_inline
-def _store_words(
-    source: ImmPointer[UInt64, _], limbs: Int, shift: Int, target: MutPointer[UInt32, _],
-) -> Int:
-    return _store_words(
-        Span(unsafe_ptr=source, length=limbs), shift, Span(unsafe_ptr=target, length=2 * limbs),
-    )
-
-
 def _store_words(source: ImmSpan[UInt64, _], shift: Int, target: MutSpan[UInt32, _]) -> Int:
     """Write two words per limb after a right shift of less than 64 bits.
     Return the word count without leading zeros."""
@@ -159,9 +150,11 @@ def _reciprocal(d: UInt64) -> UInt64:
     the table, refined to
     about 22, 40 and 64 bits by multiplications, then one correction. A
     128-by-64 hardware division took about 21 ns a call here, this 10."""
-    var i = 2 * (Int(d >> 55) - 256)
-    var seeds = _RECIPROCAL_SEEDS.unsafe_ptr()
-    var v0 = 1024 + ((UInt64(seeds.unsafe_offset(i)[]) - 48) << 5) + (UInt64(seeds.unsafe_offset(i + 1)[]) - 48)
+    # Skip the leading one. The next eight bits select a two-byte seed.
+    debug_assert(d >> 63 == 1)
+    var i = 2 * Int((d >> 55) & 255)
+    var seeds = _RECIPROCAL_SEEDS.as_bytes()
+    var v0 = 1024 + ((UInt64(seeds[i]) - 48) << 5) + (UInt64(seeds[i + 1]) - 48)
     var d40 = (d >> 24) + 1
     var v1 = (v0 << 11) - ((v0 * v0 * d40) >> 40) - 1
     var v2 = (v1 << 13) + ((v1 * ((UInt64(1) << 60) - v1 * d40)) >> 47)
@@ -188,6 +181,40 @@ def _divide_2by1(high: UInt64, low: UInt64, d: UInt64, v: UInt64) -> Tuple[UInt6
     return (quotient, rest)
 
 
+struct _LimbDivider:
+    """One normalized divisor and the running remainder for a high-to-low pass."""
+
+    var shift: UInt64
+    var divisor: UInt64
+    var inverse: UInt64
+    var rest: UInt64
+    var current: UInt64
+
+    @always_inline
+    def __init__(out self, d: UInt64, top: UInt64):
+        debug_assert(d != 0)
+        self.shift = UInt64(count_leading_zeros(d))
+        self.divisor = d << self.shift
+        self.inverse = _reciprocal(self.divisor)
+        self.rest = top >> (64 - self.shift) if self.shift else UInt64(0)
+        self.current = top
+
+    @always_inline
+    def step(mut self, below: UInt64) -> UInt64:
+        # Normalize the next digit independently of the previous remainder.
+        var low = self.current
+        if self.shift:
+            low = (low << self.shift) | (below >> (64 - self.shift))
+        self.current = below
+        var digit, remainder = _divide_2by1(self.rest, low, self.divisor, self.inverse)
+        self.rest = remainder
+        return digit
+
+    @always_inline
+    def remainder(self) -> UInt64:
+        return self.rest >> self.shift
+
+
 @always_inline
 def _divide_by_limb_in_place(words: MutSpan[UInt32, _], d: UInt64) -> UInt64:
     """Overwrite the dividend with the quotient and return its remainder."""
@@ -210,33 +237,21 @@ def _divide_by_limb_into[quotient: Bool, in_place: Bool = False](
     debug_assert(n > 0 and (not quotient or len(output) >= n))
     var target = output.unsafe_ptr()
     var p = target.as_imm() if in_place else source.unsafe_ptr()
-    var shift = UInt64(count_leading_zeros(d))
-    var divisor = d << shift
-    var inverse = _reciprocal(divisor)
     var i = (n - 1) // 2
-    var limb = UInt64(p.unsafe_offset(n - 1)[]) if n & 1 else _word_pair(p, 2 * i)
-    # The normalized dividend's extra top limb: the bits shifted out of the top one.
-    var rest = (limb >> (64 - shift)) if shift else UInt64(0)
-    var below = _word_pair(p, 2 * i - 2) if i else UInt64(0)
-    var normalized = ((limb << shift) | (below >> (64 - shift))) if shift else limb
-    var digit, remainder = _divide_2by1(rest, normalized, divisor, inverse)
+    var top = UInt64(p.unsafe_offset(n - 1)[]) if n & 1 else _word_pair(p, 2 * i)
+    var divider = _LimbDivider(d, top)
+    var digit = divider.step(_word_pair(p, 2 * i - 2) if i else UInt64(0))
     comptime if quotient:
-        # A single top word's digit fits it: that limb is below 2**32.
         if n & 1:
-            target.unsafe_offset(2 * i)[] = UInt32(digit)
+            output[n - 1] = UInt32(digit)
         else:
             _put_word_pair(target, 2 * i, digit)
-    rest = remainder
     while i:
         i -= 1
-        limb = below
-        below = _word_pair(p, 2 * i - 2) if i else UInt64(0)
-        normalized = ((limb << shift) | (below >> (64 - shift))) if shift else limb
-        digit, remainder = _divide_2by1(rest, normalized, divisor, inverse)
+        digit = divider.step(_word_pair(p, 2 * i - 2) if i else UInt64(0))
         comptime if quotient:
             _put_word_pair(target, 2 * i, digit)
-        rest = remainder
-    return rest >> shift
+    return divider.remainder()
 
 
 @always_inline

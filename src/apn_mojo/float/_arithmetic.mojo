@@ -120,11 +120,12 @@ def _binary_sum(
     var count = (context.format().precision() + 31) // 32
     var capacity = _checked_count(max(length, count), 4)
     var owner = Integer._Shared.uninitialized(capacity, False)
-    # The shared word kernels work in place: each reads a pair before writing it.
-    var words = owner[].words.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    for i in range(whole):
-        words.unsafe_offset(i)[] = 0
-    _shift_left_words(high, whole, shift % 32, words)
+    var storage = owner[].words.span()
+    storage[:whole].fill(0)
+    _shift_left_words(high, whole, shift % 32, storage)
+    # SAFETY: Addition and subtraction read each pair before overwriting
+    # it. The alias stays inside this allocation until the last use below.
+    var words = storage.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     var negative = high_negative
     var used = length
     if high_negative == low_negative:
@@ -205,7 +206,7 @@ def _limb_quotient(
     var target = owner[].words.span()[:length]
     for i in range(whole):
         target[i] = 0
-    _shift_left_words(words, whole, shift % 32, target.unsafe_ptr())
+    _shift_left_words(words, whole, shift % 32, target)
     var rest = _divide_by_limb_in_place(target, d)
     if rest:
         target[0] |= 1
@@ -560,7 +561,7 @@ def _same_precision_sum(
     var d = Int(min(gap, Int128(p + 2)))
     var whole = min(d // 32, n)
     var owner = Integer._Shared.uninitialized(n + 1, False)
-    var target = owner[].words.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    var target = owner[].words.span()
     # Bit p, one past the significand: in word n when p fills its words.
     var carry_word = p // 32
     var carry_bit = UInt32(1) << UInt32(p % 32)
@@ -572,12 +573,12 @@ def _same_precision_sum(
         # round and sticky.
         round_bit = _bit_at(low, d - 1)
         sticky = _low_bits_nonzero(low, d - 1)
-        target.unsafe_offset(n)[] = UInt32(_add_shifted_words[False](high, low, whole, d % 32, 0, target))
-        if target.unsafe_offset(carry_word)[] & carry_bit:
+        target[n] = UInt32(_add_shifted_words[False](high, low, whole, d % 32, 0, target.unsafe_ptr()))
+        if target[carry_word] & carry_bit:
             # A carry: one binade up, and the sum's last bit joins the tail.
             sticky = sticky or round_bit
-            round_bit = Bool(target[] & 1)
-            _ = _shift_right_words(Span(unsafe_ptr=target, length=n + 1), 0, 1, 0, target)
+            round_bit = Bool(target[0] & 1)
+            _shift_right_words(target, 0, 1)
             exponent += 1
     else:
         # high - floor(low / 2**d) - 1 when rem = low mod 2**d is nonzero, and
@@ -588,16 +589,16 @@ def _same_precision_sum(
         var remainder = rest or upper != 0
         var top = (4 - upper - Int(rest)) if remainder else 0
         # No borrow out: with d >= 2 the subtrahend is below 2**(p - 2) + 1.
-        _ = _add_shifted_words[True](high, low, whole, d % 32, UInt64(Int(remainder)), target)
-        target.unsafe_offset(n)[] = 0
+        _ = _add_shifted_words[True](high, low, whole, d % 32, UInt64(Int(remainder)), target.unsafe_ptr())
+        target[n] = 0
         round_bit = Bool(top & 2)
         sticky = Bool(top & 1) or rest
         var top_word = (p - 1) // 32
-        if not (target.unsafe_offset(top_word)[] & (UInt32(1) << UInt32((p - 1) % 32))):
+        if not (target[top_word] & (UInt32(1) << UInt32((p - 1) % 32))):
             # One bit lost, no more: the difference is at least 2**(p - 2).
             # The fraction's top bit shifts in.
-            _shift_left_words(Span(unsafe_ptr=target, length=n), 0, 1, target)
-            target[] |= UInt32(Int(round_bit))
+            _shift_left_words(target, 1)
+            target[0] |= UInt32(Int(round_bit))
             round_bit = Bool(top & 1)
             sticky = rest
             exponent -= 1
@@ -606,22 +607,21 @@ def _same_precision_sum(
     if inexact:
         var mode = context.rounding()
         if mode == RoundingMode.nearest_even:
-            up = round_bit and (sticky or Bool(target[] & 1))
+            up = round_bit and (sticky or Bool(target[0] & 1))
         else:
             up = _round_away(mode, high_negative)
     if up:
         var i = 0
         while True:
-            var word = target.unsafe_offset(i)[] + 1
-            target.unsafe_offset(i)[] = word
+            var word = target[i] + 1
+            target[i] = word
             if word:
                 break
             i += 1
-        if target.unsafe_offset(carry_word)[] & carry_bit:
+        if target[carry_word] & carry_bit:
             # 2**p: the next binade's first value.
-            for j in range(n + 1):
-                target.unsafe_offset(j)[] = 0
-            target.unsafe_offset((p - 1) // 32)[] = UInt32(1) << UInt32((p - 1) % 32)
+            target.fill(0)
+            target[(p - 1) // 32] = UInt32(1) << UInt32((p - 1) % 32)
             exponent += 1
     if exponent > Int128(format.emax()) or exponent < Int128(format.emin()):
         return _RoundedBinary(-1, False, Integer(), 0, format, NumericStatus())

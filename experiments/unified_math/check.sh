@@ -138,6 +138,32 @@ def main():
 MOJO
 reject 'error: aliasing values passed' "argument in '_multiply_limb_into' call"
 
+# A word view of the product still borrows the original limb storage.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._limbs import _product_words
+
+def consume(words: ImmSpan[UInt32, _], limbs: MutSpan[UInt64, _]):
+    limbs[0] = UInt64(words[0])
+
+def main():
+    var x = List[UInt64](length=2, fill=1)
+    consume(_product_words(Span(x)), Span(x))
+MOJO
+reject 'error: aliasing values passed' "argument in 'consume' call"
+
+# Replacing an Integer invalidates a borrowed view of its magnitude.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo import Integer
+
+def main() raises:
+    var x = Integer(1) << 120
+    var small = x._inline_words()
+    var words = x._words_span(small)
+    x += 1
+    print(words[0])
+MOJO
+reject 'error: use of invalidated interior reference' 'origin was invalidated here'
+
 # An in-place shift must use the single-buffer overload.
 cat > "$out/reject.mojo" <<'MOJO'
 from apn_mojo.integer._limbs import _shift_right_limbs

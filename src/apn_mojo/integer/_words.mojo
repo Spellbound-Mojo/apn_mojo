@@ -8,6 +8,7 @@ word-at-a-time loops. An odd word count leaves one word to a 32-bit step.
 """
 
 from std.memory import bitcast
+from std.os import abort
 
 
 @always_inline
@@ -90,22 +91,33 @@ def _subtract_words(
 
 
 @always_inline
-def _shift_left_words(
-    source: Span[mut=False, UInt32, _], whole: Int, part: Int,
-    target: Pointer[mut=True, UInt32, _],
+def _shift_left_words[in_place: Bool = False](
+    source: ImmSpan[UInt32, _], whole: Int, part: Int, output: MutSpan[UInt32, _],
 ):
-    """Write source * 2**(32 whole + part), for part < 32, into words whole to
-    len(source) + whole (inclusive) at target; the words below are the caller's.
-    Each pair takes its low bits from the pair below: a 64-bit funnel shift."""
-    var s = source.unsafe_ptr()
-    var n = len(source)
+    """Shift by 32 * whole + part. In place there is no whole-word offset
+    and the final spare word receives the carry."""
+    var n = len(output) - 1 if in_place else len(source)
+    if whole < 0 or n < 0 or n >= len(output) - whole or not 0 <= part < 32:
+        abort("Invalid left shift range.")
+    # Each pair is read before its replacement is stored.
+    var target = output.unsafe_ptr()
+    var s = target.as_imm() if in_place else source.unsafe_ptr()
     var shift = UInt64(part)
     var carry = UInt64(0)
     var i = 0
-    while i + 2 <= n:
+    # Load both pairs before storing, including when shifting in place.
+    while i + 4 <= n:
+        var low = _word_pair(s, i)
+        var high = _word_pair(s, i + 2)
+        var middle = low >> (64 - shift) if part else UInt64(0)
+        _put_word_pair(target, i + whole, (low << shift) | carry)
+        _put_word_pair(target, i + whole + 2, (high << shift) | middle)
+        carry = high >> (64 - shift) if part else UInt64(0)
+        i += 4
+    if i + 2 <= n:
         var pair = _word_pair(s, i)
         _put_word_pair(target, i + whole, (pair << shift) | carry)
-        carry = (pair >> (64 - shift)) if part else UInt64(0)
+        carry = pair >> (64 - shift) if part else UInt64(0)
         i += 2
     if i < n:
         var value = (UInt64(s.unsafe_offset(i)[]) << shift) | carry
@@ -115,33 +127,52 @@ def _shift_left_words(
 
 
 @always_inline
-def _shift_right_words(
-    source: Span[mut=False, UInt32, _], whole: Int, part: Int, carry_in: UInt64,
-    target: Pointer[mut=True, UInt32, _],
+def _shift_right_words[in_place: Bool = False](
+    source: ImmSpan[UInt32, _], whole: Int, part: Int, carry_in: UInt64,
+    output: MutSpan[UInt32, _],
 ) -> UInt64:
-    """Write floor(source / 2**(32 whole + part)) + carry_in, for part < 32,
-    into len(source) - whole words at target; return the carry out. Each pair
-    takes its high bits from the word above it (zero above the top)."""
-    var s = source.unsafe_ptr()
-    var n = len(source) - whole
+    """Shift by 32 * whole + part and add carry_in. Low-to-high traversal
+    reads each pair and its high bits before replacing any input words."""
+    var count = len(output) if in_place else len(source)
+    if not 0 <= whole <= count or len(output) < count - whole or not 0 <= part < 32:
+        abort("Invalid right shift range.")
+    var n = count - whole
+    var target = output.unsafe_ptr()
+    var s = target.as_imm() if in_place else source.unsafe_ptr()
     var shift = UInt64(part)
     var carry = carry_in
     var i = 0
-    while i + 2 <= n:
+    while i + 2 < n:
         var bits = _word_pair(s, i + whole) >> shift
-        if part and i + whole + 2 < len(source):
-            bits |= UInt64(s.unsafe_offset(i + whole + 2)[]) << (64 - shift)
+        # Both shifts are defined even when part is zero.
+        bits |= (UInt64(s.unsafe_offset(i + whole + 2)[]) << (32 - shift)) << 32
         var total = bits + carry
         carry = UInt64(total < carry)
         _put_word_pair(target, i, total)
         i += 2
+    if i + 2 == n:
+        var bits = _word_pair(s, i + whole) >> shift
+        var total = bits + carry
+        _put_word_pair(target, i, total)
+        return UInt64(total < carry)
     if i < n:
-        var above = UInt64(s.unsafe_offset(i + whole + 1)[]) if i + whole + 1 < len(source) else UInt64(0)
-        var digit = UInt32((UInt64(s.unsafe_offset(i + whole)[]) >> shift) | (above << (32 - shift)))
+        var digit = s.unsafe_offset(i + whole)[] >> UInt32(part)
         var total = UInt64(digit) + carry
         target.unsafe_offset(i)[] = UInt32(total)
         carry = total >> 32
     return carry
+
+
+@always_inline
+def _shift_left_words(output: MutSpan[UInt32, _], part: Int):
+    """Shift in place, using the final spare word for the carry."""
+    _shift_left_words[in_place=True](Span[UInt32, ImmStaticOrigin](), 0, part, output)
+
+
+@always_inline
+def _shift_right_words(output: MutSpan[UInt32, _], whole: Int, part: Int):
+    """Shift in place into the first len(output) - whole words."""
+    _ = _shift_right_words[in_place=True](Span[UInt32, ImmStaticOrigin](), whole, part, 0, output)
 
 
 @always_inline

@@ -131,9 +131,7 @@ def _scale_down(
         _multiply_rows(from_s, top, product)
     # The limbs above cut + sn were already zero (sn came from _used).
     # Skip the xn discarded limbs and copy only the significant region.
-    var high = _limb_slice(product, xn, xn + sn)
-    for i in range(sn):
-        from_s[i] = high[i]
+    from_s.copy_from(_limb_slice(product, xn, xn + sn))
     for i in range(cut):
         s[i] = 0
 

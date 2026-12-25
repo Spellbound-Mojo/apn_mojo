@@ -177,7 +177,10 @@ struct _SharedMagnitude(ImplicitlyCopyable):
         var bytes = _checked_sum(size_of[_MagnitudeHeader](), _checked_count(capacity, 4) * 4)
         var count = _checked_sum(bytes, 7) // 8
         var raw = _allocate_magnitude_header(count)
-        var data = raw.unsafe_bitcast[UInt8]().unsafe_offset(size_of[_MagnitudeHeader]()).unsafe_bitcast[UInt32]()
+        # SAFETY: The allocation above reserves the header followed by
+        # exactly capacity words, rounded up to the allocator's alignment.
+        comptime assert size_of[_MagnitudeHeader]() % align_of[UInt32]() == 0
+        var data = raw.unsafe_offset(1).unsafe_bitcast[UInt32]()
         raw.unsafe_write(_MagnitudeHeader(
             _LargeInteger(negative=negative, words=_MagnitudeWords(data=data, capacity=capacity)), capacity,
         ))

@@ -78,14 +78,14 @@ def _shift_into(
     var whole = shift // 32
     var part = shift % 32
     if not right:
-        _shift_left_words(a, whole, part, result.unsafe_ptr())
+        _shift_left_words(a, whole, part, result)
         return
     var discarded = False
     for i in range(whole):
         discarded |= a[i] != 0
     discarded |= (UInt64(a[whole]) & ((UInt64(1) << UInt64(part)) - 1)) != 0
     result[len(a) - whole] = UInt32(
-        _shift_right_words(a, whole, part, UInt64(negative and discarded), result.unsafe_ptr())
+        _shift_right_words(a, whole, part, UInt64(negative and discarded), result)
     )
 
 

@@ -14,7 +14,7 @@ from std.bit import count_leading_zeros
 from ..integer.value import Integer
 from ..integer.number_theory import isqrt
 from ..integer._word_math import _trailing_zero_bits
-from ..integer._division import _divide_by_limb_in_place
+from ..integer._division import _LimbDivider
 from ..float.value import Float
 from ..float.context import ArithmeticContext, FloatFormat
 from ..float._rounding import _round_ratio
@@ -575,11 +575,20 @@ struct _Wide[n: Int](_FixedPoint):
     def div_int(var self, k: Int) raises -> Self:
         var negative = self._negative()
         var m = self._magnitude()
-        # The words in use, a whole number of limbs, divided in place.
-        var used = 2 * ((Self._bit_length(m) + 63) // 64)
-        if used:
-            var words = Pointer(to=m).unsafe_bitcast[UInt32]()
-            _ = _divide_by_limb_in_place(Span(unsafe_ptr=words, length=used), UInt64(k))
+        var top = m[0]
+        var used = 1
+        comptime for j in range(1, Self.n):
+            if m[j]:
+                used = j + 1
+                top = m[j]
+        if used == 1:
+            m[0] //= UInt64(k)
+        else:
+            var divider = _LimbDivider(UInt64(k), top)
+            comptime for i in range(Self.n - 1, 0, -1):
+                if i < used:
+                    m[i] = divider.step(m[i - 1])
+            m[0] = divider.step(0)
         var quotient = self.err // UInt64(k)
         var err = _UNBOUNDED if self.err == _UNBOUNDED else _saturated(UInt128(quotient) + UInt128(Int(quotient * UInt64(k) != self.err)) + 1)
         return Self(Self._signed(m, negative), err, self.scale)
