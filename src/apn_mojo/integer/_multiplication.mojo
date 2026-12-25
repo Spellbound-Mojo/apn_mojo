@@ -405,8 +405,8 @@ def _product_accumulate(
 
 
 def _product_recursive(
-    a: Span[UInt32, ImmAnyOrigin], b: Span[UInt32, ImmAnyOrigin],
-    r: Span[UInt32, MutAnyOrigin], work: Span[UInt32, MutAnyOrigin],
+    a: ImmSpan[UInt32, _], b: ImmSpan[UInt32, _],
+    r: MutSpan[UInt32, _], work: Span[UInt32, MutAnyOrigin],
     same: Bool,
 ):
     if len(a) < len(b):
@@ -450,8 +450,7 @@ def _product_recursive(
     _product_recursive(a0, b0, low, tail, same)
     _product_recursive(a1, b1, high, tail, same)
     _product_recursive(
-        Span(unsafe_ptr=sa.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=half),
-        Span(unsafe_ptr=sb.unsafe_ptr().as_imm().unsafe_origin_cast[ImmAnyOrigin](), length=half),
+        sa.as_imm(), sb.as_imm(),
         _product_slice(middle, 0, 2 * half), tail, same,
     )
     middle.unsafe_get(2 * half) = 0
@@ -464,8 +463,6 @@ def _multiply_into(
     result: Span[mut=True, UInt32, _], same_operand: Bool = False,
     workspace: Span[mut=True, UInt32, _] = Span[UInt32, MutAnyOrigin](),
 ) -> Int:
-    # All spans remain live for this non-escaping call. The checked caller layout
-    # establishes output/workspace disjointness before their origins are erased.
     var left = _product_used(a)
     var right = _product_used(b)
     result[left + right:].fill(0)
@@ -473,9 +470,10 @@ def _multiply_into(
         result.fill(0)
         return 0
     _product_recursive(
-        Span(unsafe_ptr=a.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](), length=left),
-        Span(unsafe_ptr=b.unsafe_ptr().unsafe_origin_cast[ImmAnyOrigin](), length=right),
-        Span(unsafe_ptr=result.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](), length=left + right),
+        a[:left], b[:right], result[:left + right],
+        # SAFETY: The caller lends disjoint result and scratch storage for
+        # this call. Each recursive level splits its workspace into disjoint
+        # inputs, product and tail. None of these views escapes the call.
         Span(unsafe_ptr=workspace.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](), length=len(workspace)),
         same_operand,
     )

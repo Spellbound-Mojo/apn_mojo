@@ -75,14 +75,23 @@ words move to a larger allocation only when there is none.
   back the same way. The result has one word more than the longer operand, which
   holds the sign extension. Batch updates in place use the same kernel.
 
-- **Multiplication**: Inspects operand magnitudes and dispatches to specialized
-  kernels based on word width: native limb multiplication for small values, a
-  dedicated squaring kernel for identical operands, Karatsuba multiplication for
-  medium-sized integers, and blocked multiplication for operands of mismatched
-  lengths. Callers prepare result and scratch buffers before entering limb
-  loops. Karatsuba uses a stack array for up to 512 scratch words of 32 bits
-  each and a list for larger workspaces. Recursive calls borrow slices of the
-  same workspace. Each kernel must write its scratch words before reading them.
+- **Multiplication** uses row kernels for small operands and a dedicated
+  kernel for squares. With at least 96 words in the shorter operand and
+  enough scratch space, the kernel uses Karatsuba multiplication for balanced
+  products. If one operand is at least twice as long as the other, the
+  kernel multiplies the longer operand in blocks.
+
+  Recursive calls preserve the input and result spans' origins. One origin
+  cast remains at the workspace boundary. Each level uses disjoint slices
+  for the two differences, their product plus a carry word, and the scratch
+  space shared in turn by child calls. A blocked product needs only a partial
+  product and the space for child calls. None of the slices escapes the call.
+
+  Up to 512 scratch words of 32 bits each fit on the stack. Larger workspaces
+  use one list. The kernels write each scratch word before reading it. If
+  the supplied workspace is too small for a frame, that call falls back to
+  the row or square kernel.
+
 - **Division (`//`, `%`, `div_rem_*`)** uses Knuth's Algorithm D over 64-bit
   limbs. The first half of one workspace holds the normalized dividend.
   The second half holds the divisor followed by the quotient digits. The

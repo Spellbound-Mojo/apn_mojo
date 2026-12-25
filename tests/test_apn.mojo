@@ -267,16 +267,21 @@ def test_multiplication_kernels_against_word_reference() raises:
                         expected[i + j] = UInt32(total)
                         carry = total >> 32
                     expected[i + len(b)] = UInt32(carry)
-                var capacity = _product_scratch_size(len(a), len(b))
-                for available in [0, capacity // 2, capacity]:
+                var used = count
+                while used and expected[used - 1] == 0:
+                    used -= 1
+                var plain = List[UInt32](length=count + 1, fill=0xA5A5A5A5)
+                assert_equal(_multiply_into(Span(a), Span(b), Span(plain), same), used)
+                for i in range(count):
+                    assert_equal(plain[i], expected[i])
+                assert_equal(plain[count], UInt32(0))
+                var capacity = _product_scratch_size(len(a), len(b), same)
+                for available in [0, capacity // 2, max(0, capacity - 1), capacity]:
                     var work = List[UInt32](length=capacity + 2, fill=0xA5A5A5A5)
                     var actual = List[UInt32](length=count + 4, fill=0xA5A5A5A5)
-                    var scratch = Span(
-                        unsafe_ptr=work.unsafe_ptr().unsafe_offset(1)
-                            .unsafe_origin_cast[MutAnyOrigin](),
-                        length=available,
-                    )
-                    _ = _multiply_into(Span(a), Span(b), Span(actual)[1:count + 3], same, scratch)
+                    var scratch = Span(work)[1:available + 1]
+                    var written = _multiply_into(Span(a), Span(b), Span(actual)[1:count + 3], same, scratch)
+                    assert_equal(written, used)
                     for i in range(count):
                         assert_equal(actual[i + 1], expected[i])
                     assert_equal(actual[count + 1], UInt32(0))
@@ -284,7 +289,45 @@ def test_multiplication_kernels_against_word_reference() raises:
                     assert_equal(actual[0], UInt32(0xA5A5A5A5))
                     assert_equal(actual[count + 3], UInt32(0xA5A5A5A5))
                     assert_equal(work[0], UInt32(0xA5A5A5A5))
+                    assert_equal(work[available + 1], UInt32(0xA5A5A5A5))
                     assert_equal(work[capacity + 1], UInt32(0xA5A5A5A5))
+
+
+def test_recursive_product_scratch_boundaries() raises:
+    # Row multiplication accepts leading zero words, including a zero factor.
+    var padded = List[UInt32](length=97, fill=0)
+    for low in [0, 3]:
+        padded[0] = UInt32(low)
+        var square = List[UInt32](length=194, fill=UInt32.max)
+        var length = _multiply_into(Span(padded), Span(padded), Span(square), True)
+        assert_equal(length, Int(low != 0))
+        assert_equal(square[0], UInt32(low * low))
+        for i in range(1, len(square)):
+            assert_equal(square[i], UInt32(0))
+    # Exercise both sides of the block boundary, including a one-word tail.
+    for n in [95, 96, 257]:
+        for m in [n, 2 * n - 2, 2 * n - 1, 2 * n, 2 * n + 1, 4 * n + 1]:
+            var words = List[UInt32](length=m, fill=UInt32.max)
+            var source = Span(words).as_imm()
+            var size = _product_scratch_size(n, m, n == m)
+            for available in [max(0, size - 1), size, size + 1]:
+                var work = List[UInt32](length=available + 2, fill=0xA5A5A5A5)
+                var result = List[UInt32](length=n + m + 2, fill=0xA5A5A5A5)
+                var used = _multiply_into(
+                    source[:n], source, Span(result)[1:n + m + 1], n == m,
+                    Span(work)[1:available + 1],
+                )
+                assert_equal(used, n + m)
+                # (B^n - 1)(B^m - 1) = B^(m+n) - B^m - B^n + 1, B = 2^32.
+                for i in range(n + m):
+                    var expected = UInt32(i == 0) if i < n else UInt32.max - UInt32(i == m)
+                    assert_equal(result[i + 1], expected)
+                for i in [0, n + m + 1]:
+                    assert_equal(result[i], UInt32(0xA5A5A5A5))
+                for i in [0, available + 1]:
+                    assert_equal(work[i], UInt32(0xA5A5A5A5))
+            for word in source:
+                assert_equal(word, UInt32.max)
 
 
 def test_fused_multiply_add_against_plain_operations() raises:
@@ -385,8 +428,7 @@ def test_multiplication_carry_patterns_against_word_reference() raises:
                     var capacity = _product_scratch_size(len(a), len(b), same)
                     var work = List[UInt32](length=capacity, fill=0xA5A5A5A5)
                     var actual = List[UInt32](length=count, fill=0xA5A5A5A5)
-                    var scratch = Span(unsafe_ptr=work.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin](), length=capacity)
-                    _ = _multiply_into(Span(a), Span(b), Span(actual), same, scratch)
+                    _ = _multiply_into(Span(a), Span(b), Span(actual), same, Span(work))
                     for i in range(count):
                         assert_equal(actual[i], expected[i])
 

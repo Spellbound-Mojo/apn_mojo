@@ -138,6 +138,38 @@ def main():
 MOJO
 reject 'error: aliasing values passed' "argument in '_multiply_limb_into' call"
 
+# The entry point checks disjoint storage before lending the workspace.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._multiplication import _multiply_into
+
+def main():
+    var x = List[UInt32](length=96, fill=1)
+    var output = List[UInt32](length=193, fill=0)
+    _ = _multiply_into(Span(x), Span(x), Span(output)[:192], True, Span(output))
+MOJO
+reject 'error: aliasing values passed' "argument in '_multiply_into' call"
+
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._multiplication import _multiply_into
+
+def main():
+    var x = List[UInt32](length=192, fill=1)
+    _ = _multiply_into(Span(x)[:96], Span(x)[:96], Span(x), True)
+MOJO
+reject 'error: aliasing values passed' "argument in '_multiply_into' call"
+
+# Even inside recursion, the product cannot overwrite a live operand.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._multiplication import _product_recursive
+
+def main():
+    var x = List[UInt32](length=192, fill=1)
+    _product_recursive(
+        Span(x)[:96], Span(x)[:96], Span(x), Span[UInt32, MutAnyOrigin](), True,
+    )
+MOJO
+reject 'error: aliasing values passed' "argument in '_product_recursive' call"
+
 # A word view of the product still borrows the original limb storage.
 cat > "$out/reject.mojo" <<'MOJO'
 from apn_mojo.integer._limbs import _product_words
