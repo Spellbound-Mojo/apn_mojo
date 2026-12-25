@@ -19,7 +19,9 @@ kernels take over."""
 
 from std.bit import count_leading_zeros, byte_swap
 from std.memory import bitcast
+from std.os import abort
 from std.collections import Array
+from std.builtin.globals import global_constant
 from std.builtin.builtin_slice import ContiguousSlice
 from ..integer.value import Integer
 from ..integer.number_theory import isqrt
@@ -58,7 +60,11 @@ reuse this storage outside the series evaluation."""
 def _hex_limb(table: StaticString, at: Int) -> UInt64:
     """The word written by the 16 hex digits at `at`: nibbles by
     `(c & 15) + 9 (c >> 6)`, paired into bytes, most significant first."""
-    var c = table.unsafe_ptr().unsafe_offset(at).unsafe_load[width=16, alignment=1]()
+    var data = table.as_bytes()
+    if at < 0 or at > len(data) - 16:
+        abort("Internal function table index out of bounds.")
+    # SAFETY: all 16 bytes lie in the same borrow. The load requires no alignment.
+    var c = data.unsafe_ptr().unsafe_offset(at).unsafe_load[width=16, alignment=1]()
     var nibbles = (c & 15) + (c >> 6) * 9
     var halves = nibbles.deinterleave()
     var bytes = (halves[0] << 4) | halves[1]
@@ -74,18 +80,31 @@ def _read_limbs(table: StaticString, entry: Int, limbs: Int, count: Int, target:
         dest[count - 1 - j] = _hex_limb(table, start + 16 * j)
 
 
-@always_inline
-def _coefficient(table: StaticString, k: Int) -> UInt64:
-    return _hex_limb(table, 16 * k)
+def _table_words[table: StaticString, n: Int, digits: Int = 16]() -> Array[UInt64, n]:
+    """Decode a generated coefficient table once at compile time. The larger
+    function tables only need a few words per call and stay in hex."""
+    comptime assert len(table.as_bytes()) == n * digits
+    var words = Array[UInt64, n](fill=0)
+    var data = table.as_bytes()
+    for i in range(n):
+        var value = UInt64(0)
+        for j in range(digits):
+            var c = UInt64(data[digits * i + j])
+            value = (value << 4) | ((c & 15) + 9 * (c >> 6))
+        words[i] = value
+    return words^
+
+
+comptime _FACT_NUM = _table_words[_FACTORIAL_NUMER, _FACTORIAL_SIZE]()
+comptime _FACT_DEN = _table_words[_FACTORIAL_DENOM, _FACTORIAL_SIZE]()
+comptime _ODD_NUM = _table_words[_ODD_NUMER, _ODD_SIZE]()
+comptime _ODD_DEN = _table_words[_ODD_DENOM, _ODD_SIZE]()
+comptime _EXP_BITS = _table_words[_RECIPROCAL_FACTORIAL_BITS, 600, 4]()
 
 
 def _reciprocal_factorial_bits(n: Int) -> Int:
     """An upper bound of log2(1/n!), for n < 600."""
-    var p = _RECIPROCAL_FACTORIAL_BITS.unsafe_ptr()
-    var v = 0
-    for i in range(4):
-        var c = Int(p.unsafe_offset(4 * n + i)[])
-        v = (v << 4) | (c - 48 if c < 58 else c - 87)
+    var v = Int(global_constant[_EXP_BITS]()[n])
     return v - 65536 if v >= 32768 else v
 
 
@@ -271,7 +290,7 @@ def _powers(rows: MutSpan[UInt64, _], xn: Int, m: Int, scratch: MutSpan[UInt64, 
 
 def _series_sum(
     s: MutSpan[UInt64, _], rows: ImmSpan[UInt64, _], xn: Int, m: Int, terms: Int,
-    numer: StaticString, denom: StaticString, first: Int, stride: Int,
+    numer: ImmSpan[UInt64, _], denom: ImmSpan[UInt64, _], first: Int, stride: Int,
     independent: Bool, alternating: Bool, t: MutSpan[UInt64, _],
 ) raises:
     """The sum of c_j y**j for j < terms by rectangular splitting (Paterson and
@@ -296,13 +315,14 @@ def _series_sum(
     acc.fill(0)
     var power = (terms - 1) % m
     var j = terms - 1
+    # Denominators are positive. Zero marks the start of the first group.
+    var old_denom = UInt64(0)
     while j >= 0:
         var index = first + stride * j
-        var c = _coefficient(numer, index)
-        var new_denom = _coefficient(denom, index)
-        var old_denom = _coefficient(denom, index + stride)
+        var c = numer[index]
+        var new_denom = denom[index]
         var negative = alternating and j % 2 == 1
-        if new_denom != old_denom and j < terms - 1:
+        if old_denom != 0 and new_denom != old_denom:
             var lift = alternating and not negative
             if lift:
                 s[xn] += old_denom
@@ -318,11 +338,14 @@ def _series_sum(
                 if lift:
                     s[xn] -= 1
         if power == 0:
-            if negative:
-                s[xn] -= c
+            # m is even, so the constant term of every block is positive.
+            # A one-term leading block contributes c * y**m directly.
+            if j == 0:
+                s[xn] += c
+            elif j == terms - 1:
+                s[xn] = _multiply_limb_into(acc, _row(rows, m, xn), c)
             else:
                 s[xn] += c
-            if j != 0:
                 _ = _multiply_full(s, xn + 1, _row(rows, m, xn), xn, t)
                 _copy(s, _limb_slice(t, xn, len(t)), xn + 1)
             power = m - 1
@@ -333,6 +356,7 @@ def _series_sum(
             else:
                 acc[xn] += _multiply_limb_into[add=True](acc, row, c)
             power -= 1
+        old_denom = new_denom
         j -= 1
 
 
@@ -389,8 +413,10 @@ def _exp_series(y: MutSpan[UInt64, _], x: ImmSpan[UInt64, _], xn: Int, terms: In
     var t = Span(series.product)
     _copy(_row(rows, 1, xn), x, xn)
     _powers(rows, xn, m, t)
-    _series_sum(s, rows, xn, m, terms, _FACTORIAL_NUMER, _FACTORIAL_DENOM, 0, 1, False, False, t)
-    _ = _divide_limbs_by_limb(_limb_slice(s, 0, xn + 1), _coefficient(_FACTORIAL_DENOM, 0))
+    var numer = Span(global_constant[_FACT_NUM]())
+    var denom = Span(global_constant[_FACT_DEN]())
+    _series_sum(s, rows, xn, m, terms, numer, denom, 0, 1, False, False, t)
+    _ = _divide_limbs_by_limb(_limb_slice(s, 0, xn + 1), denom[0])
     _copy(y, s, xn + 1)
     return 2
 
@@ -421,16 +447,18 @@ def _sin_cos_series(ysin: MutSpan[UInt64, _], ycos: MutSpan[UInt64, _], x: ImmSp
     _copy(_row(rows, 1, xn), _limb_slice(t, xn, len(t)), xn)
     if terms > 2:
         _powers(rows, xn, m, t)
-    var denominator = _coefficient(_FACTORIAL_DENOM, 0)
+    var numer = Span(global_constant[_FACT_NUM]())
+    var denom = Span(global_constant[_FACT_DEN]())
+    var denominator = denom[0]
     if not sin_only:
-        _series_sum(s, rows, xn, m, terms, _FACTORIAL_NUMER, _FACTORIAL_DENOM, 0, 2, False, alternating, t)
+        _series_sum(s, rows, xn, m, terms, numer, denom, 0, 2, False, alternating, t)
         _ = _divide_limbs_by_limb(_limb_slice(s, 0, xn + 1), denominator)
         if s[xn] == 0:
             _copy(ycos, s, xn)
         else:
             for i in range(xn):
                 ycos[i] = UInt64.max
-    _series_sum(s, rows, xn, m, terms, _FACTORIAL_NUMER, _FACTORIAL_DENOM, 1, 2, False, alternating, t)
+    _series_sum(s, rows, xn, m, terms, numer, denom, 1, 2, False, alternating, t)
     _ = _divide_limbs_by_limb(_limb_slice(s, 0, xn + 1), denominator)
     _ = _multiply_full(s, xn + 1, x, xn, t)
     _copy(ysin, _limb_slice(t, xn, len(t)), xn)
@@ -469,8 +497,10 @@ def _atan_series(y: MutSpan[UInt64, _], x: ImmSpan[UInt64, _], xn: Int, terms: I
     _ = _multiply_full(x, xn, x, xn, t, square=True)
     _copy(_row(rows, 1, xn), _limb_slice(t, xn, len(t)), xn)
     _powers(rows, xn, m, t)
-    _series_sum(s, rows, xn, m, terms, _ODD_NUMER, _ODD_DENOM, 0, 1, True, alternating, t)
-    _ = _divide_limbs_by_limb(_limb_slice(s, 0, xn + 1), _coefficient(_ODD_DENOM, 0))
+    var numer = Span(global_constant[_ODD_NUM]())
+    var denom = Span(global_constant[_ODD_DEN]())
+    _series_sum(s, rows, xn, m, terms, numer, denom, 0, 1, True, alternating, t)
+    _ = _divide_limbs_by_limb(_limb_slice(s, 0, xn + 1), denom[0])
     _ = _multiply_full(s, xn + 1, x, xn, t)
     _copy(y, _limb_slice(t, xn, len(t)), xn)
     return 2
@@ -951,9 +981,9 @@ def _sin_cos_fixed(x: Float, wp: Int, wn: Int, mut out_buf: _TrigBuffers) raises
 # ---------------------------------------------------------------- atan
 
 
-# The input prefix has 4 * wn + 6 limbs. Normalized division needs
-# another 2 * (2 * wn + 2) limbs.
-comptime _REDUCTION_ROOM = 8 * _LONG_LIMBS + 10
+# The argument and divisor each use wn + 1 limbs, the numerator 2 * wn.
+# Normalized division needs an equally large workspace after these inputs.
+comptime _REDUCTION_ROOM = 2 * (4 * _LONG_LIMBS + 2)
 
 
 def _atan_medium(x: Float, prec: Int) raises -> Optional[Ball]:
@@ -1031,41 +1061,39 @@ def _atan_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: MutSpan[UInt64, _]
     return _fixed_ball(t, tn, wn, x._negative, 0, error, truncation, prec)
 
 
-@always_inline
-def _fixed_work_start(wn: Int) -> Int:
-    # w, t and u precede the division workspace.
-    return 2 * (wn + 2) + (2 * wn + 2)
-
-
 def _reduce_fixed[atan: Bool](block: MutSpan[UInt64, _], wn: Int, p: UInt64, qbits: Int):
     """Reduce the fraction w for atan or log with Q = 2**qbits.
 
     Both use the numerator Q w - p. The divisor is Q + p w for atan
     and Q w + p + 2 Q for log. Its integer part is always nonzero.
     """
-    debug_assert(0 < qbits <= 14 and p == block[wn - 1] >> UInt64(64 - qbits))
-    var t_start = wn + 2
+    debug_assert(0 < qbits <= 14)
+    var t_start = wn + 1
     var u_start = 2 * t_start
-    var denominator = ContiguousSlice(t_start, t_start + wn + 1, None)
-    var numerator = ContiguousSlice(u_start, u_start + 2 * wn + 1, None)
+    var work_start = u_start + 2 * wn
+    var denominator = ContiguousSlice(t_start, u_start, None)
+    var numerator = ContiguousSlice(u_start, work_start, None)
     var t = block[denominator]
     var u = block[numerator]
-    # The low wn zero limbs scale the quotient back to fixed point.
+    # The integer part of Q*w is exactly p. Store only its fractional
+    # limbs above wn zeros, giving (Q*w - p) scaled for the division.
     _zero(u, wn)
+    var carry = UInt64(0)
+    var shift = UInt64(qbits)
     for i in range(wn):
-        u[wn + i] = block[i]
-    _ = _shift_left_limbs(u[wn:], wn, qbits)
+        var word = block[i]
+        var fraction = (word << shift) | carry
+        u[wn + i] = fraction
+        t[i] = word if atan else fraction
+        carry = word >> (64 - shift)
+    debug_assert(carry == p)
+    var big_q = UInt64(1) << shift
     comptime if atan:
-        for i in range(wn):
-            t[i] = block[i]
-        t[wn] = (UInt64(1) << UInt64(qbits)) + _multiply_by_limb(_limb_slice(t, 0, wn), p)
+        t[wn] = big_q + _multiply_by_limb(_limb_slice(t, 0, wn), p)
     else:
-        for i in range(wn + 1):
-            t[i] = u[wn + i]
-        t[wn] += p + (UInt64(1) << UInt64(qbits + 1))
-    u[2 * wn] -= p
-    var q, _, _ = _divide_normalized(block, _fixed_work_start(wn), numerator, denominator)
-    debug_assert(len(q) == wn + 1 and q[wn] == 0)
+        t[wn] = 2 * (big_q + p)
+    var q, _, _ = _divide_normalized(block, work_start, numerator, denominator)
+    debug_assert(len(q) == wn)
     for i in range(wn):
         block[i] = q[i]
 

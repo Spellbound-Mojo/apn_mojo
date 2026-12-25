@@ -165,11 +165,24 @@ interval-arithmetic library, byte for byte. The tables are named by width and
 level: `_SHORT` up to 512 bits, `_LONG_COARSE` and `_LONG_FINE` the two
 lookups up to 4608 bits. `test_medium_tables` checks every entry against the
 general series kernels, and `test_constant_tables` ln 2 and pi against binary
-splitting. An entry is hex digits, most significant limb first, in one string
-literal per table: static data, read in place, 16 digits to a limb. String
-literals encode bytes above `0x7f` as UTF-8, so raw bytes would not survive; a
-comptime SIMD table, the other option, was rebuilt on every read (about 1.1 µs
-for a 37 KB table) and took 1.4 GB to compile. The constants ln 2, pi and Euler's
+splitting.
+
+The generators write hexadecimal digits, most significant limb first, with
+16 digits per limb. A function lookup reads just the requested limbs from
+the string. A series visits many coefficients in succession, so Mojo decodes
+the factorial and odd reciprocal coefficients and their exponent bounds at
+compile time. `global_constant` exposes the resulting arrays as immutable
+program data.
+
+The reciprocal gamma series also uses this layout. Each coefficient has
+20 fractional limbs in increasing order of significance and one integer
+limb, which is 1 only for the constant term. At a working width of `wn`
+limbs, Horner's rule borrows the last `wn + 1` limbs. Dropping the lower
+limbs gives exactly the truncation used in the error bound.
+`test_series_coefficients` checks the stored words against the generated
+digits and exercises every supported width.
+
+The constants ln 2, pi and Euler's
 gamma come from the same tables for every precision up to 4608 bits. Brent
 and McMillan's series for gamma had been 22% of `hyp2f1`'s digamma path at
 53 bits.

@@ -198,23 +198,31 @@ def test_fixed_ball_shift_rounding() raises:
                     assert_equal(actual.is_exact(), expected.to_rational_exact() == Rational(value))
 
 
+def _fixed_integer(limbs: ImmSpan[UInt64, _], n: Int) raises -> Integer:
+    var value = Integer(0)
+    for i in range(n - 1, -1, -1):
+        value = (value << 64) + Integer(limbs[i])
+    return value
+
+
 def test_fixed_reduction_quotients() raises:
-    # Check both reductions as exact integer ratios at the table edges.
-    for wn in [1, 8, 9, 72]:
+    # Check exact ratios at both ends of a table cell and across limb
+    # boundaries, giving the division precisely its documented workspace.
+    for wn in [1, 2, 8, 9, 72]:
         var scale = Integer(1) << (64 * wn)
         for qbits in [5, 8, 10, 14]:
             var big_q = 1 << qbits
+            var shift = UInt64(64 - qbits)
             for top in [0, 1, big_q - 1]:
-                var w = ((scale >> qbits) * (top + 1)) - 1
-                comptime for mode in range(2):
-                    var storage = List[UInt64](length=4096, fill=UInt64.max)
-                    storage[wn - 1] = (UInt64(top + 1) << UInt64(64 - qbits)) - 1
-                    _reduce_fixed[atan=mode == 0](Span(storage), wn, UInt64(top), qbits)
-                    var actual = Integer(0)
-                    for i in range(wn - 1, -1, -1):
-                        actual = (actual << 64) + Integer(storage[i])
-                    var divisor = scale * big_q + w * top if mode == 0 else w * big_q + scale * (top + 2 * big_q)
-                    assert_equal(actual, ((w * big_q - scale * top) * scale) // divisor)
+                for pattern in [UInt64(0), UInt64(0xAAAAAAAAAAAAAAAA), UInt64.max]:
+                    comptime for mode in range(2):
+                        var storage = List[UInt64](length=8 * wn + 4, fill=pattern)
+                        storage[wn - 1] = (UInt64(top) << shift) | (pattern >> UInt64(qbits))
+                        var w = _fixed_integer(Span(storage), wn)
+                        _reduce_fixed[atan=mode == 0](Span(storage), wn, UInt64(top), qbits)
+                        var actual = _fixed_integer(Span(storage), wn)
+                        var divisor = scale * big_q + w * top if mode == 0 else w * big_q + scale * (top + 2 * big_q)
+                        assert_equal(actual, ((w * big_q - scale * top) * scale) // divisor)
 
 
 def test_ball_inclusion() raises:

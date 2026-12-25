@@ -30,11 +30,19 @@ from apn_mojo.float._rounding import _RoundedBinary
 from apn_mojo.ball._fixed import _Fix
 from apn_mojo.ball._radius import _Radius
 from std.collections import Array
-from apn_mojo.ball._medium import _read_limbs
+from std.builtin.globals import global_constant
+from apn_mojo.ball._medium import (
+    _read_limbs, _hex_limb, _series_sum, _FACT_NUM, _FACT_DEN, _ODD_NUM, _ODD_DEN, _reciprocal_factorial_bits,
+)
+from apn_mojo.ball._rgamma import _coefficient, _entry_bits, _coefficient_negative
+from apn_mojo.ball._rgamma_table import (
+    _RGAMMA_COUNT, _RGAMMA_LIMBS, _RGAMMA_MAGNITUDES, _RGAMMA_BITS, _RGAMMA_SIGNS,
+)
 from apn_mojo.ball._exp import _exp_core
 from apn_mojo.ball._log import _log_core
 from apn_mojo.ball._trig import _sin_cos_core, _atan_core
 from apn_mojo.ball._tables import (
+    _FACTORIAL_NUMER, _FACTORIAL_DENOM, _FACTORIAL_SIZE, _ODD_NUMER, _ODD_DENOM, _ODD_SIZE, _RECIPROCAL_FACTORIAL_BITS,
     _EXP_SHORT, _EXP_LONG_COARSE, _EXP_LONG_FINE, _LOG_SHORT_COARSE, _LOG_SHORT_FINE, _LOG_LONG_COARSE, _LOG_LONG_FINE, _ATAN_SHORT,
     _ATAN_LONG_COARSE, _ATAN_LONG_FINE, _SIN_COS_SHORT, _SIN_COS_LONG_COARSE, _SIN_COS_LONG_FINE, _LN2_VALUE, _QUARTER_PI_VALUE, _HALF_PI_MINUS_ONE_VALUE, _EULER_GAMMA_VALUE,
 )
@@ -216,6 +224,64 @@ def _entry_top(table: StaticString, entry: Int, limbs: Int) raises -> Integer:
 
 def _near(entry: Integer, value: _Fix) raises -> Bool:
     return abs(entry - value.mid) <= value.err.ceiling() + 2
+
+
+def _four_digits(table: StaticString, n: Int) -> Int:
+    var value = 0
+    for i in range(4):
+        var c = Int(table.as_bytes()[4 * n + i])
+        value = 16 * value + (c - 48 if c < 58 else c - 87)
+    return value
+
+
+def test_series_coefficients() raises:
+    # Check every native word against the generated text via the separate
+    # SIMD decoder used for function values, including the last entry.
+    for i in range(_FACTORIAL_SIZE):
+        assert_equal(global_constant[_FACT_NUM]()[i], _hex_limb(_FACTORIAL_NUMER, 16 * i))
+        assert_equal(global_constant[_FACT_DEN]()[i], _hex_limb(_FACTORIAL_DENOM, 16 * i))
+    for i in range(_ODD_SIZE):
+        assert_equal(global_constant[_ODD_NUM]()[i], _hex_limb(_ODD_NUMER, 16 * i))
+        assert_equal(global_constant[_ODD_DEN]()[i], _hex_limb(_ODD_DENOM, 16 * i))
+    for i in range(600):
+        var bound = _four_digits(_RECIPROCAL_FACTORIAL_BITS, i)
+        assert_equal(_reciprocal_factorial_bits(i), bound - 65536 if bound >= 32768 else bound)
+    for n in range(_RGAMMA_COUNT):
+        assert_equal(_entry_bits(n), _four_digits(_RGAMMA_BITS, n))
+        assert_equal(_coefficient_negative(n), _RGAMMA_SIGNS.as_bytes()[n] == 45)
+        for wn in range(1, _RGAMMA_LIMBS + 1):
+            var b = _coefficient(n, wn)
+            assert_equal(len(b), wn + 1)
+            assert_equal(b[wn], UInt64(1) if n == 0 else UInt64(0))
+            for j in range(wn):
+                var at = 16 * (n * _RGAMMA_LIMBS + j)
+                assert_equal(b[wn - 1 - j], _hex_limb(_RGAMMA_MAGNITUDES, at))
+
+
+def test_single_term_leading_block() raises:
+    # 4 ± 3y + 7y**2 at y = 1/2. With two terms per block the first
+    # multiply produces both a carry and a nonzero fractional limb.
+    var numer = Array[UInt64, 3](uninitialized=True)
+    numer[0] = 4
+    numer[1] = 3
+    numer[2] = 7
+    var denom = Array[UInt64, 3](fill=1)
+    var rows = Array[UInt64, 3](fill=0)
+    rows[1] = UInt64(1) << 63
+    rows[2] = UInt64(1) << 62
+    var result = Array[UInt64, 3](uninitialized=True)
+    var scratch = Array[UInt64, 4](uninitialized=True)
+    for i in range(4):
+        var alternating = i % 2 == 1
+        var independent = i >= 2
+        _series_sum(
+            Span(result), Span(rows), 1, 2, 3, Span(numer), Span(denom),
+            0, 1, independent, alternating, Span(scratch),
+        )
+        assert_equal(result[0], UInt64(1) << 62)
+        assert_equal(result[1], UInt64(4) if alternating else UInt64(7))
+        if independent:
+            assert_equal(result[2], UInt64(0))
 
 
 def test_medium_tables() raises:

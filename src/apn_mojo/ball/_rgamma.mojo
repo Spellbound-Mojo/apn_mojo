@@ -34,6 +34,7 @@ first index where the bounds fall below `2**-(F + 2)`, with
 
 from std.math import log2, ceil
 from std.collections import Array
+from std.builtin.globals import global_constant
 from std.bit import count_leading_zeros
 from ..integer.value import Integer
 from ..integer._limbs import (
@@ -43,7 +44,7 @@ from ..integer._limbs import (
 from ..float.value import Float
 from .value import Ball
 from ._radius import _Radius, _up_word
-from ._medium import _fixed_ball, _fixed_from_float, _hex_limb
+from ._medium import _copy, _fixed_ball, _fixed_from_float, _table_words
 from ..float._rounding import _short_magnitude
 from ._rgamma_table import _RGAMMA_COUNT, _RGAMMA_LIMBS, _RGAMMA_SIGNS, _RGAMMA_MAGNITUDES, _RGAMMA_BITS
 
@@ -52,28 +53,39 @@ comptime _RGAMMA_PRECISION = 64 * _RGAMMA_LIMBS - 24
 its entries."""
 
 
+comptime _ENTRY_SIZE = _RGAMMA_LIMBS + 1
+
+
+def _gamma_words() -> Array[UInt64, _RGAMMA_COUNT * _ENTRY_SIZE]:
+    """Store each magnitude in limb order with its integer part last.
+    Every precision then borrows a suffix of the same entry."""
+    var words = _table_words[_RGAMMA_MAGNITUDES, _RGAMMA_COUNT * _RGAMMA_LIMBS]()
+    var result = Array[UInt64, _RGAMMA_COUNT * _ENTRY_SIZE](fill=0)
+    for n in range(_RGAMMA_COUNT):
+        for j in range(_RGAMMA_LIMBS):
+            result[n * _ENTRY_SIZE + j] = words[(n + 1) * _RGAMMA_LIMBS - 1 - j]
+    # b_0 = 1. Its fractional part is zero in the generated table.
+    result[_RGAMMA_LIMBS] = 1
+    return result^
+
+
+comptime _MAGNITUDES = _gamma_words()
+comptime _BITS = _table_words[_RGAMMA_BITS, _RGAMMA_COUNT, 4]()
+
+
 def _entry_bits(n: Int) -> Int:
-    """The bit length of entry n, `|b_n| 2**(64 _RGAMMA_LIMBS)` rounded toward
-    zero, from the table's 4 hex digits."""
-    var at = _RGAMMA_BITS.unsafe_ptr().unsafe_offset(4 * n)
-    var value = 0
-    for i in range(4):
-        var c = Int(at.unsafe_offset(i)[])
-        value = 16 * value + (c & 15) + 9 * (c >> 6)
-    return value
+    return Int(global_constant[_BITS]()[n])
 
 
-def _coefficient(n: Int, target: MutSpan[UInt64, _], wn: Int):
-    """`floor(|b_n| 2**(64 wn))` into target[0, wn], the top limb the
-    integer part: 1 for b_0, else 0."""
-    var start = 16 * _RGAMMA_LIMBS * n
-    for p in range(wn):
-        target[wn - 1 - p] = _hex_limb(_RGAMMA_MAGNITUDES, start + 16 * p)
-    target[wn] = 1 if n == 0 else 0
+@always_inline
+def _coefficient(n: Int, wn: Int) -> ImmSpan[UInt64, ImmStaticOrigin]:
+    """`floor(|b_n| 2**(64 wn))` including the integer limb."""
+    var end = (n + 1) * _ENTRY_SIZE
+    return _limb_slice(Span(global_constant[_MAGNITUDES]()), end - wn - 1, end)
 
 
 def _coefficient_negative(n: Int) -> Bool:
-    return _RGAMMA_SIGNS.unsafe_ptr().unsafe_offset(n)[] == 45
+    return _RGAMMA_SIGNS.as_bytes()[n] == 45
 
 
 def _log2_upper(x: Float64) -> Float64:
@@ -165,17 +177,15 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
     var slope_tail = plan[2]
     if terms < 0:
         return None
-    # The coefficient, accumulators and product must be independently borrowed.
-    comptime size = _RGAMMA_LIMBS + 1
+    # The accumulators and product must be independently borrowed.
+    comptime size = _ENTRY_SIZE
     var value_store = Array[UInt64, size](uninitialized=True)
     var slope_store = Array[UInt64, size](uninitialized=True)
     var input_store = Array[UInt64, _RGAMMA_LIMBS](uninitialized=True)
-    var coefficient = Array[UInt64, size](uninitialized=True)
     var scratch = Array[UInt64, 2 * size](uninitialized=True)
     var s = _limb_slice(Span(value_store), 0, wn + 1)
     var t = _limb_slice(Span(slope_store), 0, wn + 1)
     var x = _limb_slice(Span(input_store), 0, wn)
-    var b = _limb_slice(Span(coefficient), 0, wn + 1)
     var product = _limb_slice(Span(scratch), 0, 2 * (wn + 1))
     var scaled = _limb_slice(product, 0, wn + 1)
     # |u| at the fixed point, truncated.
@@ -184,7 +194,7 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
     while low < wn - 1 and x[low] == 0:
         low += 1
     # Horner from b_{N-1} and (N-1) b_{N-1}.
-    _coefficient(terms - 1, s, wn)
+    _copy(s, _coefficient(terms - 1, wn), wn + 1)
     var negative = _coefficient_negative(terms - 1)
     var slope_negative = negative
     if derivative:
@@ -193,7 +203,7 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
     # below 2**(-n log2|u| - 66) units are cut, less than 2**-64 units a step.
     var depth = -log_u
     for n in range(terms - 2, -1, -1):
-        _coefficient(n, b, wn)
+        var b = _coefficient(n, wn)
         var b_negative = _coefficient_negative(n)
         var cut = min(wn - 1, max(0, Int((Float64(n) * depth - 66.0) / 64.0)))
         if derivative and n >= 1:
@@ -414,12 +424,12 @@ def _gamma_word(x: Float, w: Int, digamma: Bool = False) raises -> Optional[_Wor
     if terms < 0:
         return None
     var top = terms - 1
-    var s = UInt128(_hex_limb(_RGAMMA_MAGNITUDES, 16 * _RGAMMA_LIMBS * top))
+    var s = UInt128(_coefficient(top, 1)[0])
     var s_negative = _coefficient_negative(top)
     var t = s * UInt128(top)
     var t_negative = s_negative
     for k in range(terms - 2, -1, -1):
-        var b = UInt128(1) << 64 if k == 0 else UInt128(_hex_limb(_RGAMMA_MAGNITUDES, 16 * _RGAMMA_LIMBS * k))
+        var b = UInt128(1) << 64 if k == 0 else UInt128(_coefficient(k, 1)[0])
         var b_negative = _coefficient_negative(k)
         if k >= 1:
             var tk = _signed_add(_scale_word(t, u), t_negative != u_negative, b * UInt128(k), b_negative)
