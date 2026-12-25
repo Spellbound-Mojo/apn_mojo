@@ -53,8 +53,9 @@ each platform separately.
   borrows after a list append, a scalar replacement or an Integer result
   buffer move. These checks cover both the quotient and the remainder
   borrowed from normalized division scratch. They also check that the
-  two-buffer right shift rejects overlapping input and output. Use the
-  single-buffer overload for an in-place right shift.
+  two-buffer right shift and single-limb multiplication reject overlapping
+  input and output. Use the single-buffer shift overload or
+  `_multiply_by_limb` for in-place operations.
 
 Ball's addition and subtraction wrapper, `_sum`, uses `@always_inline`.
 ComplexBall addition calls it for both components. On Linux x86-64 with

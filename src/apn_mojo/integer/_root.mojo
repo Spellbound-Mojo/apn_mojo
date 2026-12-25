@@ -23,7 +23,7 @@ from .value import Integer
 from ._division import _load_limbs, _store_words
 from ._square_root import _wide_magnitude
 from ._limbs import (
-    _LimbBuffer, _add_one, _compare_used, _divide_normalized, _multiply_by_limb, _multiply_limbs,
+    _limb_slice, _LimbBuffer, _add_one, _compare_used, _divide_normalized, _multiply_by_limb, _multiply_limbs,
     _power_limbs, _shift_left_limbs, _shift_right_limbs, _subtract_limbs, _subtract_one, _used,
 )
 
@@ -307,16 +307,16 @@ def _certify(
     var p = prefix.as_imm() if shift else digits
     var derivative = division[:denom_size]
     var rest = division[denom_size:work_start]
-    var s = root.unsafe_ptr()
     var w = derivative.unsafe_ptr()
     var q = product.unsafe_ptr()
     var above = False
     while True:
-        var wn = _power_limbs(root[:sn], k - 1, derivative, other)
-        var qn = _multiply_limbs(derivative[:wn], root[:sn], product)
+        var candidate = _limb_slice(root, 0, sn)
+        var wn = _power_limbs(candidate, k - 1, derivative, other)
+        var qn = _multiply_limbs(_limb_slice(derivative, 0, wn), candidate, product)
         var order = _compare_used(q, qn, p.unsafe_ptr(), pn)
         if order > 0:
-            _ = _subtract_one(s, sn, 1)
+            _ = _subtract_one(_limb_slice(root, 0, sn), 1)
             sn = _used(root, sn)
             above = True
             continue
@@ -327,9 +327,9 @@ def _certify(
         for i in range(pn):
             rest[i] = p[i]
         var borrow = _subtract_limbs(rest.unsafe_ptr(), q, qn)
-        _ = _subtract_one(rest[qn:].unsafe_ptr(), pn - qn, borrow)
+        _ = _subtract_one(_limb_slice(rest, qn, pn), borrow)
         var rn = _used(rest, pn)
-        var carry = _multiply_by_limb(w, wn, UInt64(k))
+        var carry = _multiply_by_limb(_limb_slice(derivative, 0, wn), UInt64(k))
         if carry:
             derivative[wn] = carry
             wn += 1
@@ -344,14 +344,14 @@ def _certify(
             var scale = _power_of_two(pf[1] - qf[1])
             if _below_next_power(pf[0] * scale, qf[0], sf[0] * _power_of_two(sf[1]), k):
                 return (rn, wn)
-        var top = _add_one(s, sn, 1)
+        var top = _add_one(_limb_slice(root, 0, sn), 1)
         if top:
             root[sn] = top
             sn += 1
-        var tn = _power_limbs(root[:sn], k, product, other)
+        var tn = _power_limbs(_limb_slice(root, 0, sn), k, product, other)
         if _compare_used(q, tn, p.unsafe_ptr(), pn) <= 0:
             continue
-        _ = _subtract_one(s, sn, 1)
+        _ = _subtract_one(_limb_slice(root, 0, sn), 1)
         sn = _used(root, sn)
         return (rn, wn)
 

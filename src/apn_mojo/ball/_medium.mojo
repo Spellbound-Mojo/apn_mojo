@@ -25,7 +25,7 @@ from ..integer.value import Integer
 from ..integer.number_theory import isqrt
 from ..integer._division import _divide_limbs, _load_limbs
 from ..integer._limbs import (
-    _add_limbs, _subtract_limbs, _subtract_one, _add_mul_limbs, _subtract_mul_limbs, _multiply_by_limb,
+    _limb_slice, _add_limbs, _subtract_limbs, _subtract_one, _multiply_limb_into, _subtract_mul_limbs, _multiply_by_limb,
     _multiply_limbs, _divide_normalized, _divide_limbs_by_limb, _shift_left_limbs, _shift_right_limbs,
 )
 from ..float.value import Float
@@ -282,8 +282,8 @@ def _series_sum(
 
     s holds xn + 1 limbs, the top one the integer part (one more limb for
     independent groups); t holds 2 xn + 2."""
-    for i in range(xn + 1 + Int(independent)):
-        s.unsafe_offset(i)[] = 0
+    var acc = Span(unsafe_ptr=s, length=xn + 1 + Int(independent))
+    acc.fill(0)
     var power = (terms - 1) % m
     var j = terms - 1
     while j >= 0:
@@ -297,14 +297,14 @@ def _series_sum(
             if lift:
                 s.unsafe_offset(xn)[] += old_denom
             if independent:
-                s.unsafe_offset(xn + 1)[] = _multiply_by_limb(s, xn + 1, new_denom)
-                _ = _divide_limbs_by_limb(s, xn + 2, old_denom)
+                acc[xn + 1] = _multiply_by_limb(_limb_slice(acc, 0, xn + 1), new_denom)
+                _ = _divide_limbs_by_limb(acc, old_denom)
                 if s.unsafe_offset(xn + 1)[] != 0:
                     raise Error("apn_mojo internal error: a series sum lost a carry; please report it.")
                 if lift:
                     s.unsafe_offset(xn)[] -= new_denom
             else:
-                _ = _divide_limbs_by_limb(s, xn + 1, old_denom)
+                _ = _divide_limbs_by_limb(acc, old_denom)
                 if lift:
                     s.unsafe_offset(xn)[] -= 1
         if power == 0:
@@ -317,10 +317,11 @@ def _series_sum(
                 _copy(s, t.unsafe_offset(xn), xn + 1)
             power = m - 1
         else:
+            var row = Span(unsafe_ptr=_row(rows, power, xn), length=xn)
             if negative:
-                s.unsafe_offset(xn)[] -= _subtract_mul_limbs(s, _row(rows, power, xn), xn, c)
+                acc[xn] -= _subtract_mul_limbs(acc, row, c)
             else:
-                s.unsafe_offset(xn)[] += _add_mul_limbs(s, _row(rows, power, xn), xn, c)
+                acc[xn] += _multiply_limb_into[add=True](acc, row, c)
             power -= 1
         j -= 1
 
@@ -366,7 +367,7 @@ def _exp_series(y: _Limbs, x: _Limbs, xn: Int, terms: Int, work: _Limbs) raises 
     _copy(_row(rows, 1, xn), x, xn)
     _powers(rows, xn, m, t)
     _series_sum(s, rows, xn, m, terms, _FACTORIAL_NUMER, _FACTORIAL_DENOM, 0, 1, False, False, t)
-    _ = _divide_limbs_by_limb(s, xn + 1, _coefficient(_FACTORIAL_DENOM, 0))
+    _ = _divide_limbs_by_limb(Span(unsafe_ptr=s, length=xn + 1), _coefficient(_FACTORIAL_DENOM, 0))
     _copy(y, s, xn + 1)
     return 2
 
@@ -399,14 +400,14 @@ def _sin_cos_series(ysin: _Limbs, ycos: _Limbs, x: _Limbs, xn: Int, terms: Int, 
     if not sin_only:
         _series_sum(s, rows, xn, m, terms, _FACTORIAL_NUMER, _FACTORIAL_DENOM, 0, 2, False, alternating, t)
         _copy(t, s, xn + 1)
-        _ = _divide_limbs_by_limb(t, xn + 1, denominator)
+        _ = _divide_limbs_by_limb(Span(unsafe_ptr=t, length=xn + 1), denominator)
         if t.unsafe_offset(xn)[] == 0:
             _copy(ycos, t, xn)
         else:
             for i in range(xn):
                 ycos.unsafe_offset(i)[] = UInt64.max
     _series_sum(s, rows, xn, m, terms, _FACTORIAL_NUMER, _FACTORIAL_DENOM, 1, 2, False, alternating, t)
-    _ = _divide_limbs_by_limb(s, xn + 1, denominator)
+    _ = _divide_limbs_by_limb(Span(unsafe_ptr=s, length=xn + 1), denominator)
     _ = _multiply_limbs(s, xn + 1, x, xn, t)
     _copy(ysin, t.unsafe_offset(xn), xn)
     return 2
@@ -428,7 +429,7 @@ def _atan_series(y: _Limbs, x: _Limbs, xn: Int, terms: Int, alternating: Bool, w
         var cube = work
         _ = _multiply_limbs(x, xn, x, xn, cube.unsafe_offset(xn), square=True)
         _ = _multiply_limbs(cube.unsafe_offset(2 * xn), xn, x, xn, cube)
-        _ = _divide_limbs_by_limb(cube.unsafe_offset(xn), xn, 3)
+        _ = _divide_limbs_by_limb(Span(unsafe_ptr=cube, length=3 * xn)[xn:2 * xn], 3)
         _copy(y, x, xn)
         if alternating:
             _ = _subtract_limbs(y, cube.unsafe_offset(xn), xn)
@@ -443,7 +444,7 @@ def _atan_series(y: _Limbs, x: _Limbs, xn: Int, terms: Int, alternating: Bool, w
     _copy(_row(rows, 1, xn), t.unsafe_offset(xn), xn)
     _powers(rows, xn, m, t)
     _series_sum(s, rows, xn, m, terms, _ODD_NUMER, _ODD_DENOM, 0, 1, True, alternating, t)
-    _ = _divide_limbs_by_limb(s, xn + 1, _coefficient(_ODD_DENOM, 0))
+    _ = _divide_limbs_by_limb(Span(unsafe_ptr=s, length=xn + 1), _coefficient(_ODD_DENOM, 0))
     _ = _multiply_limbs(s, xn + 1, x, xn, t)
     _copy(y, t.unsafe_offset(xn), xn)
     return 2
@@ -683,6 +684,7 @@ def _exp_fixed(
     # subtracting the one from a rounded ball.
     var shift = 64 * wn - n
     var difference = work
+    var delta = block[4 * wn + 3:]
     if shift < 0:
         # exp(x) is far above 1 and the one lies below the last limb. The exact
         # value 2**g - 1, g = -shift, lies strictly inside ((value - 1) 2**g,
@@ -692,7 +694,7 @@ def _exp_fixed(
         # mode.
         difference.unsafe_offset(0)[] = UInt64.max
         _copy(difference.unsafe_offset(1), final, final_n)
-        _ = _subtract_one(difference.unsafe_offset(1), final_n, 1)
+        _ = _subtract_one(delta[1:final_n + 1], 1)
         return _fixed_ball(difference, final_n + 1, wn + 1, False, n, 0, _up(UInt128(error), n - 64 * wn), prec)
     if shift >= 64 * final_n + prec + 2:
         # exp(x) < 2**-(prec + 2): expm1 is -(1 - v) with v below a quarter
@@ -710,7 +712,7 @@ def _exp_fixed(
             above = above or final.unsafe_offset(i)[] != 0
         if above:
             _copy(difference, final, final_n)
-            _ = _subtract_one(difference.unsafe_offset(limb), final_n - limb, bit)
+            _ = _subtract_one(delta[limb:final_n], bit)
         else:
             _zero(difference, final_n)
             difference.unsafe_offset(limb)[] = bit
@@ -1000,7 +1002,7 @@ def _reduce_fixed[atan: Bool](block: MutSpan[UInt64, _], wn: Int, p: UInt64, qbi
     comptime if atan:
         for i in range(wn):
             t[i] = block[i]
-        t[wn] = (UInt64(1) << UInt64(qbits)) + _multiply_by_limb(t.unsafe_ptr(), wn, p)
+        t[wn] = (UInt64(1) << UInt64(qbits)) + _multiply_by_limb(_limb_slice(t, 0, wn), p)
     else:
         for i in range(wn + 1):
             t[i] = u[wn + i]
@@ -1063,8 +1065,8 @@ def _log_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: MutSpan[UInt64, _])
         _zero(t, wn)
     else:
         # log(1 + w) = log(1 + p/q) + log(1 + (q w - p)/(p + q)), 1 more unit.
-        w.unsafe_offset(wn)[] = _multiply_by_limb(w, wn, UInt64(1) << UInt64(q1bits)) - p1
-        _ = _divide_limbs_by_limb(w, wn + 1, p1 + (UInt64(1) << UInt64(q1bits)))
+        w.unsafe_offset(wn)[] = _multiply_by_limb(block[:wn], UInt64(1) << UInt64(q1bits)) - p1
+        _ = _divide_limbs_by_limb(block[:wn + 1], p1 + (UInt64(1) << UInt64(q1bits)))
         error += 1
         # The second reduction, fused with log(1 + v) = 2 atanh(v / (2 + v)):
         # w = (Q w - p2) / (Q w + p2 + 2 Q), Q = 2**q2bits, 3 more units.
@@ -1100,11 +1102,11 @@ def _log_fixed(x: Float, prec: Int, wp: Int, wn: Int, block: MutSpan[UInt64, _])
     var ln2 = work
     _read_limbs(_LN2_VALUE, 0, _LONG_LIMBS, wn, ln2)
     if k > 0:
-        ln2.unsafe_offset(wn)[] = _multiply_by_limb(ln2, wn, UInt64(k))
+        ln2.unsafe_offset(wn)[] = _multiply_by_limb(_limb_slice(block, _fixed_work_start(wn), _fixed_work_start(wn) + wn), UInt64(k))
         t.unsafe_offset(wn)[] += _add_limbs(t, ln2, wn) + ln2.unsafe_offset(wn)[]
         error += UInt64(k)
     elif k < 0:
-        ln2.unsafe_offset(wn)[] = _multiply_by_limb(ln2, wn, UInt64(-k))
+        ln2.unsafe_offset(wn)[] = _multiply_by_limb(_limb_slice(block, _fixed_work_start(wn), _fixed_work_start(wn) + wn), UInt64(-k))
         var order = 0
         for i in range(wn, -1, -1):
             var a = t.unsafe_offset(i)[]

@@ -6,7 +6,7 @@ from ..rational.value import Rational
 from .number_theory import isqrt
 from std.bit import count_leading_zeros, pop_count
 from ._division import _store_words
-from ._limbs import _LimbBuffer, _multiply_by_limb, _multiply_limbs, _shift_left_limbs
+from ._limbs import _limb_slice, _LimbBuffer, _multiply_by_limb, _multiply_limbs, _shift_left_limbs
 from ._limits import _MAX_RESULT_BITS
 from ._root import _integer_root
 
@@ -131,7 +131,7 @@ def _factor_chain(words: MutSpan[UInt64, _], spare: MutSpan[UInt64, _], into_spa
         # The first i factors occupy at most i limbs. Read the next
         # factor before the carry can overwrite it in the same buffer.
         var factor = words[i]
-        var carry = _multiply_by_limb(product.unsafe_ptr(), n, factor)
+        var carry = _multiply_by_limb(_limb_slice(product, 0, n), factor)
         if carry:
             product[n] = carry
             n += 1
@@ -151,11 +151,11 @@ def _limb_product(
     if count <= _CHAIN_LIMBS:
         return _factor_chain(words, spare, into_spare)
     var half = count // 2
-    var left = _limb_product(words[:half], spare[:half], not into_spare)
-    var right = _limb_product(words[half:], spare[half:], not into_spare)
+    var left = _limb_product(_limb_slice(words, 0, half), _limb_slice(spare, 0, half), not into_spare)
+    var right = _limb_product(_limb_slice(words, half, count), _limb_slice(spare, half, count), not into_spare)
     if into_spare:
-        return _multiply_limbs(words[:left], words[half:half + right], spare)
-    return _multiply_limbs(spare[:left], spare[half:half + right], words)
+        return _multiply_limbs(_limb_slice(words, 0, left), _limb_slice(words, half, half + right), spare)
+    return _multiply_limbs(_limb_slice(spare, 0, left), _limb_slice(spare, half, half + right), words)
 
 
 def _odd_product(n: Int, every_level: Bool, shift: Int) raises -> Integer:

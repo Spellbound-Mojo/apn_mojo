@@ -6,7 +6,11 @@ from std.sys import size_of
 from std.builtin.builtin_slice import ContiguousSlice, StridedSlice
 from apn_mojo.common._memory import _MemoryCensus
 from apn_mojo.integer._division import _load_limbs
-from apn_mojo.integer._limbs import _divide_normalized, _power_limbs, _shift_left_limbs, _shift_right_limbs
+from apn_mojo.integer._limbs import (
+    _add_one, _subtract_one, _multiply_by_limb, _multiply_limb_into, _multiply_rows,
+    _subtract_mul_limbs, _divide_limbs_by_limb, _divide_normalized, _power_limbs,
+    _shift_left_limbs, _shift_right_limbs,
+)
 from apn_mojo.integer._multiplication import _multiply_into, _product_scratch_size, _high_product_into
 from apn_mojo.float._multiplication import _try_high_product
 from apn_mojo.float._multiplication import _binary_product
@@ -431,6 +435,56 @@ def _limb_value(limbs: ImmSpan[UInt64, _]) raises -> Integer:
     for i in range(len(limbs) - 1, -1, -1):
         value = (value << 64) + Integer(limbs[i])
     return value^
+
+
+def test_single_limb_arithmetic() raises:
+    # Add a full limb, propagate across zero or maximal limbs, and
+    # reconstruct the exact result from the returned carry or borrow.
+    var words: List[UInt64] = [UInt64.max, UInt64.max, 0, 1, 0]
+    var sentinel = UInt64(0xD00DCAFEDEADBEEF)
+    for n in range(len(words) + 1):
+        var source = Span(words)[:n].as_imm()
+        var x = _limb_value(source)
+        var scale = Integer(1) << (64 * n)
+        for factor in [UInt64(0), UInt64(1), UInt64(1) << 63, UInt64.max]:
+            var f = Integer(factor)
+            var storage = List[UInt64](length=n + 2, fill=sentinel)
+            var target = Span(storage)[1:n + 1]
+            target.fill(UInt64.max)
+            var carry = _add_one(target, factor)
+            assert_equal(_limb_value(target) + scale * Integer(carry), scale - 1 + f)
+            target.fill(0)
+            var debt = _subtract_one(target, factor)
+            assert_equal(_limb_value(target) - scale * Integer(debt), -f)
+
+            var high = _multiply_limb_into(target, source, factor)
+            assert_equal(_limb_value(target) + scale * Integer(high), x * f)
+            target.fill(UInt64.max)
+            high = _multiply_limb_into[add=True](target, source, factor)
+            assert_equal(_limb_value(target) + scale * Integer(high), scale - 1 + x * f)
+            target.fill(0)
+            debt = _subtract_mul_limbs(target, source, factor)
+            assert_equal(_limb_value(target) - scale * Integer(debt), -(x * f))
+            for i in range(n):
+                target[i] = source[i]
+            if factor:
+                var remainder = _divide_limbs_by_limb(target, factor)
+                assert_true(remainder < factor)
+                assert_equal(_limb_value(target) * f + Integer(remainder), x)
+                for i in range(n):
+                    target[i] = source[i]
+            high = _multiply_by_limb(target, factor)
+            assert_equal(_limb_value(target) + scale * Integer(high), x * f)
+            assert_equal(storage[0], sentinel)
+            assert_equal(storage[n + 1], sentinel)
+            assert_equal(_limb_value(source), x)
+
+        if n:
+            var output = List[UInt64](length=2 * n + 2, fill=sentinel)
+            _multiply_rows(source, source, Span(output)[1:2 * n + 1])
+            assert_equal(_limb_value(Span(output)[1:2 * n + 1]), x * x)
+            assert_equal(output[0], sentinel)
+            assert_equal(output[2 * n + 1], sentinel)
 
 
 def test_bounded_limb_shifts() raises:

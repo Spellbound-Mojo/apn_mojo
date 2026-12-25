@@ -2,6 +2,7 @@
 kernels. Callers own all scratch storage."""
 
 from std.collections import Array
+from std.os import abort
 from std.bit import count_leading_zeros, pop_count
 from std.builtin.builtin_slice import ContiguousSlice
 from ._division import _divide_ranges, _divide_by_limb_in_place
@@ -28,6 +29,21 @@ struct _LimbBuffer[capacity: Int]:
 
 
 @always_inline
+def _limb_slice[mutable: Bool, //, origin: Origin[mut=mutable]](
+    limbs: Span[UInt64, origin], start: Int, end: Int,
+) -> Span[UInt64, origin]:
+    """Borrow [start, end) with nonnegative indices and the original origin.
+
+    Mojo 1.3 emits an out-of-line general slice check per row in the
+    factorial and gamma loops. Check this narrower contract inline.
+    """
+    if start < 0 or end < start or end > len(limbs):
+        abort("Internal limb range out of bounds.")
+    # SAFETY: 0 <= start <= end <= len(limbs), also for an empty prefix.
+    return limbs.unsafe_subspan(offset=start, length=end - start)
+
+
+@always_inline
 def _add_limbs(x: Pointer[mut=True, UInt64, _], y: Pointer[mut=False, UInt64, _], n: Int) -> UInt64:
     """x[0, n) += y[0, n); the carry out."""
     var carry = UInt64(0)
@@ -39,62 +55,71 @@ def _add_limbs(x: Pointer[mut=True, UInt64, _], y: Pointer[mut=False, UInt64, _]
 
 
 @always_inline
-def _subtract_limbs(x: Pointer[mut=True, UInt64, _], y: Pointer[mut=False, UInt64, _], n: Int) -> UInt64:
-    """x[0, n) -= y[0, n); the borrow out."""
+def _subtract_limbs[reverse: Bool = False](x: Pointer[mut=True, UInt64, _], y: Pointer[mut=False, UInt64, _], n: Int) -> UInt64:
+    """Write x - y (or y - x with reverse) into x and return the borrow."""
     var borrow = UInt64(0)
     for i in range(n):
-        var total = UInt128(x.unsafe_offset(i)[]) - UInt128(y.unsafe_offset(i)[]) - UInt128(borrow)
+        var a = UInt128(x.unsafe_offset(i)[])
+        var b = UInt128(y.unsafe_offset(i)[])
+        var total = (b - a if reverse else a - b) - UInt128(borrow)
         x.unsafe_offset(i)[] = UInt64(total)
         borrow = UInt64(total >> 127)
     return borrow
 
 
 @always_inline
-def _add_one(x: Pointer[mut=True, UInt64, _], n: Int, value: UInt64) -> UInt64:
-    """x[0, n) += value; the carry out."""
+def _add_one(x: MutSpan[UInt64, _], value: UInt64) -> UInt64:
+    """x += value; the carry out."""
     var carry = value
-    for i in range(n):
+    for i in range(len(x)):
         if not carry:
             return 0
-        var word = x.unsafe_offset(i)[] + carry
+        var word = x[i] + carry
         carry = UInt64(word < carry)
-        x.unsafe_offset(i)[] = word
+        x[i] = word
     return carry
 
 
 @always_inline
-def _subtract_one(x: Pointer[mut=True, UInt64, _], n: Int, value: UInt64) -> UInt64:
-    """x[0, n) -= value; the borrow out."""
+def _subtract_one(x: MutSpan[UInt64, _], value: UInt64) -> UInt64:
+    """x -= value; the borrow out."""
     var borrow = value
-    for i in range(n):
+    for i in range(len(x)):
         if not borrow:
             return 0
-        var word = x.unsafe_offset(i)[]
-        x.unsafe_offset(i)[] = word - borrow
+        var word = x[i]
+        x[i] = word - borrow
         borrow = UInt64(word < borrow)
     return borrow
 
 
 @always_inline
-def _add_mul_limbs(x: Pointer[mut=True, UInt64, _], y: Pointer[mut=False, UInt64, _], n: Int, factor: UInt64) -> UInt64:
-    """x[0, n) += y[0, n) * factor; the carry out."""
+def _multiply_limb_into[add: Bool = False](
+    target: MutSpan[UInt64, _], source: ImmSpan[UInt64, _], factor: UInt64,
+) -> UInt64:
+    """Write source * factor into the target prefix, or add it there.
+    Return the carry. The first row never reads the uninitialized target.
+    """
+    var row = _limb_slice(target, 0, len(source))
     var carry = UInt64(0)
-    for i in range(n):
-        var total = UInt128(y.unsafe_offset(i)[]) * UInt128(factor) + UInt128(x.unsafe_offset(i)[]) + UInt128(carry)
-        x.unsafe_offset(i)[] = UInt64(total)
+    for i in range(len(source)):
+        var total = UInt128(source[i]) * UInt128(factor) + UInt128(carry)
+        comptime if add:
+            total += UInt128(row[i])
+        row[i] = UInt64(total)
         carry = UInt64(total >> 64)
     return carry
 
 
 @always_inline
-def _multiply_limb_into(x: Pointer[mut=True, UInt64, _], y: Pointer[mut=False, UInt64, _], n: Int, factor: UInt64) -> UInt64:
-    """x[0, n) = y[0, n) * factor; the carry out."""
-    var carry = UInt64(0)
-    for i in range(n):
-        var total = UInt128(y.unsafe_offset(i)[]) * UInt128(factor) + UInt128(carry)
-        x.unsafe_offset(i)[] = UInt64(total)
-        carry = UInt64(total >> 64)
-    return carry
+def _multiply_rows(a: ImmSpan[UInt64, _], b: ImmSpan[UInt64, _], target: MutSpan[UInt64, _]):
+    """Write all len(a) + len(b) limbs, including a zero high limb."""
+    debug_assert(len(a) > 0 and len(b) > 0)
+    var n = len(a)
+    var result = _limb_slice(target, 0, n + len(b))
+    result[n] = _multiply_limb_into(result, a, b[0])
+    for j in range(1, len(b)):
+        result[n + j] = _multiply_limb_into[add=True](_limb_slice(result, j, j + n), a, b[j])
 
 
 @always_inline
@@ -119,24 +144,29 @@ def _product_rows[n: Int](a: Pointer[mut=False, UInt64, _], b: Pointer[mut=False
 
 
 @always_inline
-def _subtract_mul_limbs(x: Pointer[mut=True, UInt64, _], y: Pointer[mut=False, UInt64, _], n: Int, factor: UInt64) -> UInt64:
-    """x[0, n) -= y[0, n) * factor; the borrow out."""
+def _subtract_mul_limbs(
+    target: MutSpan[UInt64, _], source: ImmSpan[UInt64, _], factor: UInt64,
+) -> UInt64:
+    """Subtract source * factor from the target prefix and return the borrow."""
+    var row = _limb_slice(target, 0, len(source))
     var borrow = UInt64(0)
-    for i in range(n):
-        var product = UInt128(y.unsafe_offset(i)[]) * UInt128(factor) + UInt128(borrow)
+    for i in range(len(source)):
+        var product = UInt128(source[i]) * UInt128(factor) + UInt128(borrow)
         var low = UInt64(product)
-        var limb = x.unsafe_offset(i)[]
-        x.unsafe_offset(i)[] = limb - low
+        var limb = row[i]
+        row[i] = limb - low
         borrow = UInt64(product >> 64) + UInt64(limb < low)
     return borrow
 
 
-def _divide_limbs_by_limb(x: Pointer[mut=True, UInt64, _], n: Int, d: UInt64) -> UInt64:
-    """x[0, n) = floor(x[0, n) / d) in place for a nonzero d; the remainder.
-    The word loop of Integer's division by a word, on the limbs as words."""
-    if not n:
+def _divide_limbs_by_limb(x: MutSpan[UInt64, _], d: UInt64) -> UInt64:
+    """Divide x in place by a nonzero d and return the remainder."""
+    debug_assert(d != 0)
+    if not len(x):
         return 0
-    return _divide_by_limb_in_place(Span(unsafe_ptr=x.unsafe_bitcast[UInt32](), length=2 * n), d)
+    # Each aligned limb supplies exactly two words with the same origin.
+    var words = Span(unsafe_ptr=x.unsafe_ptr().unsafe_bitcast[UInt32](), length=2 * len(x))
+    return _divide_by_limb_in_place(words, d)
 
 
 @always_inline
@@ -159,7 +189,7 @@ def _used(limbs: ImmSpan[UInt64, _], var n: Int) -> Int:
 
 
 @always_inline
-def _compare(a: Pointer[mut=True, UInt64, _], b: Pointer[mut=True, UInt64, _], n: Int) -> Int:
+def _compare(a: Pointer[mut=False, UInt64, _], b: Pointer[mut=False, UInt64, _], n: Int) -> Int:
     for i in range(n - 1, -1, -1):
         var x = a.unsafe_offset(i)[]
         var y = b.unsafe_offset(i)[]
@@ -182,12 +212,12 @@ def _compare_used(a: Pointer[mut=False, UInt64, _], an: Int, b: Pointer[mut=Fals
 
 
 @always_inline
-def _multiply_by_limb(x: Pointer[mut=True, UInt64, _], n: Int, factor: UInt64) -> UInt64:
-    """x[0, n) *= factor; the carry out."""
+def _multiply_by_limb(x: MutSpan[UInt64, _], factor: UInt64) -> UInt64:
+    """x *= factor; the carry out."""
     var carry = UInt64(0)
-    for i in range(n):
-        var total = UInt128(x.unsafe_offset(i)[]) * UInt128(factor) + UInt128(carry)
-        x.unsafe_offset(i)[] = UInt64(total)
+    for i in range(len(x)):
+        var total = UInt128(x[i]) * UInt128(factor) + UInt128(carry)
+        x[i] = UInt64(total)
         carry = UInt64(total >> 64)
     return carry
 
@@ -277,9 +307,10 @@ def _multiply_limbs(
             else:
                 _product_rows[4](a, b, result)
         else:
-            result.unsafe_offset(an)[] = _multiply_limb_into(result, a, an, b.unsafe_offset(0)[])
-            for j in range(1, bn):
-                result.unsafe_offset(j + an)[] = _add_mul_limbs(result.unsafe_offset(j), a, an, b.unsafe_offset(j)[])
+            _multiply_rows(
+                Span(unsafe_ptr=a, length=an), Span(unsafe_ptr=b, length=bn),
+                Span(unsafe_ptr=result, length=an + bn),
+            )
         return _used(result, an + bn)
     var words = _multiply_with_scratch(
         Span(unsafe_ptr=a.unsafe_bitcast[UInt32](), length=2 * an),
@@ -299,14 +330,14 @@ def _multiply_limbs(
     # SAFETY: Even a normalized product can write a zero high limb.
     # Check room for both full lengths before entering the pointer kernel.
     debug_assert(len(a) > 0 and len(b) > 0)
-    var output = result[:len(a) + len(b)]
+    var output = _limb_slice(result, 0, len(a) + len(b))
     # A normalized product loses at most its top limb. Give the row
     # kernel the same operand twice so it can share cross products.
     if square and len(a) == 2 and len(b) == 2:
         _product_rows[2](a.unsafe_ptr(), a.unsafe_ptr(), output.unsafe_ptr())
         return 3 + Int(output[3] != 0)
     if len(b) == 1:
-        var high = _multiply_limb_into(output.unsafe_ptr(), a.unsafe_ptr(), len(a), b[0])
+        var high = _multiply_limb_into(output, a, b[0])
         output[len(a)] = high
         return len(a) + Int(high != 0)
     return _multiply_limbs(a.unsafe_ptr(), len(a), b.unsafe_ptr(), len(b), output.unsafe_ptr(), square)
@@ -318,10 +349,10 @@ def _power_bit(
     length: Int, *, first: Bool, multiply: Bool,
 ) raises -> Int:
     """Square into target. A set bit multiplies back into current."""
-    var source = base if first else current[:length].as_imm()
+    var source = base if first else _limb_slice(current, 0, length).as_imm()
     var used = _multiply_limbs(source, source, target, square=True)
     if multiply:
-        return _multiply_limbs(target[:used], base, current)
+        return _multiply_limbs(_limb_slice(target, 0, used), base, current)
     return used
 
 

@@ -8,7 +8,7 @@ from std.collections import Array
 from ..float.context import FloatFormat
 from ..float.value import Float
 from ..integer._division import _load_limbs
-from ..integer._limbs import _add_one, _subtract_limbs, _compare, _multiply_limbs
+from ..integer._limbs import _limb_slice, _add_one, _subtract_limbs, _compare, _multiply_limbs
 from .value import Ball, _FINITE
 from ._arithmetic import _plain, _ball_product_radius, _ball_sum, _ball_product
 from ._medium import _fixed_ball, _fixed_from_float
@@ -28,7 +28,7 @@ def _load(x: Float, target: Pointer[mut=True, UInt64, _]) -> Int:
 
 
 def _dot_place(
-    x: Float, y: Float, unit: Int, target: Pointer[mut=True, UInt64, _], limbs: Int,
+    x: Float, y: Float, unit: Int, target: MutSpan[UInt64, _],
 ) raises -> UInt64:
     """Add floor(abs(x*y) / 2**unit) and return one if the division lost bits."""
     var e = x._exponent + y._exponent
@@ -63,14 +63,14 @@ def _dot_place(
         if pos < 0:
             lost = lost or UInt64(word) != 0
         else:
-            word += UInt128(target.unsafe_offset(pos)[])
-            target.unsafe_offset(pos)[] = UInt64(word)
+            word += UInt128(target[pos])
+            target[pos] = UInt64(word)
         carry = UInt64(word >> 64)
     if carry:
         # e > unit implies start + n >= 0. The product fits below the
-        # carry limb, so start + n is at most limbs - 1.
+        # carry limb, so start + n is at most len(target) - 1.
         var at = start + n
-        _ = _add_one(target.unsafe_offset(at), limbs - at, carry)
+        _ = _add_one(_limb_slice(target, at, len(target)), carry)
     return UInt64(lost)
 
 
@@ -107,23 +107,23 @@ def _ball_dot(initial: Ball, xs: List[Ball], ys: List[Ball], bits: Int) raises -
     var limbs = ((width + 63) >> 6) + 1
     var pos = Array[UInt64, _DOT_LIMBS](fill=0)
     var neg = Array[UInt64, _DOT_LIMBS](fill=0)
-    var positive = Span(pos).unsafe_ptr()
-    var negative = Span(neg).unsafe_ptr()
+    var positive = _limb_slice(Span(pos), 0, limbs)
+    var negative = _limb_slice(Span(neg), 0, limbs)
     var lost = UInt64(0)
     var radius = initial._radius
     ref m = initial._midpoint
     if m._kind == 1:
         var target = negative if m._negative else positive
-        lost += UInt64(m._exponent <= unit or _fixed_from_float(m, target, limbs, -unit))
+        lost += UInt64(m._exponent <= unit or _fixed_from_float(m, target.unsafe_ptr(), limbs, -unit))
     for i in range(len(xs)):
         ref x = xs[i]._midpoint
         ref y = ys[i]._midpoint
         var target = negative if x._negative != y._negative else positive
-        lost += _dot_place(x, y, unit, target, limbs)
+        lost += _dot_place(x, y, unit, target)
         radius = radius.add(_ball_product_radius(xs[i], ys[i]))
-    var sign = _compare(positive, negative, limbs) < 0
+    var sign = _compare(positive.unsafe_ptr(), negative.unsafe_ptr(), limbs) < 0
     if sign:
-        _ = _subtract_limbs(negative, positive, limbs)
+        _ = _subtract_limbs(negative.unsafe_ptr(), positive.unsafe_ptr(), limbs)
     else:
-        _ = _subtract_limbs(positive, negative, limbs)
-    return _fixed_ball(negative if sign else positive, limbs, 0, sign, unit, lost, radius, bits)
+        _ = _subtract_limbs(positive.unsafe_ptr(), negative.unsafe_ptr(), limbs)
+    return _fixed_ball((negative if sign else positive).unsafe_ptr(), limbs, 0, sign, unit, lost, radius, bits)

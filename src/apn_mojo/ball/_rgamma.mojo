@@ -37,23 +37,19 @@ from std.collections import Array
 from std.bit import count_leading_zeros
 from ..integer.value import Integer
 from ..integer._limbs import (
-    _multiply_limbs, _multiply_limb_into, _add_mul_limbs, _multiply_by_limb, _add_limbs, _subtract_limbs, _compare,
+    _limb_slice, _multiply_limbs, _multiply_rows, _multiply_limb_into, _add_limbs, _subtract_limbs, _compare,
     _BASECASE_LIMBS, _used, _add_one,
 )
 from ..float.value import Float
 from .value import Ball
 from ._radius import _Radius, _up_word
-from ._medium import _Limbs, _fixed_ball, _fixed_from_float, _hex_limb
+from ._medium import _fixed_ball, _fixed_from_float, _hex_limb
 from ..float._rounding import _short_magnitude
 from ._rgamma_table import _RGAMMA_COUNT, _RGAMMA_LIMBS, _RGAMMA_SIGNS, _RGAMMA_MAGNITUDES, _RGAMMA_BITS
 
 comptime _RGAMMA_PRECISION = 64 * _RGAMMA_LIMBS - 24
 """The largest working precision the table serves: `64 wn >= w + 24` fits
 its entries."""
-
-comptime _RGAMMA_ROOM = 6 * _RGAMMA_LIMBS + 6
-"""Limbs of the stack block: R, R', u and a coefficient at `wn + 1` limbs, and
-a product at `2 wn + 2`."""
 
 
 def _entry_bits(n: Int) -> Int:
@@ -67,13 +63,13 @@ def _entry_bits(n: Int) -> Int:
     return value
 
 
-def _coefficient(n: Int, target: _Limbs, wn: Int):
+def _coefficient(n: Int, target: MutSpan[UInt64, _], wn: Int):
     """`floor(|b_n| 2**(64 wn))` into target[0, wn], the top limb the
     integer part: 1 for b_0, else 0."""
     var start = 16 * _RGAMMA_LIMBS * n
     for p in range(wn):
-        target.unsafe_offset(wn - 1 - p)[] = _hex_limb(_RGAMMA_MAGNITUDES, start + 16 * p)
-    target.unsafe_offset(wn)[] = 1 if n == 0 else 0
+        target[wn - 1 - p] = _hex_limb(_RGAMMA_MAGNITUDES, start + 16 * p)
+    target[wn] = 1 if n == 0 else 0
 
 
 def _coefficient_negative(n: Int) -> Bool:
@@ -86,21 +82,26 @@ def _log2_upper(x: Float64) -> Float64:
     return log2(x) + 1.0e-9
 
 
-def _accumulate(s: _Limbs, negative: Bool, b: _Limbs, b_negative: Bool, n: Int) -> Bool:
+def _accumulate(
+    s: MutSpan[UInt64, _], negative: Bool, b: ImmSpan[UInt64, _], b_negative: Bool,
+) -> Bool:
     """`s += b`, both of n limbs, magnitudes and signs apart; the new sign."""
+    var n = len(s)
+    debug_assert(len(b) == n)
     if negative == b_negative:
-        _ = _add_limbs(s, b, n)
+        _ = _add_limbs(s.unsafe_ptr(), b.unsafe_ptr(), n)
         return negative
-    if _compare(s, b, n) >= 0:
-        _ = _subtract_limbs(s, b, n)
+    if _compare(s.unsafe_ptr(), b.unsafe_ptr(), n) >= 0:
+        _ = _subtract_limbs(s.unsafe_ptr(), b.unsafe_ptr(), n)
         return negative
-    _ = _subtract_limbs(b, s, n)
-    for i in range(n):
-        s.unsafe_offset(i)[] = b.unsafe_offset(i)[]
+    _ = _subtract_limbs[reverse=True](s.unsafe_ptr(), b.unsafe_ptr(), n)
     return b_negative
 
 
-def _scale_down(s: _Limbs, x: _Limbs, low: Int, cut: Int, wn: Int, product: _Limbs) raises:
+@always_inline
+def _scale_down(
+    s: MutSpan[UInt64, _], x: ImmSpan[UInt64, _], low: Int, cut: Int, product: MutSpan[UInt64, _],
+) raises:
     """`s = floor(s |u|)`, s of `wn + 1` limbs and `|u| = x 2**-(64 wn)`,
     with the low `cut` limbs of s and of x taken as zero, and those of the
     result set to zero: Horner's later steps scale them below a unit
@@ -108,26 +109,25 @@ def _scale_down(s: _Limbs, x: _Limbs, low: Int, cut: Int, wn: Int, product: _Lim
     skips: a short u such as 1/2 takes one row. Within the basecase size the
     product is taken by rows directly: `_multiply_limbs`' dispatch cost more
     than such few words."""
+    var wn = len(x)
     var c = max(low, cut)
-    var top = x.unsafe_offset(c)
+    var top = _limb_slice(x, c, wn)
     var xn = wn - c
     # s's significant limbs only: a late partial sum, near its coefficient
     # |b_n|, has leading zero limbs.
-    var sn = max(1, _used(s, wn + 1) - cut)
-    var from_s = s.unsafe_offset(cut)
+    var sn = max(1, _used(s) - cut)
+    var from_s = _limb_slice(s, cut, cut + sn)
     if xn > _BASECASE_LIMBS:
-        _ = _multiply_limbs(from_s, sn, top, xn, product)
+        _ = _multiply_limbs(from_s.unsafe_ptr(), sn, top.unsafe_ptr(), xn, product.unsafe_ptr())
     else:
-        product.unsafe_offset(sn)[] = _multiply_limb_into(product, from_s, sn, top[])
-        for j in range(1, xn):
-            product.unsafe_offset(sn + j)[] = _add_mul_limbs(product.unsafe_offset(j), from_s, sn, top.unsafe_offset(j)[])
-    # The product is `s x 2**-(64 (cut + c))`, its limbs past sn + xn zero.
-    var length = sn + xn
-    for i in range(cut, wn + 1):
-        var at = i + wn - cut - c
-        s.unsafe_offset(i)[] = product.unsafe_offset(at)[] if at < length else 0
+        _multiply_rows(from_s, top, product)
+    # The limbs above cut + sn were already zero (sn came from _used).
+    # Skip the xn discarded limbs and copy only the significant region.
+    var high = _limb_slice(product, xn, xn + sn)
+    for i in range(sn):
+        from_s[i] = high[i]
     for i in range(cut):
-        s.unsafe_offset(i)[] = 0
+        s[i] = 0
 
 
 def _rgamma_plan(log_u: Float64, u_upper: Float64, zero: Bool, fraction: Int, derivative: Bool) -> Tuple[Int, Int, Int]:
@@ -151,7 +151,7 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
     bits keep a Float's Ziv steps short, and a ball, whose radius takes the
     error, needs few. None above the table's precision or where it is too
     short."""
-    if w > _RGAMMA_PRECISION:
+    if w > _RGAMMA_PRECISION or guard_bits > 64 * _RGAMMA_LIMBS - w:
         return None
     var wn = (w + guard_bits + 63) // 64
     var fraction = 64 * wn
@@ -169,26 +169,30 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
     var slope_tail = plan[2]
     if terms < 0:
         return None
-    var store = Array[UInt64, _RGAMMA_ROOM](uninitialized=True)
-    var block = Span(store).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var s = block
-    var t = s.unsafe_offset(wn + 1)
-    var x = t.unsafe_offset(wn + 1)
-    var b = x.unsafe_offset(wn + 1)
-    var product = b.unsafe_offset(wn + 1)
+    # The coefficient, accumulators and product must be independently borrowed.
+    comptime size = _RGAMMA_LIMBS + 1
+    var value_store = Array[UInt64, size](uninitialized=True)
+    var slope_store = Array[UInt64, size](uninitialized=True)
+    var input_store = Array[UInt64, _RGAMMA_LIMBS](uninitialized=True)
+    var coefficient = Array[UInt64, size](uninitialized=True)
+    var scratch = Array[UInt64, 2 * size](uninitialized=True)
+    var s = _limb_slice(Span(value_store), 0, wn + 1)
+    var t = _limb_slice(Span(slope_store), 0, wn + 1)
+    var x = _limb_slice(Span(input_store), 0, wn)
+    var b = _limb_slice(Span(coefficient), 0, wn + 1)
+    var product = _limb_slice(Span(scratch), 0, 2 * (wn + 1))
+    var scaled = _limb_slice(product, 0, wn + 1)
     # |u| at the fixed point, truncated.
-    var truncated = _fixed_from_float(u, x, wn, fraction)
+    var truncated = _fixed_from_float(u, x.unsafe_ptr(), wn, fraction)
     var low = 0
-    while low < wn - 1 and x.unsafe_offset(low)[] == 0:
+    while low < wn - 1 and x[low] == 0:
         low += 1
     # Horner from b_{N-1} and (N-1) b_{N-1}.
     _coefficient(terms - 1, s, wn)
     var negative = _coefficient_negative(terms - 1)
     var slope_negative = negative
     if derivative:
-        for i in range(wn + 1):
-            t.unsafe_offset(i)[] = s.unsafe_offset(i)[]
-        _ = _multiply_by_limb(t, wn + 1, UInt64(terms - 1))
+        _ = _multiply_limb_into(t, s, UInt64(terms - 1))
     # A step's error reaches R scaled by |u|**n (R' by |u|**(n-1)): limbs
     # below 2**(-n log2|u| - 66) units are cut, less than 2**-64 units a step.
     var depth = -log_u
@@ -199,25 +203,22 @@ def _rgamma_series(u: Float, w: Int, derivative: Bool, guard_bits: Int = 24) rai
         if derivative and n >= 1:
             # t = n b_n + u t.
             var slope_cut = min(wn - 1, max(0, Int((Float64(n - 1) * depth - 66.0) / 64.0)))
-            _scale_down(t, x, low, slope_cut, wn, product)
+            _scale_down(t, x, low, slope_cut, product)
             if u._negative:
                 slope_negative = not slope_negative
-            for i in range(wn + 1):
-                product.unsafe_offset(i)[] = b.unsafe_offset(i)[]
-            _ = _multiply_by_limb(product, wn + 1, UInt64(n))
-            slope_negative = _accumulate(t, slope_negative, product, b_negative, wn + 1)
+            _ = _multiply_limb_into(scaled, b, UInt64(n))
+            slope_negative = _accumulate(t, slope_negative, scaled, b_negative)
         # s = b_n + u s.
-        _scale_down(s, x, low, cut, wn, product)
+        _scale_down(s, x, low, cut, product)
         if u._negative:
             negative = not negative
-        negative = _accumulate(s, negative, b, b_negative, wn + 1)
+        negative = _accumulate(s, negative, b, b_negative)
     var value_error = UInt64(8) if truncated else UInt64(5)
-    var value = _fixed_ball(s, wn + 1, wn, negative, 0, value_error, _Radius.power_of_two(value_tail), w)
+    var value = _fixed_ball(s.unsafe_ptr(), wn + 1, wn, negative, 0, value_error, _Radius.power_of_two(value_tail), w)
     var slope = Ball(Integer(0), precision=w)
     if derivative:
         var slope_error = UInt64(13) if truncated else UInt64(7)
-        slope = _fixed_ball(t, wn + 1, wn, slope_negative, 0, slope_error, _Radius.power_of_two(slope_tail), w)
-    _ = store^
+        slope = _fixed_ball(t.unsafe_ptr(), wn + 1, wn, slope_negative, 0, slope_error, _Radius.power_of_two(slope_tail), w)
     return (value^, slope^)
 
 
@@ -233,8 +234,6 @@ def _rgamma_unit(u: Float, w: Int) raises -> Optional[Ball]:
 comptime _FACTOR_LIMBS = 8
 """The widest fixed point, in limbs, at which `_shift_factors` multiplies;
 past it the caller's exact product of short factors serves."""
-
-comptime _FACTOR_ROOM = 8 * _FACTOR_LIMBS + 20
 
 
 def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard_bits: Int = 24) raises -> Optional[Tuple[Ball, Ball]]:
@@ -261,65 +260,64 @@ def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard_bits: Int =
         return None
     var fraction = 64 * wn
     var n = wn + 2
-    var store = Array[UInt64, _FACTOR_ROOM](fill=0)
-    var block = Span(store).unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var x = block
-    var f = x.unsafe_offset(wn)
-    var p = f.unsafe_offset(wn + 1)
-    var q = p.unsafe_offset(n + 1)
-    var prod = q.unsafe_offset(n + 2)
-    var prod2 = prod.unsafe_offset(n + wn + 2)
-    if _fixed_from_float(u, x, wn, fraction):
+    var input_store = Array[UInt64, _FACTOR_LIMBS](uninitialized=True)
+    var factor = Array[UInt64, _FACTOR_LIMBS + 1](uninitialized=True)
+    var value_store = Array[UInt64, _FACTOR_LIMBS + 2](uninitialized=True)
+    var slope_store = Array[UInt64, _FACTOR_LIMBS + 3](uninitialized=True)
+    var scratch = Array[UInt64, 2 * _FACTOR_LIMBS + 3](uninitialized=True)
+    var slope_scratch = Array[UInt64, 2 * _FACTOR_LIMBS + 5](uninitialized=True)
+    var x = _limb_slice(Span(input_store), 0, wn)
+    var f = _limb_slice(Span(factor), 0, wn + 1)
+    var p = _limb_slice(Span(value_store), 0, n)
+    var q = _limb_slice(Span(slope_store), 0, n + 1)
+    var prod = _limb_slice(Span(scratch), 0, n + wn + 1)
+    var prod2 = _limb_slice(Span(slope_scratch), 0, n + wn + 3)
+    if _fixed_from_float(u, x.unsafe_ptr(), wn, fraction):
         return None
     # The factors' fraction: |u|, or 2**F - |u| below the integer k - 1.
     var negative = u._negative and not u.is_zero()
     var carry = UInt64(1)
     for i in range(wn):
         if negative:
-            var v = ~x.unsafe_offset(i)[] + carry
+            var v = ~x[i] + carry
             carry = UInt64(Int(carry == 1 and v == 0))
-            f.unsafe_offset(i)[] = v
+            f[i] = v
         else:
-            f.unsafe_offset(i)[] = x.unsafe_offset(i)[]
-    p[] = 1
+            f[i] = x[i]
+    p[0] = 1
     var pn = 1
     var qn = 0
     var exponent = 0
     var cut = False
     var slope_cut = False
     for k in range(1, m + 1):
-        f.unsafe_offset(wn)[] = UInt64(k - 1 if negative else k)
-        var fl = wn + 1 if f.unsafe_offset(wn)[] else wn
+        f[wn] = UInt64(k - 1 if negative else k)
+        var fl = wn + 1 if f[wn] else wn
         # prod = P f.
-        prod.unsafe_offset(pn)[] = _multiply_limb_into(prod, p, pn, f[])
-        for j in range(1, fl):
-            prod.unsafe_offset(pn + j)[] = _add_mul_limbs(prod.unsafe_offset(j), p, pn, f.unsafe_offset(j)[])
+        _multiply_rows(_limb_slice(p, 0, pn), _limb_slice(f, 0, fl), prod)
         var length = _used(prod, pn + fl)
         var drop = max(0, length - n)
         if derivative:
             # prod2 = P' f + P 2**F.
             var length2 = max(qn + fl, pn + wn) + 1
-            for i in range(length2):
-                prod2.unsafe_offset(i)[] = 0
             if qn:
-                prod2.unsafe_offset(qn)[] = _multiply_limb_into(prod2, q, qn, f[])
-                for j in range(1, fl):
-                    prod2.unsafe_offset(qn + j)[] = _add_mul_limbs(prod2.unsafe_offset(j), q, qn, f.unsafe_offset(j)[])
-            var c = _add_limbs(prod2.unsafe_offset(wn), p, pn)
+                _multiply_rows(_limb_slice(q, 0, qn), _limb_slice(f, 0, fl), prod2)
+            _limb_slice(prod2, qn + fl if qn else 0, length2).fill(0)
+            var c = _add_limbs(_limb_slice(prod2, wn, len(prod2)).unsafe_ptr(), p.unsafe_ptr(), pn)
             if c:
-                _ = _add_one(prod2.unsafe_offset(wn + pn), length2 - wn - pn, c)
+                _ = _add_one(_limb_slice(prod2, wn + pn, length2), c)
             length2 = _used(prod2, length2)
             if length2 - drop > n + 1:
                 return None
             for i in range(drop):
-                slope_cut = slope_cut or prod2.unsafe_offset(i)[] != 0
+                slope_cut = slope_cut or prod2[i] != 0
             for i in range(drop, length2):
-                q.unsafe_offset(i - drop)[] = prod2.unsafe_offset(i)[]
+                q[i - drop] = prod2[i]
             qn = length2 - drop
         for i in range(drop):
-            cut = cut or prod.unsafe_offset(i)[] != 0
+            cut = cut or prod[i] != 0
         for i in range(drop, length):
-            p.unsafe_offset(i - drop)[] = prod.unsafe_offset(i)[]
+            p[i - drop] = prod[i]
         pn = length - drop
         exponent += 64 * drop - fraction
     var size = _Radius.zero()
@@ -328,11 +326,10 @@ def _shift_factors(u: Float, m: Int, w: Int, derivative: Bool, guard_bits: Int =
         size = _up_word(UInt64(2 * m), False, exponent + 64)
     if cut or slope_cut:
         slope_size = _up_word(UInt64(4 * m), False, exponent + 128)
-    var product = _fixed_ball(p, pn, 0, False, exponent, 0, size, w)
+    var product = _fixed_ball(p.unsafe_ptr(), pn, 0, False, exponent, 0, size, w)
     var slope = Ball(Integer(0), precision=w)
     if derivative:
-        slope = _fixed_ball(q, qn, 0, False, exponent, 0, slope_size, w)
-    _ = store^
+        slope = _fixed_ball(q.unsafe_ptr(), qn, 0, False, exponent, 0, slope_size, w)
     return (product^, slope^)
 
 

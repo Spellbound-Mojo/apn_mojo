@@ -388,7 +388,7 @@ def _limb_gcd(x: Span[mut=False, UInt32, _], y: Span[mut=False, UInt32, _]) rais
                 return Integer(1)
             var larger = b if an == 1 else a
             # The larger operand is dead after this remainder pass.
-            var rest = _divide_limbs_by_limb(larger.unsafe_ptr(), n, d)
+            var rest = _divide_limbs_by_limb(larger[:n], d)
             return Integer(_native_gcd(d, rest))
         if abs(an - bn) > 1:
             # One leading pair is entirely zero. A Lehmer step cannot start.

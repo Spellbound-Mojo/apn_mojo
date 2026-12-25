@@ -42,7 +42,7 @@ from std.builtin.builtin_slice import ContiguousSlice
 from std.memory import bitcast
 from std.bit import count_trailing_zeros
 from ..integer._limbs import (
-    _add_limbs, _add_one, _subtract_one, _subtract_limbs, _multiply_by_limb, _divide_limbs_by_limb,
+    _limb_slice, _add_limbs, _add_one, _subtract_one, _subtract_limbs, _multiply_by_limb, _divide_limbs_by_limb,
     _multiply_limbs, _shift_left_limbs, _shift_right_limbs, _used, _compare, _divide_normalized,
 )
 from ..float.value import Float
@@ -161,18 +161,17 @@ def _room(x: Ball, terms: Int, w: Int) raises -> Int:
     return (bits + 63) // 64 + 1
 
 
-def _step(mut f: _Factor, block: _Limbs):
+def _step(mut f: _Factor, block: MutSpan[UInt64, _]):
     """`f(k) -> f(k + 1) = f(k) + 2**d`, the magnitude and sign in place."""
-    var limbs = block.unsafe_offset(f.at)
-    var reach = f.size - f.step_limb
+    var limbs = _limb_slice(block, f.at, f.at + f.size)
     if not f.negative:
-        _ = _add_one(limbs.unsafe_offset(f.step_limb), reach, f.step_bit)
+        _ = _add_one(_limb_slice(limbs, f.step_limb, len(limbs)), f.step_bit)
         return
     # -|f| + 2**d: |f| - 2**d while it stays positive, else its negation.
-    if _subtract_one(limbs.unsafe_offset(f.step_limb), reach, f.step_bit):
+    if _subtract_one(_limb_slice(limbs, f.step_limb, len(limbs)), f.step_bit):
         for i in range(f.size):
-            limbs.unsafe_offset(i)[] = ~limbs.unsafe_offset(i)[]
-        _ = _add_one(limbs, f.size, 1)
+            limbs[i] = ~limbs[i]
+        _ = _add_one(limbs, 1)
         f.negative = False
 
 
@@ -275,7 +274,8 @@ def _fixed_terms(
         if vn:
             var target = negative_sum if sign_negative else positive
             var carry = _add_limbs(target, v, vn)
-            if _add_one(target.unsafe_offset(vn), accumulator - vn, carry):
+            var at_sum = 2 * term_room + (accumulator if sign_negative else 0)
+            if _add_one(_limb_slice(storage, at_sum + vn, at_sum + accumulator), carry):
                 return None
         error_sum += error
         if radii:
@@ -309,7 +309,8 @@ def _fixed_terms(
             if vn + z_used > term_room:
                 return None
             if z_used == 1:
-                v.unsafe_offset(vn)[] = _multiply_by_limb(v, vn, z_limbs[])
+                var start = 0 if v == block else term_room
+                storage[start + vn] = _multiply_by_limb(_limb_slice(storage, start, start + vn), z_limbs[])
                 vn += 1
             else:
                 vn = _multiply_limbs(v, vn, z_limbs, z_used, spare)
@@ -339,7 +340,8 @@ def _fixed_terms(
                 if vn + fu > term_room:
                     return None
                 if fu == 1:
-                    v.unsafe_offset(vn)[] = _multiply_by_limb(v, vn, fl[])
+                    var start = 0 if v == block else term_room
+                    storage[start + vn] = _multiply_by_limb(_limb_slice(storage, start, start + vn), fl[])
                     vn += 1
                 else:
                     vn = _multiply_limbs(v, vn, fl, fu, spare)
@@ -374,7 +376,8 @@ def _fixed_terms(
                     var start = 0 if v == block else term_room
                     vn = _shift_left_limbs(storage[start:start + term_room], vn, f.shift)
                 if fu == 1:
-                    _ = _divide_limbs_by_limb(v, vn, fl[])
+                    var start = 0 if v == block else term_room
+                    _ = _divide_limbs_by_limb(_limb_slice(storage, start, start + vn), fl[])
                 elif vn < fu:
                     vn = 0
                 else:
@@ -389,7 +392,8 @@ def _fixed_terms(
             error = (error / m_low + 1.0) * _MARGIN
         # k! : the floor of V / (k + 1).
         if vn and k > 0:
-            _ = _divide_limbs_by_limb(v, vn, UInt64(k + 1))
+            var start = 0 if v == block else term_room
+            _ = _divide_limbs_by_limb(_limb_slice(storage, start, start + vn), UInt64(k + 1))
             vn = _used(v, vn)
         if k > 0:
             error = (error / Float64(k + 1) + 1.0) * _MARGIN
@@ -402,9 +406,9 @@ def _fixed_terms(
         if not (error < 1.0e300) or not (drift < 1.0e300) or not (drift_value < 1.0e300):
             return None
         for i in range(len(ups)):
-            _step(ups[i], block)
+            _step(ups[i], storage)
         for i in range(len(lows)):
-            _step(lows[i], block)
+            _step(lows[i], storage)
     # The sum, positive minus negative.
     var result_negative = False
     var difference = positive

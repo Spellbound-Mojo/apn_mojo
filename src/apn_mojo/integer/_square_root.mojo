@@ -2,11 +2,12 @@
 Zimmermann's Karatsuba square root on 64-bit limbs."""
 
 from std.bit import count_leading_zeros
+from std.os import abort
 from std.math import sqrt
 from .value import Integer
 from ._division import _load_limbs, _store_words, _divide_limbs
 from ._multiplication import _multiply_with_scratch, _product_scratch_size
-from ._limbs import _add_limbs, _subtract_limbs, _add_one, _subtract_one, _add_mul_limbs
+from ._limbs import _limb_slice, _add_limbs, _subtract_limbs, _add_one, _subtract_one, _multiply_limb_into
 from ..common._sizes import _checked_count
 
 
@@ -109,7 +110,7 @@ comptime _STACK_LIMBS = 160
 
 
 def _dc_sqrt_rem(
-    s: Pointer[mut=True, UInt64, _], x: Pointer[mut=True, UInt64, _], n: Int,
+    root: MutSpan[UInt64, _], digits: MutSpan[UInt64, _],
     q: Pointer[mut=True, UInt64, _],
 ) raises -> UInt64:
     """The floor root of x[0, 2n) into s[0, n), the remainder's low n limbs
@@ -124,30 +125,31 @@ def _dc_sqrt_rem(
     the quotient Q by s', halved: the odd bit adds s' to the remainder. q**2
     goes to x[n, n + 2l), which the division has freed.
     """
-    if n == 1:
-        var value = (UInt128(x.unsafe_offset(1)[]) << 64) | UInt128(x.unsafe_offset(0)[])
-        var root = _isqrt_native(value)
-        var rest = value - root * root
-        s.unsafe_offset(0)[] = UInt64(root)
-        x.unsafe_offset(0)[] = UInt64(rest)
-        return UInt64(rest >> 64)
+    var n = len(root)
+    if len(digits) != 2 * n:
+        abort("Internal square root requires exactly two input limbs per result limb.")
+    var s = root.unsafe_ptr()
+    var x = digits.unsafe_ptr()
+    # The caller starts at three or more limbs. Halving rounds up,
+    # so every recursion ends with exactly two limbs.
+    debug_assert(n >= 2)
     if n == 2:
         var value = UInt256(0)
         for i in range(4):
-            value |= UInt256(x.unsafe_offset(i)[]) << UInt256(64 * i)
+            value |= UInt256(digits[i]) << UInt256(64 * i)
         var native = _sqrt_rem_native(value)
-        s.unsafe_offset(0)[] = UInt64(native[0])
-        s.unsafe_offset(1)[] = UInt64(native[0] >> 64)
-        x.unsafe_offset(0)[] = UInt64(native[1])
-        x.unsafe_offset(1)[] = UInt64(native[1] >> 64)
+        root[0] = UInt64(native[0])
+        root[1] = UInt64(native[0] >> 64)
+        digits[0] = UInt64(native[1])
+        digits[1] = UInt64(native[1] >> 64)
         return UInt64(native[1] >> 128)
     var l = n // 2
     var h = n - l
-    var high = _dc_sqrt_rem(s.unsafe_offset(l), x.unsafe_offset(2 * l), h, q)
+    var high = _dc_sqrt_rem(_limb_slice(root, l, n), _limb_slice(digits, 2 * l, len(digits)), q)
     if high:
         # r' >= B**h: divide (r' - s') B**l + a1 instead, and count B**l more.
         _ = _subtract_limbs(x.unsafe_offset(2 * l), s.unsafe_offset(l), h)
-    x.unsafe_offset(l + n)[] = 0
+    digits[l + n] = 0
     _divide_limbs(x.unsafe_offset(l), n + 1, s.unsafe_offset(l), h, q)
     # Q = q[0, l) + top B**l <= 2 B**l; the low part of the root is Q >> 1,
     # and Q >> 1 = B**l carries into s'.
@@ -155,14 +157,23 @@ def _dc_sqrt_rem(
     var odd = q.unsafe_offset(0)[] & 1
     for i in range(l):
         var above = q.unsafe_offset(i + 1)[] if i + 1 < l else top
-        s.unsafe_offset(i)[] = (q.unsafe_offset(i)[] >> 1) | (above << 63)
+        root[i] = (q.unsafe_offset(i)[] >> 1) | (above << 63)
     var carry = top >> 1
     var rest_high = 0
     if odd:
         rest_high = Int(_add_limbs(x.unsafe_offset(l), s.unsafe_offset(l), h))
     # The remainder u B**l + a0 - q**2 sits in x[0, n) and rest_high.
     var borrow = UInt64(1)
-    if not carry:
+    if not carry and l == 1:
+        # q has one limb at n == 3. Subtract its native square directly.
+        var q0 = UInt128(root[0])
+        var square = q0 * q0
+        var low = UInt128(digits[0]) | (UInt128(digits[1]) << 64)
+        borrow = UInt64(low < square)
+        low -= square
+        digits[0] = UInt64(low)
+        digits[1] = UInt64(low >> 64)
+    elif not carry:
         # x[n, n + 2l) is disjoint from x[0, 2l), since 2l <= n.
         var square = x.unsafe_offset(n).unsafe_origin_cast[MutUntrackedOrigin]()
         _ = _multiply_with_scratch(
@@ -174,11 +185,11 @@ def _dc_sqrt_rem(
         )
         borrow = _subtract_limbs(x, square, 2 * l)
     if h > l:
-        borrow = _subtract_one(x.unsafe_offset(2 * l), h - l, borrow)
+        borrow = _subtract_one(_limb_slice(digits, 2 * l, n), borrow)
     rest_high -= Int(borrow)
     var overflow = UInt64(0)
     if carry:
-        overflow = _add_one(s.unsafe_offset(l), h, carry)
+        overflow = _add_one(_limb_slice(root, l, len(root)), carry)
     if rest_high < 0:
         # One correction: r + 2 s - 1 with s - 1. When s' is all ones and
         # q = B**l, s = B**n overflows its n limbs: it counts 2 B**n in r, and
@@ -186,8 +197,8 @@ def _dc_sqrt_rem(
         rest_high += Int(_add_limbs(x, s, n))
         rest_high += Int(_add_limbs(x, s, n))
         rest_high += 2 * Int(overflow)
-        rest_high -= Int(_subtract_one(x, n, 1))
-        _ = _subtract_one(s, n, 1)
+        rest_high -= Int(_subtract_one(_limb_slice(digits, 0, n), 1))
+        _ = _subtract_one(root, 1)
     return UInt64(rest_high)
 
 
@@ -228,27 +239,28 @@ def _sqrt_rem(a: Integer, shift: Int = 0) raises -> Tuple[Integer, Integer]:
     else:
         heap = List[UInt64](unsafe_uninit_length=limbs)
         scratch = heap.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var x = scratch
-    var s = scratch.unsafe_offset(2 * n)
+    var block = Span(unsafe_ptr=scratch, length=limbs)
+    var x = _limb_slice(block, 0, 2 * n)
+    var s = _limb_slice(block, 2 * n, 3 * n)
     var q = scratch.unsafe_offset(3 * n)
     var small = a._inline_words()
-    _load_limbs(a._words_span(small), shift + 2 * k, x, 2 * n)
-    var high = UInt128(_dc_sqrt_rem(s, x, n, q))
+    _load_limbs(a._words_span(small), shift + 2 * k, x)
+    var high = UInt128(_dc_sqrt_rem(s, x, q))
     if k:
-        var s0 = s.unsafe_offset(0)[] & ((UInt64(1) << UInt64(k)) - 1)
-        high += UInt128(_add_mul_limbs(x, s, n, 2 * s0))
+        var s0 = s[0] & ((UInt64(1) << UInt64(k)) - 1)
+        high += UInt128(_multiply_limb_into[add=True](x, s, 2 * s0))
         var square = UInt128(s0) * UInt128(s0)
         var pair = Array[UInt64, 2](fill=0)
         pair[0] = UInt64(square)
         pair[1] = UInt64(square >> 64)
-        var borrow = _subtract_limbs(x, Span(pair).unsafe_ptr(), 2)
-        high -= UInt128(_subtract_one(x.unsafe_offset(2), n - 2, borrow))
-    x.unsafe_offset(n)[] = UInt64(high)
+        var borrow = _subtract_limbs(x.unsafe_ptr(), Span(pair).unsafe_ptr(), 2)
+        high -= UInt128(_subtract_one(_limb_slice(x, 2, n), borrow))
+    x[n] = UInt64(high)
     var root_owner = Integer._Shared.uninitialized(2 * n, False)
-    var root = Integer._from_product[False](root_owner^, _store_words(s, n, k, root_owner[].words.unsafe_ptr()))
+    var root = Integer._from_product[False](root_owner^, _store_words(s, k, root_owner[].words.span()))
     var whole = (2 * k) // 64
     var rest_owner = Integer._Shared.uninitialized(2 * (n + 1 - whole), False)
-    var rest_used = _store_words(x.unsafe_offset(whole), n + 1 - whole, 2 * k - 64 * whole, rest_owner[].words.unsafe_ptr())
+    var rest_used = _store_words(_limb_slice(x, whole, n + 1), 2 * k - 64 * whole, rest_owner[].words.span())
     var rest = Integer._from_product[False](rest_owner^, rest_used)
     _ = heap^
     _ = stack^

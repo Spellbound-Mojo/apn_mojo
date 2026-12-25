@@ -99,6 +99,16 @@ MOJO
     reject 'error: aliasing values passed' "argument in '_power_limbs' call"
 done
 
+# Multiplying in place has its own single-span kernel.
+cat > "$out/reject.mojo" <<'MOJO'
+from apn_mojo.integer._limbs import _multiply_limb_into
+
+def main():
+    var words: List[UInt64] = [3, 1]
+    _ = _multiply_limb_into(Span(words), Span(words), 7)
+MOJO
+reject 'error: aliasing values passed' "argument in '_multiply_limb_into' call"
+
 # An in-place shift must use the single-buffer overload.
 cat > "$out/reject.mojo" <<'MOJO'
 from apn_mojo.integer._limbs import _shift_right_limbs
