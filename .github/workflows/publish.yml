@@ -1,0 +1,57 @@
+name: Publish Package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Build, verify, and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: prefix-dev/setup-pixi@d3f436a425481402e6a95a1d1fc10331c708cd9e # v0.10.2
+        with:
+          pixi-version: v0.81.0
+          environments: docs
+
+      - name: Set version from release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: pixi workspace version set "${GITHUB_REF_NAME#v}"
+
+      - name: Build local channel artifact
+        run: |
+          rm -rf /tmp/local-channel
+          pixi publish --target-channel /tmp/local-channel
+
+      - name: Verify installed package
+        run: |
+          rm -rf /tmp/apn-smoke
+          mkdir -p /tmp/apn-smoke
+          cat > /tmp/apn-smoke/pixi.toml <<'TOML'
+          [workspace]
+          name = "apn-smoke"
+          channels = ["file:///tmp/local-channel", "https://conda.modular.com/max", "conda-forge"]
+          platforms = ["linux-64", "osx-arm64"]
+
+          [dependencies]
+          mojo = "==1.3.0"
+          apn_mojo = "*"
+          TOML
+          pixi install --manifest-path /tmp/apn-smoke/pixi.toml
+          for example in docs/examples/first_integer.mojo docs/examples/quickstart.mojo docs/examples/batch_quickstart.mojo; do
+            echo "=== Running $example ==="
+            pixi run --manifest-path /tmp/apn-smoke/pixi.toml mojo run --Werror "$PWD/$example" > /tmp/apn-smoke/out.txt
+            python3 -c "import json, pathlib, sys; expected = json.loads(pathlib.Path('docs/examples.json').read_text())['examples'][sys.argv[1]]['stdout']; actual = pathlib.Path('/tmp/apn-smoke/out.txt').read_text(); assert actual == expected, f'Mismatch for {sys.argv[1]}:\nExpected:\n{expected}\nActual:\n{actual}'" "$example"
+          done
+
+      - name: Publish to Mojo Forge
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: pixi publish --target-channel https://prefix.dev/mojo-forge --generate-attestation
