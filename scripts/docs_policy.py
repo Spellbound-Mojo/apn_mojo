@@ -157,8 +157,17 @@ def _check_batch_calls(package: str, page: str) -> list[str]:
     return errors
 
 
+RAW_MARKDOWN_PATTERNS = (
+    (re.compile(r'\*\*(?:Parameters|Arguments|Returns|Raises|Notes|See also|Examples|Additional overloads)\*\*'),
+     'unrendered Markdown heading'),
+    (re.compile(r'\[Permalink\]\(#[^)]+\)'), 'unrendered permalink Markdown'),
+    (re.compile(r'(?m)^\s*!!!\s+\w+'), 'unrendered Markdown admonition'),
+    (re.compile(r'```[a-zA-Z0-9_-]*'), 'unrendered Markdown code fence'),
+)
+
+
 def audit_rendered_api(site_dir: Path, max_toc_items: int = 45) -> list[str]:
-    """Validate rendered API HTML for leaked private types (S6) and compact TOCs (S7)."""
+    """Validate rendered API HTML for leaked private types (S6), compact TOCs (S7), and raw Markdown (S8)."""
     errors: list[str] = []
     for html_file in sorted(site_dir.rglob('*.html')):
         rel = html_file.relative_to(site_dir)
@@ -171,6 +180,14 @@ def audit_rendered_api(site_dir: Path, max_toc_items: int = 45) -> list[str]:
         for pat, label in PRIVATE_PATTERNS:
             for token in sorted(set(pat.findall(visible))):
                 errors.append(f'[S6] site/{rel}: leaked {label} `{token}`')
+        prose_only = re.sub(r'<pre\b[^>]*>.*?</pre>', '', visible, flags=re.S)
+        prose_only = re.sub(r'<code\b[^>]*>.*?</code>', '', prose_only, flags=re.S)
+        prose_only = re.sub(r'<script\b[^>]*>.*?</script>', '', prose_only, flags=re.S)
+        prose_only = re.sub(r'<[^>]+>', ' ', prose_only)
+        for pat, label in RAW_MARKDOWN_PATTERNS:
+            found = sorted(set(pat.findall(prose_only)))
+            for token in found:
+                errors.append(f'[S8] site/{rel}: {label} `{token}`')
         toc_m = re.search(r'<aside class="page-toc"[^>]*>(.*?)</aside>', html, re.S)
         if toc_m and len(re.findall(r'<li>', toc_m.group(1))) > max_toc_items:
             errors.append(f'[S7] site/{rel}: right-hand TOC exceeds {max_toc_items} items')

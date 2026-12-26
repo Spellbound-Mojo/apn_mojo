@@ -294,7 +294,10 @@ details.api-row[open] > .api-row-summary { background: var(--bg-soft); }
 }
 .api-row-body > :first-child { margin-top: 0; }
 .api-row-body > :last-child { margin-bottom: 0; }
-.api-row-body .codehilite { margin: 12px 0; }
+.api-row-body p { margin: 10px 0 6px; }
+.api-row-body ul { margin: 4px 0 12px; padding-left: 22px; }
+.api-row-body li { margin: 3px 0; }
+.api-row-body .codehilite, .api-row-body .admonition { margin: 12px 0; }
 .api-row-meta { margin: 12px 0 0; font-size: 12px; color: var(--fg-muted); }
 @keyframes api-flash { 0% { box-shadow: inset 3px 0 0 var(--accent); } 100% { box-shadow: inset 0 0 0 var(--accent); } }
 .api-row-flash { animation: api-flash 1.6s ease-out; }

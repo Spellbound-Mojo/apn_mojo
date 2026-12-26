@@ -2,8 +2,10 @@
 
 import unittest
 
+import markdown
+
 from api_docs import parse_signature
-from api_reference import build_symbol_index, display_signature, extract_examples, parse_description
+from api_reference import build_symbol_index, display_signature, extract_examples, package_markdown, parse_description
 
 
 class SignatureTests(unittest.TestCase):
@@ -107,6 +109,81 @@ class SignatureTests(unittest.TestCase):
         index = build_symbol_index(api, {"apn_mojo": "reference/apn_mojo.md", "float": "reference/float.md"})
         by_qual = {item["qualified"]: item for item in index}
         self.assertTrue(by_qual["apn_mojo.gamma"]["hasExample"])
+
+    def test_expandable_rows_render_arguments_returns_raises_html(self):
+        api = dict(entries={
+            "float.Float": dict(
+                kind="struct",
+                provider="float/value",
+                signature="struct Float(Copyable)",
+                summary="An arbitrary-precision floating-point number.",
+                description="",
+                traits=["Copyable"],
+                fields=[],
+                cases=[],
+                aliases=[],
+                parameters=[],
+                methods=dict(
+                    to_string=[dict(
+                        signature="def to_string(self, base: Int = 10) raises -> String",
+                        summary="Format the number.",
+                        description=(
+                            "Converts `self` in the given radix.\n\n"
+                            "Limitations:\n    Base must be in 2..36.\n\n"
+                            "Examples:\n    ```mojo\n    print(Float(1).to_string())  # => 1.0\n    ```\n"
+                        ),
+                        parameters=[],
+                        args=[dict(name="base", type="Int", convention="read", variadic=False,
+                                   description="Output radix.")],
+                        returns=dict(type="String", doc="Formatted number."),
+                        raises=True, error="Error", raises_doc="When `base` is out of range.",
+                    )],
+                ),
+            ),
+            "float.gamma": dict(
+                kind="function",
+                provider="float/special",
+                overloads=[dict(
+                    signature="def gamma(value: _FloatArgument) raises -> Float",
+                    summary="Euler's Gamma function.",
+                    description="Returns `gamma(value)` rounded once.",
+                    parameters=[],
+                    args=[dict(name="value", type="_FloatArgument", convention="read", variadic=False,
+                               description="The operand.")],
+                    returns=dict(type="Float", doc="Gamma of `value`."),
+                    raises=True, error="Error", raises_doc="On invalid input.",
+                )],
+            ),
+        })
+        md_text = package_markdown(
+            "float",
+            api,
+            page_of=lambda pkg, sym: f"../{pkg}/#{sym}",
+            source_of=lambda provider: f"../../downloads/src/apn_mojo/{provider}.mojo",
+        )
+        rendered = markdown.Markdown(
+            extensions=["admonition", "attr_list", "md_in_html", "def_list", "fenced_code", "tables", "codehilite"],
+            extension_configs={"codehilite": {"guess_lang": False}},
+        ).convert(md_text)
+
+        for expected in (
+            "<p><strong>Arguments</strong></p>",
+            "<li><strong><code>base</code></strong> (<code>Int</code>): Output radix.</li>",
+            "<li><strong><code>value</code></strong> (<code>FloatLike</code>): The operand.</li>",
+            "<p><strong>Returns</strong></p>",
+            "<p><code>String</code>: Formatted number.</p>",
+            "<p><code>Float</code>: Gamma of <code>value</code>.</p>",
+            "<p><strong>Raises</strong></p>",
+            "<p><code>Error</code>: When <code>base</code> is out of range.</p>",
+            "<p><code>Error</code>: On invalid input.</p>",
+            '<p class="admonition-title">Limitations</p>',
+            "<p><strong>Examples</strong></p>",
+            '<a href="#Float.to_string">Permalink</a>',
+            '<a href="#gamma">Permalink</a>',
+        ):
+            self.assertIn(expected, rendered)
+        for forbidden in ("**Arguments**", "**Returns**", "**Raises**", "**Examples**", "[Permalink](#"):
+            self.assertNotIn(forbidden, rendered)
 
 
 if __name__ == "__main__":

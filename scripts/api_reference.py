@@ -853,7 +853,7 @@ def _row_html(anchor_id, display_name, sig_cells, summary, *, has_example=False,
 
     if detail_lines:
         return [
-            f'<details class="api-row" id="{html.escape(anchor_id)}" data-api-item data-api-name="{name_attr}" data-api-search="{search_attr}">',
+            f'<details class="api-row" id="{html.escape(anchor_id)}" data-api-item data-api-name="{name_attr}" data-api-search="{search_attr}" markdown="1">',
             f'<summary class="api-row-summary">'
             f'<span class="api-col-name"><code>{html.escape(display_name)}</code>{badge}</span>'
             f'<span class="api-col-sig">{sig_html}</span>'
@@ -933,7 +933,7 @@ def _type_markdown(package, name, entry, source=''):
     methods = entry.get('methods', {})
     if methods:
         out += [
-            '<div class="api-table" data-api-table>',
+            '<div class="api-table" data-api-table markdown="1">',
             '<div class="api-table-head">'
             '<span>Method</span><span>Signature</span><span>Description</span>'
             '</div>',
@@ -1052,7 +1052,7 @@ def _detailed_function_markdown(package, name, entry, source=''):
         if rest:
             out += [f'<details class="api-overloads"><summary>{len(rest)} additional overload{"s" if len(rest) > 1 else ""}</summary>']
             for cs, sdoc in rest:
-                out.append(f'<p>{html.escape(sdoc)}</p><pre><code>{html.escape(cs)}</code></pre>')
+                out.append(f'<p>{_inline_html(sdoc)}</p><pre><code>{html.escape(cs)}</code></pre>')
             out += ['</details>', '']
     out += ['</section>', '']
     return out
@@ -1215,7 +1215,7 @@ def package_markdown(package, api, page_of, source_of=None):
             if intro:
                 out += [intro, '']
             out += [
-                '<div class="api-table" data-api-table>',
+                '<div class="api-table" data-api-table markdown="1">',
                 '<div class="api-table-head">'
                 '<span>Function</span><span>Signature</span><span>What it does</span>'
                 '</div>',
@@ -1230,7 +1230,7 @@ def package_markdown(package, api, page_of, source_of=None):
         if leftover:
             out += ['<section class="api-group" data-api-group markdown="1">', '',
                     '### Other functions { #api-other-functions }', '',
-                    '<div class="api-table" data-api-table>',
+                    '<div class="api-table" data-api-table markdown="1">',
                     '<div class="api-table-head">'
                     '<span>Function</span><span>Signature</span><span>What it does</span>'
                     '</div>']
