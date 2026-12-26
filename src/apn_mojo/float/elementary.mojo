@@ -43,6 +43,14 @@ def exp(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) r
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.exp(0, context=ctx))  # => 1.0
+        ```
     """
     return Float(_rounded=_real_rounded(_EXP, value, context))
 
@@ -63,6 +71,14 @@ def expm1(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None)
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.expm1(Float("1e-20", context=ctx)).to_string(digits=4))  # => 1.000e-20
+        ```
     """
     return Float(_rounded=_real_rounded(_EXPM1, value, context))
 
@@ -83,6 +99,14 @@ def exp2(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) 
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.exp2(10, context=ctx))  # => 1024.0
+        ```
     """
     return Float(_rounded=_real_rounded(_EXP2, value, context))
 
@@ -103,6 +127,14 @@ def log(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) r
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.log(1, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_real_rounded(_LOG, value, context))
 
@@ -123,6 +155,14 @@ def log1p(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None)
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.log1p(Float("1e-20", context=ctx)).to_string(digits=4))  # => 1.000e-20
+        ```
     """
     return Float(_rounded=_real_rounded(_LOG1P, value, context))
 
@@ -143,6 +183,14 @@ def log2(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) 
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.log2(1024, context=ctx))  # => 10.0
+        ```
     """
     return Float(_rounded=_real_rounded(_LOG2, value, context))
 
@@ -421,6 +469,15 @@ def sin_cos(value: _FloatArgument, *, context: Optional[ArithmeticContext] = Non
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        var sc = float.sin_cos(0, context=ctx)
+        print(sc[0], sc[1])  # => 0.0 1.0
+        ```
     """
     var s, c = _sin_cos_rounded(value, context)
     return (Float(_rounded=s^), Float(_rounded=c^))
@@ -444,6 +501,14 @@ def atan2(y: _FloatArgument, x: _FloatArgument, *, context: Optional[ArithmeticC
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.atan2(1, 1, context=ctx).to_string(digits=8))  # => 0.78539816
+        ```
     """
     return Float(_rounded=_atan2_rounded(y, x, context))
 
@@ -469,6 +534,14 @@ def pow(base: _FloatArgument, exponent: _FloatArgument, *, context: Optional[Ari
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, Rational, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.pow(16, Rational(3, 4), context=ctx))  # => 8.0
+        ```
     """
     return Float(_rounded=_pow_rounded(base, exponent, context))
 
@@ -492,5 +565,13 @@ def rootn(value: _FloatArgument, n: Int, *, context: Optional[ArithmeticContext]
     Raises:
         When `n` is below 1 (use `pow`), on a trapped condition, or for exact
         operands without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.rootn(-27, 3, context=ctx))  # => -3.0
+        ```
     """
     return Float(_rounded=_rootn_float(value, n, context))

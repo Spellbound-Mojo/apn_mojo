@@ -18,6 +18,13 @@ def shape_size(
 
     Raises:
         ShapeError for a negative dimension, overflow or a mismatched count.
+
+    Examples:
+        ```mojo
+        from apn_mojo import shape_size
+
+        print(shape_size([2, 3], expected=6))  # => 6
+        ```
     """
     var strides = List[Int]()
     var size = _row_major(ImmSpan(shape), MutSpan(strides))
@@ -38,6 +45,14 @@ def broadcast_shape(left: List[Int], right: List[Int]) raises ShapeError -> List
 
     Raises:
         ShapeError for invalid input or output dimensions, or incompatible axes.
+
+    Examples:
+        ```mojo
+        from apn_mojo import broadcast_shape
+
+        var out = broadcast_shape([2, 1], [3])
+        print(out[0], out[1])  # => 2 3
+        ```
     """
     _ = shape_size(left)
     _ = shape_size(right)

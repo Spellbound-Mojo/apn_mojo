@@ -31,6 +31,15 @@ struct ExactComplex(Equatable, Hashable, ImplicitlyCopyable, Writable):
 
     Printing writes `ExactComplex(1/2, 3)`, which the text constructor reads
     back; JSON holds two canonical Rational records.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ExactComplex, Rational
+
+        var z = ExactComplex(Rational(1, 2), Rational(3, 4))
+        print(z)             # => ExactComplex(1/2, 3/4)
+        print(z * z)         # => ExactComplex(-5/16, 3/4)
+        ```
     """
 
     var _real: Rational

@@ -76,8 +76,9 @@ struct Float(
     nonzero value over zero is a signed infinity with divide-by-zero. An exact
     cancellation is `+0`, or `-0` when rounding toward negative.
 
-    Printing shows exact hexadecimal, such as `0x3p0` for 3 and `0x1p-1` for one
-    half, without the format; JSON keeps both value and format.
+    Printing shows the shortest decimal that reads back as the same value in
+    the `Float`'s format (`0.1`, `3.0`, `-0.0`); use `to_string(16)` for exact
+    hexadecimal (`0x3p0`, `0x1p-1`), and JSON to keep both value and format.
 
     Limitations:
         Bare decimal literals are rejected: write `Float("0.1")` for the exact
@@ -85,6 +86,16 @@ struct Float(
         cannot be the left operand of a comparison. Float is not hashable; use
         `FloatKey` for dictionary keys. `Int(x)` and `Float64(x)` are
         unavailable; use the named conversions.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, sqrt
+
+        var ctx = ArithmeticContext(format=FloatFormat(256))
+        var x = Float("0.1", context=ctx)
+        print(x)                                    # => 0.1
+        print(sqrt(Float(2, context=ctx)).to_string(digits=10))  # => 1.414213562
+        ```
     """
 
     var _significand: Integer
@@ -355,6 +366,15 @@ struct Float(
         Raises:
             When the base, notation or options are invalid, or the output
             exceeds `limits`.
+
+        Examples:
+            ```mojo
+            from apn_mojo import ArithmeticContext, Float, FloatFormat
+
+            var x = Float("0.5", context=ArithmeticContext(format=FloatFormat.binary64()))
+            print(x.to_string(16))               # => 0x1p-1
+            print(x.to_string(notation="scientific"))  # => 5e-01
+            ```
         """
         var exact = notation == "hexadecimal" or base != 10
         if exact:
@@ -611,6 +631,13 @@ struct Float(
         Raises:
             For infinity and NaN, or when the value would exceed addressable
             storage.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Float
+
+            print(Float("0.75").to_rational_exact())  # => 3/4
+            ```
         """
         if not self.is_finite():
             raise Error(
@@ -661,6 +688,14 @@ struct Float(
 
         Raises:
             When `dtype` is not a supported floating-point type.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Float
+
+            var f64 = Float("1.5").to_native[DType.float64]()
+            print(f64)  # => 1.5
+            ```
         """
         return _float_native[dtype](self._as_float_input(), rounding).value
 

@@ -259,6 +259,8 @@ operation—call it outside mapped callbacks.
 
 <!-- example: docs/examples/batch_threads.mojo -->
 
+<!-- api: batch -->
+
 ## Family batch guides & examples
 
 ### Rational batches
@@ -317,5 +319,3 @@ once.
 predicates. Masks snapshot their bits (changing numbers later does not change
 the mask). Combine same-shaped masks with `&`, `|`, `^`, and `~`; test with
 `.any()`, `.all()`, or `.count()` (direct conversion to `Bool` raises).
-
-<!-- api: batch -->

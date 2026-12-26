@@ -132,6 +132,7 @@ putting values in a batch.
 | Handle errors and inspect typed failures | [Errors and recovery](tutorial/errors.md) |
 | Save values losslessly as text or JSON | [Text and JSON](tutorial/conversion.md) |
 | Look up any type, method, or function | [API reference](reference/index.md) |
+| Enclose a real root or definite integral | [Certified calculus](reference/calculus.md) |
 | Browse all runnable examples | [Example gallery](examples/index.md) |
 | Check platform limits or fix an error | [Support and limitations](guides/status.md) · [Troubleshooting](guides/troubleshooting.md) |
 | Read about internal algorithms and benchmarks | [Architecture](architecture/overview.md) |

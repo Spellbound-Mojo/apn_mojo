@@ -70,12 +70,17 @@ pixi run --locked mojo run -I src docs/examples/<name>.mojo
 | `complex_elementary.mojo` | Complex exponentials, logarithms, and branch cuts | [Complex elementary functions](../tutorial/complex.md#elementary-functions) |
 | `exact_complex_values.mojo` | Exact Gaussian rationals, `sqrt_exact`, JSON, and `to_complex` | [Keep complex fractions exact](../tutorial/complex.md#keep-complex-fractions-exact) |
 
-## Interval bounds
+## Interval bounds and certified calculus
 
 | Example | What it shows | Where it's explained |
 |---|---|---|
 | `ball_values.mojo` | Measurement uncertainty, `BallOrder` comparisons, and `to_float_if_certain` | [Calculations with bounds](../tutorial/balls.md) |
 | `complex_ball_values.mojo` | Complex rectangles, magnitude bounds, and branch cuts | [Rectangles in the complex plane](../tutorial/balls.md#rectangles-in-the-complex-plane) |
+| `bracket_root.mojo` | Certified root bracketing with bisection and interval Newton | [apn_mojo.calculus: Enclose the positive square root of two](../reference/calculus.md#enclose-the-positive-square-root-of-two) |
+| `integrate.mojo` | Certified Simpson quadrature with a fourth-derivative remainder | [apn_mojo.calculus: Bound a definite integral](../reference/calculus.md#bound-a-definite-integral) |
+| `integrate_analytic.mojo` | Gauss–Legendre quadrature with an analytic modulus bound | [apn_mojo.calculus: Provide an analytic bound](../reference/calculus.md#supply-an-analytic-bound) |
+| `integrate_breakpoints.mojo` | Splitting an integral cleanly at exact rational breakpoints | [apn_mojo.calculus: Split at a known kink](../reference/calculus.md#split-at-a-known-kink) |
+| `integrate_endpoint.mojo` | Removing a square-root endpoint singularity by substitution | [apn_mojo.calculus: Remove a square-root singularity](../reference/calculus.md#remove-a-square-root-singularity) |
 
 ## Batches, sparse arrays, and vectorization
 
@@ -114,6 +119,7 @@ pixi run --locked mojo run -I src docs/examples/<name>.mojo
 | Example | What it shows | Where it's explained |
 |---|---|---|
 | `totals.mojo` | Running counters and weighted totals with `sum`, `dot`, and `axpy` | [Counters and weighted totals](../guides/totals.md) |
+| `logsumexp.mojo` | Overflow-safe `logsumexp` over extreme log weights | [apn_mojo: Working with log weights](../reference/apn_mojo.md#working-with-log-weights) |
 | `float_sum.mojo` | Single-rounded `Float` sum | [Float sum](../reference/apn_mojo.md#float-sum) |
 | `float_dot.mojo` | Single-rounded `Float` dot product with exact weights | [Float dot](../reference/apn_mojo.md#float-dot) |
 | `complex_sum.mojo` | Component-wise single-rounded `Complex` sum | [Complex sum](../reference/apn_mojo.md#complex-sum) |

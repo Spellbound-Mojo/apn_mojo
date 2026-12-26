@@ -17,7 +17,16 @@ from .primality import is_prime
 
 struct FactorBudget(ImplicitlyCopyable, Writable):
     """How much work `factor` may spend: the trial-division bound and the
-    total number of rho iterations over all parts."""
+    total number of rho iterations over all parts.
+
+    Examples:
+        ```mojo
+        from apn_mojo import FactorBudget, Integer, factor
+
+        var budget = FactorBudget(trial_bound=1000, rho_iterations=10_000)
+        print(factor(Integer(360), budget=budget))  # => 2^3 * 3^2 * 5
+        ```
+    """
 
     var trial_bound: Int
     var rho_iterations: Int
@@ -50,7 +59,16 @@ struct FactorBudget(ImplicitlyCopyable, Writable):
 @fieldwise_init
 struct FactorTerm(ImplicitlyCopyable, Writable):
     """One part of a factorization: `base**multiplicity`, with whether the
-    base is prime (proven below 2**64, Baillie-PSW above)."""
+    base is prime (proven below 2**64, Baillie-PSW above).
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, factor
+
+        var term = factor(Integer(72)).terms()[0]
+        print(term.base, term.multiplicity, term.is_prime)  # => 2 3 True
+        ```
+    """
 
     var base: Integer
     var multiplicity: Int
@@ -70,7 +88,17 @@ struct FactorTerm(ImplicitlyCopyable, Writable):
 
 
 struct Factorization(ImplicitlyCopyable, Writable):
-    """The sign and the parts of an integer, ascending by base."""
+    """The sign and the parts of an integer, ascending by base.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, factor
+
+        var f = factor(Integer(-360))
+        print(f)                # => -1 * 2^3 * 3^2 * 5
+        print(f.is_complete())  # => True
+        ```
+    """
 
     var _sign: Int
     var _terms: List[FactorTerm]
@@ -194,6 +222,14 @@ def factor(n: Integer, *, budget: FactorBudget = FactorBudget()) raises -> Facto
     Raises:
         For `n = 0`, a trial bound below 2, negative rho iterations, or
         elliptic-curve trials, which are not available.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, factor
+
+        print(factor(Integer(360)))             # => 2^3 * 3^2 * 5
+        print(factor(Integer(2) ** 64 + 1))     # => 274177 * 67280421310721
+        ```
     """
     if not n:
         raise Error("Cannot factor 0; every integer divides it.")
@@ -275,6 +311,14 @@ def primes_below(bound: Int) raises -> List[Int]:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import primes_below
+
+        var ps = primes_below(20)
+        print(len(ps), ps[0], ps[len(ps) - 1])  # => 8 2 19
+        ```
     """
     var result = List[Int]()
     if bound <= 2:
@@ -323,6 +367,14 @@ def next_prime(n: Integer) raises -> Integer:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, next_prime
+
+        print(next_prime(Integer(100)))  # => 101
+        print(next_prime(Integer(-5)))   # => 2
+        ```
     """
     if n < 2:
         return Integer(2)

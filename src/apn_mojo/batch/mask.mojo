@@ -131,6 +131,15 @@ struct Mask(ImplicitlyCopyable, Iterable, IterableOwned, Sized, Writable, _MapAr
     Limitations:
         `Bool(mask)` always raises as ambiguous: ask `any()` or `all()`. Use `&`
         and `|`, not `and` and `or`, to combine masks.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer
+
+        var xs = Batch[Integer]([1, 4, 9, 16])
+        var m = xs > 5
+        print(m.count(), m.any(), m.all())  # => 2 True False
+        ```
     """
 
     var _storage: ArcPointer[_MaskStorage]

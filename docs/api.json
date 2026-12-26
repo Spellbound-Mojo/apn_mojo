@@ -1940,7 +1940,7 @@
        "variadic": false
       }
      ],
-     "description": "Elements pair by logical position; only the coefficient broadcasts.",
+     "description": "Elements pair by logical position; only the coefficient broadcasts.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, axpy\n\nvar x = Batch[Integer]([1, 2, 3])\nvar y = Batch[Integer]([10, 20, 30])\nprint(axpy(Integer(3), x, y))  # => [13, 26, 39]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -4037,7 +4037,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, dot_sequential\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nvar a = Batch[Float]([Float(1, context=ctx), Float(2, context=ctx)])\nvar b = Batch[Float]([Float(3, context=ctx), Float(4, context=ctx)])\nprint(dot_sequential(a, b, context=ctx))  # => 11.0\n```",
      "error": "Error",
      "parameters": [
       {
@@ -6039,7 +6039,7 @@
    "overloads": [
     {
      "args": [],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import get_num_threads\n\nprint(get_num_threads() >= 1)  # => True\n```",
      "error": "",
      "parameters": [],
      "raises": false,
@@ -6911,7 +6911,7 @@
        "variadic": false
       }
      ],
-     "description": "`lift[f]()` has `reduce` (like `np.add.reduce`), `accumulate` (like\n`np.cumsum` for addition), `outer` and a broadcasting call. For Float and\nComplex values, `reduce` and `accumulate` fold exact working copies and round\neach result once to the merged input formats, or with `context=` when given,\nso a lifted `+` returns what `sum` returns. Ball folds carry each scalar\nenclosure forward in order; `exact` does not affect them. Numeric inputs\nfollow vmap's exact adaptation rules; calls and outer products also take\nscalars, with shape []. A function returning Bool gives\nMasks from `outer` and the call; a function of two Bools folds Masks.",
+     "description": "`lift[f]()` has `reduce` (like `np.add.reduce`), `accumulate` (like\n`np.cumsum` for addition), `outer` and a broadcasting call. For Float and\nComplex values, `reduce` and `accumulate` fold exact working copies and round\neach result once to the merged input formats, or with `context=` when given,\nso a lifted `+` returns what `sum` returns. Ball folds carry each scalar\nenclosure forward in order; `exact` does not affect them. Numeric inputs\nfollow vmap's exact adaptation rules; calls and outer products also take\nscalars, with shape []. A function returning Bool gives\nMasks from `outer` and the call; a function of two Bools folds Masks.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, integer, lift\n\nvar add_op = lift[integer.add](identity=Integer(0), associative=True)\nvar xs = Batch[Integer]([1, 2, 3, 4])\nprint(add_op.reduce(xs, axis=None))  # => 10\nprint(add_op.accumulate(xs))         # => [1, 3, 6, 10]\n```",
      "error": "",
      "parameters": [
       {
@@ -6976,7 +6976,7 @@
        "variadic": false
       }
      ],
-     "description": "As for a plain function; the calls of `outer`, the broadcasting call and\nfolds with `exact=False` receive the caller's `context=`, and exact Float\nand Complex folds round once with it. Ball functions receive `BallContext`\nat every step. Argument adapters accept the same numeric inputs as vmap,\nincluding mixed exact operands and full-width integer literals.",
+     "description": "As for a plain function; the calls of `outer`, the broadcasting call and\nfolds with `exact=False` receive the caller's `context=`, and exact Float\nand Complex folds round once with it. Ball functions receive `BallContext`\nat every step. Argument adapters accept the same numeric inputs as vmap,\nincluding mixed exact operands and full-width integer literals.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, float, lift\n\nvar ctx = ArithmeticContext(format=FloatFormat(64))\nvar add_f = lift[float.add](identity=Float(0, context=ctx), associative=True)\nvar xs = Batch[Float]([Float(\"0.5\", context=ctx), Float(\"1.5\", context=ctx)])\nprint(add_f.reduce(xs, axis=None, context=ctx))  # => 2.0\n```",
      "error": "",
      "parameters": [
       {
@@ -10921,7 +10921,7 @@
        "variadic": false
       }
      ],
-     "description": "Results do not depend on it: a parallel run gives the results and errors of\na sequential loop. The default is the `APN_MOJO_NUM_THREADS` environment\nvariable when it is a positive integer, else one thread per usable physical\ncore. `n` may exceed the core count; growing the pool restarts its workers.\nIt never waits: during a running operation, even from inside a mapped\nfunction, the count takes effect from the next operation.",
+     "description": "Results do not depend on it: a parallel run gives the results and errors of\na sequential loop. The default is the `APN_MOJO_NUM_THREADS` environment\nvariable when it is a positive integer, else one thread per usable physical\ncore. `n` may exceed the core count; growing the pool restarts its workers.\nIt never waits: during a running operation, even from inside a mapped\nfunction, the count takes effect from the next operation.\n\nExamples:\n```mojo\nfrom apn_mojo import get_num_threads, set_num_threads\n\nvar saved = get_num_threads()\nset_num_threads(2)\nprint(get_num_threads())  # => 2\nset_num_threads(saved)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -12461,7 +12461,7 @@
        "variadic": false
       }
      ],
-     "description": "For a reproducible sequence of rounded additions; `sum` rounds once instead.\nExact families give the exact sum.",
+     "description": "For a reproducible sequence of rounded additions; `sum` rounds once instead.\nExact families give the exact sum.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, sum_sequential\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nvar xs = Batch[Float]([Float(1, context=ctx), Float(2, context=ctx), Float(3, context=ctx)])\nprint(sum_sequential(xs, context=ctx))  # => 6.0\n```",
      "error": "Error",
      "parameters": [
       {
@@ -12587,7 +12587,7 @@
        "variadic": false
       }
      ],
-     "description": "Pairs adjacent elements, padded with zeros to a power of two, so the rounding\nsequence is reproducible and partial sums stay logarithmic in depth.",
+     "description": "Pairs adjacent elements, padded with zeros to a power of two, so the rounding\nsequence is reproducible and partial sums stay logarithmic in depth.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, sum_tree\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nvar xs = Batch[Float]([Float(1, context=ctx), Float(2, context=ctx), Float(3, context=ctx), Float(4, context=ctx)])\nprint(sum_tree(xs, context=ctx))  # => 10.0\n```",
      "error": "Error",
      "parameters": [
       {
@@ -13831,7 +13831,7 @@
   },
   "ball.Ball": {
    "aliases": [],
-   "description": "A ball function returns a ball that contains the exact result for every\npoint of its input balls; it may be wider than necessary, but never\nexcludes the true value. A ball is finite, unbounded (any real number), or\nindeterminate (no information, as where a function is undefined). The\nmidpoint is a Float of any precision; the radius has 30 bits and is\nrounded up.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y`, `x / y`, `-x` | Encloses every result; Integer, Rational and Float operands are exact |\n| Division by a ball containing 0 | Indeterminate |\n| Comparisons | `compare` and the `certainly_*` predicates; no `<` or `==` |\n\nLimitations:\n    A ball has no signed zero. There are no comparison operators, since a\n    three-valued comparison must not pass for a Bool.",
+   "description": "A ball function returns a ball that contains the exact result for every\npoint of its input balls; it may be wider than necessary, but never\nexcludes the true value. A ball is finite, unbounded (any real number), or\nindeterminate (no information, as where a function is undefined). The\nmidpoint is a Float of any precision; the radius has 30 bits and is\nrounded up.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y`, `x / y`, `-x` | Encloses every result; Integer, Rational and Float operands are exact |\n| Division by a ball containing 0 | Indeterminate |\n| Comparisons | `compare` and the `certainly_*` predicates; no `<` or `==` |\n\nLimitations:\n    A ball has no signed zero. There are no comparison operators, since a\n    three-valued comparison must not pass for a Bool.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, Rational\n\nvar width = Ball(3, Rational(1, 8))\nvar area = width * width\nprint(area.midpoint(), area.certainly_gt(Ball(8)))  # => 9.0 True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -14668,7 +14668,7 @@
   },
   "ball.BallContext": {
    "aliases": [],
-   "description": "It is a ball function's only keyword, `context=`, so `vmap` and `lift`\npass it through to scalar ball functions. Without a precision, a result takes the largest\nmidpoint precision among its Ball and Float operands; exact Integer and\nRational operands contribute none, and a result of exact operands alone\nhas 128 bits. Rounding modes and traps do not apply to balls.",
+   "description": "It is a ball function's only keyword, `context=`, so `vmap` and `lift`\npass it through to scalar ball functions. Without a precision, a result takes the largest\nmidpoint precision among its Ball and Float operands; exact Integer and\nRational operands contribute none, and a result of exact operands alone\nhas 128 bits. Rounding modes and traps do not apply to balls.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, BallContext, ball\n\nvar bctx = BallContext(128)\nvar r = ball.sqrt(Ball(2), context=bctx)\nprint(r.precision(), ball.contains(r, r.midpoint()))  # => 128 True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -14788,7 +14788,7 @@
      "name": "undefined"
     }
    ],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, Rational, compare\n\nvar a = Ball(3, Rational(1, 4))\nvar b = Ball(4, Rational(1, 4))\nprint(compare(a, b))  # => BallOrder.less\n```",
    "fields": [],
    "kind": "enum",
    "methods": {
@@ -15410,7 +15410,7 @@
        "variadic": false
       }
      ],
-     "description": "The canonical ball is `[round_down(v, p), round_up(v, p)]` for the\nenclosed value `v`: its midpoint is the exact mean of the two ends, at\n`p + 1` bits, and its radius their exact half-width. It depends only on\n`v` and `p`, never on how `ball` was computed, so a cache of the widest ball\nserves every narrower request the same: `canonical(pi_ball(256), 64)` is\n`pi_ball(64)`.",
+     "description": "The canonical ball is `[round_down(v, p), round_up(v, p)]` for the\nenclosed value `v`: its midpoint is the exact mean of the two ends, at\n`p + 1` bits, and its radius their exact half-width. It depends only on\n`v` and `p`, never on how `ball` was computed, so a cache of the widest ball\nserves every narrower request the same: `canonical(pi_ball(256), 64)` is\n`pi_ball(64)`.\n\nExamples:\n```mojo\nfrom apn_mojo import ball\n\nvar p64 = ball.canonical(ball.pi_ball(256), 64).value()\nprint(p64.same_representation(ball.pi_ball(64)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -15558,7 +15558,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, Rational, compare\n\nprint(compare(Ball(2), Ball(5)))                             # => BallOrder.less\nprint(compare(Ball(3, Rational(1)), Ball(4, Rational(1))))   # => BallOrder.overlap\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -15595,7 +15595,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, Rational, ball\n\nvar b = Ball(3, Rational(1, 4))\nprint(ball.contains(b, Rational(13, 4)), ball.contains(b, 4))  # => True False\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -16099,7 +16099,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ball\n\nvar b = ball.euler_e_ball(64)\nprint(b.certainly_gt(2), b.certainly_lt(3))  # => True True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -16638,7 +16638,7 @@
        "variadic": false
       }
      ],
-     "description": "For disjoint intervals the hull includes the gap between them.",
+     "description": "For disjoint intervals the hull includes the gap between them.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, Rational, ball\n\nvar h = ball.hull(Ball(1, Rational(1, 4)), Ball(3, Rational(1, 4)))\nprint(h.lower_rational(), h.upper_rational())  # => 3/4 13/4\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -16791,7 +16791,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, Rational, ball\n\nvar common = ball.intersection(Ball(2, Rational(1)), Ball(3, Rational(1))).value()\nprint(common.lower_rational(), common.upper_rational())  # => 2 3\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -16953,7 +16953,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ball\n\nvar b = ball.ln2_ball(64)\nprint(b.certainly_positive(), b.certainly_lt(1))  # => True True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -17559,7 +17559,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Rational, ball\n\nvar b = ball.pi_ball(64)\nprint(ball.contains(b, Rational(314159, 100000)))  # => False\nprint(b.precision())                               # => 65\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -17772,7 +17772,7 @@
        "variadic": false
       }
      ],
-     "description": "Returns the error term that a ball `[m +/- r]` adds to the radius of `f`'s\nmidpoint kernel, rounded upward to the 30-bit radius format.\n\n| f | P |\n|---|---|\n| exp, expm1 | `e**m (e**r - 1)` |\n| exp2 | `2**m (2**r - 1)` |\n| log, log2, log10 | `r / (m - r)`, divided by `ln 2` or `ln 10` |\n| log1p | `r / (1 + m - r)` |\n| sin, cos | `r min(1, |cos m| + r)`, `r min(1, |sin m| + r)` |\n| atan | `r / (1 + d**2)`, `d = max(0, |m| - r)` |\n| tanh | `min(r, 2)` |\n| asinh | `r / sqrt(1 + d**2)` |\n| atanh | `r / (1 - (|m| + r)**2)` |",
+     "description": "Returns the error term that a ball `[m +/- r]` adds to the radius of `f`'s\nmidpoint kernel, rounded upward to the 30-bit radius format.\n\n| f | P |\n|---|---|\n| exp, expm1 | `e**m (e**r - 1)` |\n| exp2 | `2**m (2**r - 1)` |\n| log, log2, log10 | `r / (m - r)`, divided by `ln 2` or `ln 10` |\n| log1p | `r / (1 + m - r)` |\n| sin, cos | `r min(1, |cos m| + r)`, `r min(1, |sin m| + r)` |\n| atan | `r / (1 + d**2)`, `d = max(0, |m| - r)` |\n| tanh | `min(r, 2)` |\n| asinh | `r / sqrt(1 + d**2)` |\n| atanh | `r / (1 - (|m| + r)**2)` |\n\nExamples:\n```mojo\nfrom apn_mojo import Float, ball\n\nvar bound = ball.propagation_bound[\"sin\"](Float(0), Float(\"0.01\"))\nprint(bound >= Float(\"0.01\"))  # => True\n```",
      "error": "Error",
      "parameters": [
       {
@@ -18113,7 +18113,7 @@
        "variadic": false
       }
      ],
-     "description": "A continued-fraction descent on the exact ends finds it; it is a loop over\nan explicit list of partial quotients, not a recursion.\n`simplest_rational_in(Ball.from_interval(\"3.14059\", \"3.14259\"))` is\n201/64, Mathematica's `Rationalize[3.14159, 10^-3]`.",
+     "description": "A continued-fraction descent on the exact ends finds it; it is a loop over\nan explicit list of partial quotients, not a recursion.\n`simplest_rational_in(Ball.from_interval(Rational(\"3.14059\"), Rational(\"3.14259\")))`\nis 201/64, Mathematica's `Rationalize[3.14159, 10^-3]`.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, Rational, ball\n\nvar b = Ball.from_interval(Rational(\"3.14059\"), Rational(\"3.14259\"))\nprint(ball.simplest_rational_in(b))  # => 201/64\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -18550,7 +18550,7 @@
        "variadic": false
       }
      ],
-     "description": "Both ends of the ball are rounded, once each, to the context's format with\nits rounding mode. When they give the same Float with the same status,\nevery point of the ball rounds to that Float, the true value it encloses\namong them. Correctly rounded functions repeat this step at higher\nprecision until it succeeds.",
+     "description": "Both ends of the ball are rounded, once each, to the context's format with\nits rounding mode. When they give the same Float with the same status,\nevery point of the ball rounds to that Float, the true value it encloses\namong them. Correctly rounded functions repeat this step at higher\nprecision until it succeeds.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Ball, BallContext, FloatFormat, ball, to_float_if_certain\n\nvar b = ball.sqrt(Ball(2), context=BallContext(128))\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(to_float_if_certain(b, context=ctx).value())  # => 1.4142135623730951\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -18751,7 +18751,7 @@
      "name": "IteratorOwnedType"
     }
    ],
-   "description": "Rank and shape are run-time values, so one type serves rank-zero scalars,\nvectors, matrices and higher-rank tensors. Slices, axis selections, transposes\nand reshapes share the values without copying them, and a batch never sees a\nlater update to another one: updates publish new storage.\n\n| Operation | Contract |\n|---|---|\n| `a + b`, `a - b`, `a * b`, `a / b` | Elementwise; shapes broadcast from the trailing axis; scalars broadcast |\n| `a // b`, `a % b`, `a ** b`, bit operations | Elementwise on equal shapes or a scalar |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | A `Mask` of the broadcast shape |\n| `values[i]`, `values[i, j]` | One element; negative indices count from the end |\n| `values[a:b:c]` | A vector over the flat row-major values, sharing them |\n| `values[mask]` | A new vector of the selected values |\n| `values[selection] = source` | A scalar fills; a sequence must match the selection's length |\n| `values += x` and the other compound forms | Keep the destination's shape and formats; unchanged on error |\n\nA length-one vector broadcasts for `+`, `-`, `*`, `/` and comparisons,\nincluding against an empty vector. Exact `/` returns a `Batch[Rational]`.\nA failed operation reports the earliest failing element and publishes\nnothing. Long operations run on the worker pool with the same results\nand errors.\n\nNamed math functions are scalar; apply them with `vmap`, as in\n`vmap[apn_mojo.float.sqrt]()(values)`.\n\nLimitations:\n    A native number cannot be the left operand of a comparison; write\n    `batch > native`. Batches are not hash keys. A slice keeps its whole\n    source alive; copy a small slice with `Batch[T](values.to_list())`.",
+   "description": "Rank and shape are run-time values, so one type serves rank-zero scalars,\nvectors, matrices and higher-rank tensors. Slices, axis selections, transposes\nand reshapes share the values without copying them, and a batch never sees a\nlater update to another one: updates publish new storage.\n\n| Operation | Contract |\n|---|---|\n| `a + b`, `a - b`, `a * b`, `a / b` | Elementwise; shapes broadcast from the trailing axis; scalars broadcast |\n| `a // b`, `a % b`, `a ** b`, bit operations | Elementwise on equal shapes or a scalar |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | A `Mask` of the broadcast shape |\n| `values[i]`, `values[i, j]` | One element; negative indices count from the end |\n| `values[a:b:c]` | A vector over the flat row-major values, sharing them |\n| `values[mask]` | A new vector of the selected values |\n| `values[selection] = source` | A scalar fills; a sequence must match the selection's length |\n| `values += x` and the other compound forms | Keep the destination's shape and formats; unchanged on error |\n\nA length-one vector broadcasts for `+`, `-`, `*`, `/` and comparisons,\nincluding against an empty vector. Exact `/` returns a `Batch[Rational]`.\nA failed operation reports the earliest failing element and publishes\nnothing. Long operations run on the worker pool with the same results\nand errors.\n\nNamed math functions are scalar; apply them with `vmap`, as in\n`vmap[apn_mojo.float.sqrt]()(values)`.\n\nLimitations:\n    A native number cannot be the left operand of a comparison; write\n    `batch > native`. Batches are not hash keys. A slice keeps its whole\n    source alive; copy a small slice with `Batch[T](values.to_list())`.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer\n\nvar xs = Batch[Integer]([1, 4, 9, 16])\nprint(xs[xs > 5])  # => [9, 16]\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -19511,7 +19511,7 @@
         "variadic": false
        }
       ],
-      "description": "",
+      "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer\n\nvar m = Batch[Integer]([1, 2, 3, 4, 5, 6]).reshape([2, 3])\nprint(m.shape()[0], m.shape()[1], m[1, 2])  # => 2 3 6\n```",
       "error": "Error",
       "parameters": [],
       "raises": true,
@@ -19700,7 +19700,7 @@
         "variadic": false
        }
       ],
-      "description": "To `float64`, `float32`, `float16` or `bfloat16`, each value is rounded\nonce with `rounding`, subnormals included; beyond the range it becomes an\ninfinity. A Ball converts through its midpoint. To an integer type, each\nvalue converts exactly: a value that is not whole or does not fit raises.",
+      "description": "To `float64`, `float32`, `float16` or `bfloat16`, each value is rounded\nonce with `rounding`, subnormals included; beyond the range it becomes an\ninfinity. A Ball converts through its midpoint. To an integer type, each\nvalue converts exactly: a value that is not whole or does not fit raises.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer\n\nvar xs = Batch[Integer]([10, 20, 30])\nvar raw = xs.to_native[DType.int64]()\nprint(len(raw), raw[1])  # => 3 20\n```",
       "error": "Error",
       "parameters": [
        {
@@ -19732,7 +19732,7 @@
         "variadic": false
        }
       ],
-      "description": "",
+      "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer\n\nvar m = Batch[Integer]([1, 2, 3, 4, 5, 6]).reshape([2, 3])\nvar t = m.transpose()\nprint(t.shape()[0], t.shape()[1], t[2, 1])  # => 3 2 6\n```",
       "error": "Error",
       "parameters": [],
       "raises": true,
@@ -19839,7 +19839,7 @@
      "name": "IteratorOwnedType"
     }
    ],
-   "description": "A mask has a shape like a batch. `batch[mask]` needs a mask of exactly the\nbatch's shape and selects the true positions in row-major order. `&`, `|`, `^`\nand `~` combine masks of equal shape; nothing broadcasts. A comparison mask keeps\nits values when the numbers change.\n\nLimitations:\n    `Bool(mask)` always raises as ambiguous: ask `any()` or `all()`. Use `&`\n    and `|`, not `and` and `or`, to combine masks.",
+   "description": "A mask has a shape like a batch. `batch[mask]` needs a mask of exactly the\nbatch's shape and selects the true positions in row-major order. `&`, `|`, `^`\nand `~` combine masks of equal shape; nothing broadcasts. A comparison mask keeps\nits values when the numbers change.\n\nLimitations:\n    `Bool(mask)` always raises as ambiguous: ask `any()` or `all()`. Use `&`\n    and `|`, not `and` and `or`, to combine masks.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer\n\nvar xs = Batch[Integer]([1, 4, 9, 16])\nvar m = xs > 5\nprint(m.count(), m.any(), m.all())  # => 2 True False\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -20266,7 +20266,7 @@
      "name": "Element"
     }
    ],
-   "description": "Positions are zero-based flat indices in row-major order. A single\nindex selects a flat position. Multiple indices select one coordinate\nper axis. Copies share immutable storage. Named math operations\nalign sparse inputs on trailing axes and preserve sparse storage.\nA same-shape SparseMask selects a flat sparse vector. Built-in sums,\nexact products and extrema return scalars or sparse axis results.",
+   "description": "Positions are zero-based flat indices in row-major order. A single\nindex selects a flat position. Multiple indices select one coordinate\nper axis. Copies share immutable storage. Named math operations\nalign sparse inputs on trailing axes and preserve sparse storage.\nA same-shape SparseMask selects a flat sparse vector. Built-in sums,\nexact products and extrema return scalars or sparse axis results.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Float, SparseBatch, exp\n\nvar sp = SparseBatch[Float].from_dense(Batch[Float]([0, 0, 0]), fill=Float(0))\nvar shifted = exp(value=sp)\nprint(shifted.fill_value().value(), shifted.stored_count())  # => 1.0 0\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -20408,7 +20408,7 @@
         "variadic": false
        }
       ],
-      "description": "",
+      "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer, SparseBatch\n\nvar sp = SparseBatch[Integer].from_dense(Batch[Integer]([0, 7, 0, 9]), fill=Integer(0))\nprint(sp.stored_count(), sp[1])  # => 2 7\n```",
       "error": "Error",
       "parameters": [],
       "raises": true,
@@ -20767,7 +20767,7 @@
   },
   "batch.SparseMask": {
    "aliases": [],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import SparseMask\n\nvar m = SparseMask(shape=[5], fill=False, indices=[1, 3])\nprint(m.count(), m.any())  # => 2 True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -21532,7 +21532,7 @@
        "variadic": false
       }
      ],
-     "description": "Each element is computed exactly: Integer elements must be whole, and a\nFloat element is `start + k * step` rounded once, so no rounding error\naccumulates.",
+     "description": "Each element is computed exactly: Integer elements must be whole, and a\nFloat element is `start + k * step` rounded once, so no rounding error\naccumulates.\n\nExamples:\n```mojo\nfrom apn_mojo import Rational, batch\n\nprint(batch.arange[Rational](0, 2, Rational(1, 2)))  # => [0, 1/2, 1, 3/2]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -21570,7 +21570,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nprint(batch.argmax(Batch[Integer]([4, 1, 9, 2])))  # => 2\n```",
      "error": "Error",
      "parameters": [
       {
@@ -21652,7 +21652,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nprint(batch.argmin(Batch[Integer]([4, 1, 9, 2])))  # => 1\n```",
      "error": "Error",
      "parameters": [
       {
@@ -22171,7 +22171,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import broadcast_shape\n\nvar out = broadcast_shape([2, 1], [3])\nprint(out[0], out[1])  # => 2 3\n```",
      "error": "ShapeError",
      "parameters": [],
      "raises": true,
@@ -22443,7 +22443,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nvar a = Batch[Integer]([1, 2])\nvar b = Batch[Integer]([3, 4])\nprint(batch.concatenate([a, b]))  # => [1, 2, 3, 4]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -22623,7 +22623,7 @@
        "variadic": false
       }
      ],
-     "description": "Integer and Rational products are exact. Each Float or Complex product is\nexact and rounded once, so its working size grows with the number of\nfactors; ball products enclose the exact ones.",
+     "description": "Integer and Rational products are exact. Each Float or Complex product is\nexact and rounded once, so its working size grows with the number of\nfactors; ball products enclose the exact ones.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nprint(batch.cumprod(Batch[Integer]([1, 2, 3, 4])))  # => [1, 2, 6, 24]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -22675,7 +22675,7 @@
        "variadic": false
       }
      ],
-     "description": "Integer and Rational sums are exact. Each Float or Complex sum is the exact\nsum of its elements rounded once, with `context` when given, so the result\ndoes not depend on how the elements round; ball sums enclose the exact ones.",
+     "description": "Integer and Rational sums are exact. Each Float or Complex sum is the exact\nsum of its elements rounded once, with `context` when given, so the result\ndoes not depend on how the elements round; ball sums enclose the exact ones.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nprint(batch.cumsum(Batch[Integer]([1, 2, 3, 4])))  # => [1, 3, 6, 10]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -22875,7 +22875,7 @@
        "variadic": false
       }
      ],
-     "description": "Elements pair by logical position. Exact families give an exact result; with a\nFloat or Complex operand the exact sum of exact products is rounded once.\nInteger and Rational operands may pair with Float or Complex ones.",
+     "description": "Elements pair by logical position. Exact families give an exact result; with a\nFloat or Complex operand the exact sum of exact products is rounded once.\nInteger and Rational operands may pair with Float or Complex ones.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nvar a = Batch[Integer]([1, 2, 3])\nvar b = Batch[Integer]([4, 5, 6])\nprint(batch.dot(a, b))  # => 32\n```",
      "error": "Error",
      "parameters": [
       {
@@ -23518,7 +23518,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Rational, batch\n\nprint(batch.full(3, Rational(1, 2)))  # => [1/2, 1/2, 1/2]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -24130,7 +24130,7 @@
        "variadic": false
       }
      ],
-     "description": "Each element is computed exactly and the last is `stop` itself, as for\n`arange`.",
+     "description": "Each element is computed exactly and the last is `stop` itself, as for\n`arange`.\n\nExamples:\n```mojo\nfrom apn_mojo import Rational, batch\n\nprint(batch.linspace[Rational](0, 1, 5))  # => [0, 1/4, 1/2, 3/4, 1]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -24549,7 +24549,7 @@
        "variadic": false
       }
      ],
-     "description": "Negative infinity contributes zero. Empty inputs and all-negative-infinity\ninputs give negative infinity. NaNs propagate before positive infinity.",
+     "description": "Negative infinity contributes zero. Empty inputs and all-negative-infinity\ninputs give negative infinity. NaNs propagate before positive infinity.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, logsumexp\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nvar xs = Batch[Float]([Float(0, context=ctx), Float(0, context=ctx)])\nprint(logsumexp(xs, context=ctx).to_string(digits=7))  # => 0.6931472\n```",
      "error": "Error",
      "parameters": [
       {
@@ -24638,7 +24638,7 @@
        "variadic": false
       }
      ],
-     "description": "Integers and Rationals compare exactly; a Float batch gives the first\ngreatest element, or its first NaN; a Ball batch gives the ball of the\ngreatest value over all points of its balls.",
+     "description": "Integers and Rationals compare exactly; a Float batch gives the first\ngreatest element, or its first NaN; a Ball batch gives the ball of the\ngreatest value over all points of its balls.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nprint(batch.max(Batch[Integer]([4, 1, 9, 2])))  # => 9\n```",
      "error": "Error",
      "parameters": [
       {
@@ -24837,7 +24837,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer, mean\n\nprint(mean(Batch[Integer]([1, 2, 3, 4])))  # => 5/2\n```",
      "error": "Error",
      "parameters": [
       {
@@ -24940,7 +24940,7 @@
        "variadic": false
       }
      ],
-     "description": "Each result uses the exact accumulated values. The mean rounds first and\nthe variance never uses that rounded mean.",
+     "description": "Each result uses the exact accumulated values. The mean rounds first and\nthe variance never uses that rounded mean.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, mean_variance\n\nvar mv = mean_variance(Batch[Integer]([2, 4, 6]), ddof=1)\nprint(mv[0], mv[1])  # => 4 4\n```",
      "error": "Error",
      "parameters": [
       {
@@ -25036,7 +25036,7 @@
        "variadic": false
       }
      ],
-     "description": "Integers and Rationals compare exactly; a Float batch gives the first\nleast element, or its first NaN; a Ball batch gives the ball of the least\nvalue over all points of its balls.",
+     "description": "Integers and Rationals compare exactly; a Float batch gives the first\nleast element, or its first NaN; a Ball batch gives the ball of the least\nvalue over all points of its balls.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nprint(batch.min(Batch[Integer]([4, 1, 9, 2])))  # => 1\n```",
      "error": "Error",
      "parameters": [
       {
@@ -25435,7 +25435,7 @@
        "variadic": false
       }
      ],
-     "description": "Take the square root of the sum of squared magnitudes. Empty lanes\ngive positive zero. Infinity takes precedence over NaN.",
+     "description": "Take the square root of the sum of squared magnitudes. Empty lanes\ngive positive zero. Infinity takes precedence over NaN.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, norm\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(norm(Batch[Integer]([3, 4]), context=ctx))  # => 5.0\n```",
      "error": "Error",
      "parameters": [
       {
@@ -25531,7 +25531,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, batch\n\nprint(batch.ones[Integer](3))  # => [1, 1, 1]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -25805,7 +25805,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nprint(batch.prod(Batch[Integer]([2, 3, 4])))  # => 24\n```",
      "error": "Error",
      "parameters": [
       {
@@ -26073,7 +26073,7 @@
        "variadic": false
       }
      ],
-     "description": "The square root uses the exact mean of squared magnitudes. An infinite\nobservation gives positive infinity even if a NaN is present.",
+     "description": "The square root uses the exact mean of squared magnitudes. An infinite\nobservation gives positive infinity even if a NaN is present.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, rms\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(rms(Batch[Integer]([3, 3, 3]), context=ctx))  # => 3.0\n```",
      "error": "Error",
      "parameters": [
       {
@@ -26259,7 +26259,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import shape_size\n\nprint(shape_size([2, 3], expected=6))  # => 6\n```",
      "error": "ShapeError",
      "parameters": [],
      "raises": true,
@@ -26559,7 +26559,7 @@
        "variadic": false
       }
      ],
-     "description": "The fill is evaluated once at the first omitted coordinate, when one\nexists. A failed call may be repeated for diagnostics. Results matching\nthe new fill in representation are omitted.",
+     "description": "The fill is evaluated once at the first omitted coordinate, when one\nexists. A failed call may be repeated for diagnostics. Results matching\nthe new fill in representation are omitted.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, SparseBatch, integer, sparse_map\n\nvar sp = SparseBatch[Integer].from_dense(Batch[Integer]([0, -5, 0, 3]), fill=Integer(0))\nvar mapped = sparse_map[integer.abs](sp)\nprint(mapped.to_dense())  # => [0, 5, 0, 3]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -26953,7 +26953,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nvar a = Batch[Integer]([1, 2])\nvar b = Batch[Integer]([3, 4])\nvar m = batch.stack([a, b])\nprint(m.shape()[0], m.shape()[1])  # => 2 2\n```",
      "error": "Error",
      "parameters": [
       {
@@ -27005,7 +27005,7 @@
        "variadic": false
       }
      ],
-     "description": "The square root uses the exact variance, including for Complex inputs.\nAn infinite observation signals invalid and gives NaN.",
+     "description": "The square root uses the exact variance, including for Complex inputs.\nAn infinite observation signals invalid and gives NaN.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, stddev\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(stddev(Batch[Integer]([2, 4, 4, 4, 5, 5, 7, 9]), context=ctx))  # => 2.0\n```",
      "error": "Error",
      "parameters": [
       {
@@ -27211,7 +27211,7 @@
        "variadic": false
       }
      ],
-     "description": "Integer and Rational sums are exact. Float and Complex sums add the stored\nvalues exactly and round once, per component for Complex, so the result does\nnot depend on the order of the elements. An empty sum is zero.",
+     "description": "Integer and Rational sums are exact. Float and Complex sums add the stored\nvalues exactly and round once, per component for Complex, so the result does\nnot depend on the order of the elements. An empty sum is zero.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nvar xs = Batch[Integer]([1, 2, 3, 4])\nprint(batch.sum(xs))  # => 10\n```",
      "error": "Error",
      "parameters": [
       {
@@ -27479,7 +27479,7 @@
        "variadic": false
       }
      ],
-     "description": "Complex distances use the squared magnitude. Only the final result is rounded.\nAn infinite input signals invalid and gives NaN. A NaN propagates.",
+     "description": "Complex distances use the squared magnitude. Only the final result is rounded.\nAn infinite input signals invalid and gives NaN. A NaN propagates.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, variance\n\nprint(variance(Batch[Integer]([2, 4, 4, 4, 5, 5, 7, 9])))  # => 4\n```",
      "error": "Error",
      "parameters": [
       {
@@ -27582,7 +27582,7 @@
        "variadic": false
       }
      ],
-     "description": "For real operands it equals `dot`.",
+     "description": "For real operands it equals `dot`.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Complex, batch\n\nvar v = Batch[Complex]([Complex(1, 2), Complex(3, 4)])\nprint(batch.vdot(v, v))  # => Complex(30.0, 0.0)\n```",
      "error": "Error",
      "parameters": [
       {
@@ -27706,7 +27706,7 @@
        "variadic": false
       }
      ],
-     "description": "`vmap[f]()` returns a mapped function: `var mapped = vmap[f](); mapped(xs)`.\nEach argument is a scalar or a batch. A mapped argument passes one slice along\nits mapped axis to each call, and a scalar is shared by every call; numeric\nresults stack into a batch, Boolean results into a `Mask`, and batch results\ninto a batch with one more axis. A function of one or two arguments that\nreturns an Optional number gives two results: the values, with\n0 where there is none, and a `Mask` of where there is one. Name a family's single declaration, such as\n`vmap[apn_mojo.float.add]`; the package-level `add` is an overload set. Mapped\nlengths must agree; a length-one batch is a sequence, not a scalar. Long\nmappings with number or Bool results, tuples of them included, run on the\nworker pool with the same results and errors.\n\nLimitations:\n    The function cannot capture local variables; pass shared values as\n    arguments or `context=`. Functions take one to four positional\n    arguments, optionally with a keyword-only `context`, or one flat tuple.",
+     "description": "`vmap[f]()` returns a mapped function: `var mapped = vmap[f](); mapped(xs)`.\nEach argument is a scalar or a batch. A mapped argument passes one slice along\nits mapped axis to each call, and a scalar is shared by every call; numeric\nresults stack into a batch, Boolean results into a `Mask`, and batch results\ninto a batch with one more axis. A function of one or two arguments that\nreturns an Optional number gives two results: the values, with\n0 where there is none, and a `Mask` of where there is one. Name a family's single declaration, such as\n`vmap[apn_mojo.float.add]`; the package-level `add` is an overload set. Mapped\nlengths must agree; a length-one batch is a sequence, not a scalar. Long\nmappings with number or Bool results, tuples of them included, run on the\nworker pool with the same results and errors.\n\nLimitations:\n    The function cannot capture local variables; pass shared values as\n    arguments or `context=`. Functions take one to four positional\n    arguments, optionally with a keyword-only `context`, or one flat tuple.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, integer, vmap\n\nvar xs = Batch[Integer]([12, 18, 25])\nprint(vmap[integer.gcd]()(xs, Integer(15)))  # => [3, 3, 5]\n```",
      "error": "",
      "parameters": [
       {
@@ -28829,7 +28829,7 @@
        "variadic": false
       }
      ],
-     "description": "`a` and `b` broadcast to the mask's shape; masks do not broadcast. A\nscalar converts exactly to the batch's family, as `vmap` converts it.",
+     "description": "`a` and `b` broadcast to the mask's shape; masks do not broadcast. A\nscalar converts exactly to the batch's family, as `vmap` converts it.\n\nExamples:\n```mojo\nfrom apn_mojo import Batch, Integer, batch\n\nvar xs = Batch[Integer]([-2, 3, -1, 5])\nprint(batch.where(xs > 0, xs, Integer(0)))  # => [0, 3, 0, 5]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -28999,7 +28999,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, batch\n\nprint(batch.zeros[Integer]([2, 3]).shape()[0], batch.zeros[Integer](3))  # => 2 [0, 0, 0]\n```",
      "error": "Error",
      "parameters": [
       {
@@ -29121,7 +29121,7 @@
   },
   "calculus.IntegralResult": {
    "aliases": [],
-   "description": "A finite enclosure remains valid after a budget limit. Check `stop()`\nbefore relying on the requested accuracy.",
+   "description": "A finite enclosure remains valid after a budget limit. Check `stop()`\nbefore relying on the requested accuracy.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, BallContext, Rational, ball, calculus\n\ndef f(x: Ball, *, context: BallContext) raises -> Ball:\n    return x * x\n\nvar res = calculus.integrate[f](0, 1, abs_bits=8, max_evaluations=256)\nprint(ball.contains(res.enclosure().value(), Rational(1, 3)))  # => True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -29231,7 +29231,7 @@
      "name": "precision_limit"
     }
    ],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, BallContext, calculus\n\ndef f(x: Ball, *, context: BallContext) raises -> Ball:\n    return x * x\n\nvar res = calculus.integrate[f](0, 1, abs_bits=8, max_evaluations=256)\nprint(res.stop() == calculus.IntegralStop.goal_met)  # => True\n```",
    "fields": [],
    "kind": "enum",
    "methods": {},
@@ -29269,7 +29269,7 @@
      "name": "unresolved"
     }
    ],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, BallContext, calculus\n\ndef f(x: Ball, *, context: BallContext) raises -> Ball:\n    return x * x - 2\n\nvar res = calculus.bracket_root[f](1, 2, width_bits=12, max_evaluations=64)\nprint(res.evidence() == calculus.RootEvidence.bracket)  # => True\n```",
    "fields": [],
    "kind": "enum",
    "methods": {},
@@ -29289,7 +29289,7 @@
   },
   "calculus.RootResult": {
    "aliases": [],
-   "description": "Check `evidence()` before using `bounds()`. A search can establish\nexistence before it meets the width goal. Only `unique_on_input()`\ncertifies that the original interval contains exactly one root.",
+   "description": "Check `evidence()` before using `bounds()`. A search can establish\nexistence before it meets the width goal. Only `unique_on_input()`\ncertifies that the original interval contains exactly one root.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, BallContext, calculus\n\ndef f(x: Ball, *, context: BallContext) raises -> Ball:\n    return x * x - 2\n\nvar res = calculus.bracket_root[f](1, 2, width_bits=8, max_evaluations=64)\nvar pair = res.bounds().value()\nprint(pair[0] <= pair[1], res.stop() == calculus.RootStop.goal_met)  # => True True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -29427,7 +29427,7 @@
      "name": "precision_limit"
     }
    ],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, BallContext, calculus\n\ndef f(x: Ball, *, context: BallContext) raises -> Ball:\n    return x * x - 2\n\nvar res = calculus.bracket_root[f](1, 2, width_bits=12, max_evaluations=64)\nprint(res.stop() == calculus.RootStop.goal_met)  # => True\n```",
    "fields": [],
    "kind": "enum",
    "methods": {},
@@ -29487,7 +29487,7 @@
        "variadic": false
       }
      ],
-     "description": "The callback must enclose the same function everywhere on its input\nball, including any rounding beyond the endpoints. Return an indeterminate\nball when the domain cannot be enclosed. A finite range guard alone\ncannot establish continuity. Equal endpoint signs can miss an even root.",
+     "description": "The callback must enclose the same function everywhere on its input\nball, including any rounding beyond the endpoints. Return an indeterminate\nball when the domain cannot be enclosed. A finite range guard alone\ncannot establish continuity. Equal endpoint signs can miss an even root.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, BallContext, calculus\n\ndef f(x: Ball, *, context: BallContext) raises -> Ball:\n    return x * x - 2\n\nvar res = calculus.bracket_root[f](1, 2, width_bits=12, max_evaluations=64)\nvar pair = res.bounds().value()\nprint(pair[0], pair[1])  # => 181/128 5793/4096\n```",
      "error": "Error",
      "parameters": [
       {
@@ -29632,7 +29632,7 @@
        "variadic": false
       }
      ],
-     "description": "The function must be integrable on the closed interval. Each callback\nmust enclose its values everywhere on the argument ball. Return an\nindeterminate ball if the domain cannot be enclosed. The range rule\nmultiplies each panel's exact width by its function enclosure.",
+     "description": "The function must be integrable on the closed interval. Each callback\nmust enclose its values everywhere on the argument ball. Return an\nindeterminate ball if the domain cannot be enclosed. The range rule\nmultiplies each panel's exact width by its function enclosure.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, BallContext, Rational, ball, calculus\n\ndef f(x: Ball, *, context: BallContext) raises -> Ball:\n    return ball.exp(x, context=context)\n\nvar res = calculus.integrate[f, f](0, 1, abs_bits=30, max_evaluations=64)\nprint(res.stop() == calculus.IntegralStop.goal_met)  # => True\n```",
      "error": "Error",
      "parameters": [
       {
@@ -29881,7 +29881,7 @@
   },
   "common.BallKey": {
    "aliases": [],
-   "description": "Keys are equal when `Ball.same_representation` holds: the kind, the\nmidpoint's representation and the radius all match. They order by\n`Ball.representation_cmp`.",
+   "description": "Keys are equal when `Ball.same_representation` holds: the kind, the\nmidpoint's representation and the radius all match. They order by\n`Ball.representation_cmp`.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, BallKey, Rational\n\nvar a = BallKey(Ball(3, Rational(1, 8)))\nvar b = BallKey(Ball(3, Rational(1, 8)))\nprint(a == b)  # => True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -29959,7 +29959,7 @@
   },
   "common.ComplexKey": {
    "aliases": [],
-   "description": "Keys are equal when `Complex.same_representation` holds, order by\n`Complex.representation_cmp`, and hash by `stable_hash`.",
+   "description": "Keys are equal when `Complex.same_representation` holds, order by\n`Complex.representation_cmp`, and hash by `stable_hash`.\n\nExamples:\n```mojo\nfrom apn_mojo import Complex, ComplexKey\n\nvar a = ComplexKey(Complex(1, 2))\nvar b = ComplexKey(Complex(1, 2))\nprint(a == b)  # => True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -30037,7 +30037,7 @@
   },
   "common.ConversionError": {
    "aliases": [],
-   "description": "A present `limit` identifies a budget failure. Invalid text, invalid JSON\nand other conversion failures leave it empty. The original diagnostic\nincludes any additional context supplied by the family or batch reader.",
+   "description": "A present `limit` identifies a budget failure. Invalid text, invalid JSON\nand other conversion failures leave it empty. The original diagnostic\nincludes any additional context supplied by the family or batch reader.\n\nExamples:\n```mojo\nfrom apn_mojo import ConversionLimits, Integer\n\ndef read(l: ConversionLimits) raises -> Integer:\n    return Integer.parse(\"99999\", limits=l)\n\nvar limits = ConversionLimits(max_digits=4)\ntry:\n    _ = limits.convert[Integer](read)\nexcept err:\n    print(Bool(err.limit))  # => True\n```",
    "fields": [
     {
      "description": "Original error from the conversion.",
@@ -30096,7 +30096,7 @@
   },
   "common.ConversionLimitError": {
    "aliases": [],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import ConversionLimits, Integer\n\ndef read(l: ConversionLimits) raises -> Integer:\n    return Integer.parse(\"12345\", limits=l)\n\nvar limits = ConversionLimits(max_digits=3)\ntry:\n    _ = limits.convert[Integer](read)\nexcept err:\n    var breached = err.limit.value()\n    print(breached.name, breached.allowed)  # => max_digits 3\n```",
    "fields": [
     {
      "description": "The corresponding keyword of `ConversionLimits`.",
@@ -30155,7 +30155,7 @@
   },
   "common.ConversionLimits": {
    "aliases": [],
-   "description": "Pass it as `limits=` to a parser, `to_string`, `to_json` or `from_json`. Each\nlimit is inclusive, and `None` means unlimited; zero is a real limit. Counters\nstart fresh on every call and are shared by everything the call does, so a\nbatch's elements share one allowance. Limits are never stored in the result.\n\nLimitations:\n    Limits bound one conversion only, not later arithmetic, retained values,\n    memory use or time.",
+   "description": "Pass it as `limits=` to a parser, `to_string`, `to_json` or `from_json`. Each\nlimit is inclusive, and `None` means unlimited; zero is a real limit. Counters\nstart fresh on every call and are shared by everything the call does, so a\nbatch's elements share one allowance. Limits are never stored in the result.\n\nLimitations:\n    Limits bound one conversion only, not later arithmetic, retained values,\n    memory use or time.\n\nExamples:\n```mojo\nfrom apn_mojo import ConversionLimits, Integer\n\nvar limits = ConversionLimits(max_input_bytes=64, max_digits=20)\nvar n = Integer.parse(\"1234567890\", limits=limits)\nprint(n)  # => 1234567890\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -30252,7 +30252,7 @@
   },
   "common.FloatKey": {
    "aliases": [],
-   "description": "Keys are equal when `Float.same_representation` holds, order by\n`Float.representation_cmp`, and hash by `stable_hash`, so a sorted list of\nkeys is the same in every run.",
+   "description": "Keys are equal when `Float.same_representation` holds, order by\n`Float.representation_cmp`, and hash by `stable_hash`, so a sorted list of\nkeys is the same in every run.\n\nExamples:\n```mojo\nfrom apn_mojo import Float, FloatKey\n\nvar pos = FloatKey(Float(0))\nvar neg = FloatKey(-Float(0))\nprint(pos == neg)  # => False\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -30330,7 +30330,7 @@
   },
   "common.ShapeError": {
    "aliases": [],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import broadcast_shape\n\ntry:\n    _ = broadcast_shape([2, 3], [2, 4])\nexcept err:\n    print(err.actual, err.expected)  # => 3 4\n```",
    "fields": [
     {
      "description": "The validation rule that failed.",
@@ -30407,7 +30407,7 @@
      "name": "incompatible"
     }
    ],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import ShapeErrorKind, shape_size\n\ntry:\n    _ = shape_size([2, 3], expected=5)\nexcept err:\n    print(err.kind == ShapeErrorKind.size_mismatch)  # => True\n```",
    "fields": [],
    "kind": "enum",
    "methods": {},
@@ -30427,7 +30427,7 @@
   },
   "complex.Complex": {
    "aliases": [],
-   "description": "The components have independent precisions and common exponent bounds. Every\noperation rounds each component of the exact result once: a product rounds\n`ac - bd` and `ad + bc`, never the products first.\n\n| Operation | Contract |\n|---|---|\n| `z + w`, `z - w`, `z * w`, `z / w` | Each component rounded once; either side may be real or exact |\n| `z ** n` | Signed integral power, each component rounded once |\n| `+z`, `-z` | Exact, same formats |\n| `z += w` and the other compound forms | Keep the destination's formats; unchanged on error |\n| `z == w`, `z != w` | Exact equality; signed zeros are equal, NaN never is |\n| `Bool(z)` | False only for complex zero |\n\nSpecial values are decided by each operation as a whole, not by a chain of\nreal operations.\nPrinting shows `Complex(real, imag)` with exact hexadecimal components, which\nthe text parser accepts.\n\nLimitations:\n    There is no ordering, no hashing and no implicit conversion to a native\n    number. A native number cannot be the left operand of `==`.",
+   "description": "The components have independent precisions and common exponent bounds. Every\noperation rounds each component of the exact result once: a product rounds\n`ac - bd` and `ad + bc`, never the products first.\n\n| Operation | Contract |\n|---|---|\n| `z + w`, `z - w`, `z * w`, `z / w` | Each component rounded once; either side may be real or exact |\n| `z ** n` | Signed integral power, each component rounded once |\n| `+z`, `-z` | Exact, same formats |\n| `z += w` and the other compound forms | Keep the destination's formats; unchanged on error |\n| `z == w`, `z != w` | Exact equality; signed zeros are equal, NaN never is |\n| `Bool(z)` | False only for complex zero |\n\nSpecial values are decided by each operation as a whole, not by a chain of\nreal operations.\nPrinting shows `Complex(real, imag)` with shortest decimal components, which\nthe text parser accepts; use `to_string(16)` for exact hexadecimal.\n\nLimitations:\n    There is no ordering, no hashing and no implicit conversion to a native\n    number. A native number cannot be the left operand of `==`.\n\nExamples:\n```mojo\nfrom apn_mojo import Complex\n\nvar z = Complex(\"3-4j\")\nprint(z)                  # => Complex(3.0, -4.0)\nprint(z * Complex(1, 2))  # => Complex(11.0, 2.0)\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -30962,7 +30962,7 @@
   },
   "complex.ComplexContext": {
    "aliases": [],
-   "description": "Use it for different precisions, rounding modes or traps in the real and\nimaginary parts; an `ArithmeticContext` applies to both. The two formats must\nhave common exponent bounds.",
+   "description": "Use it for different precisions, rounding modes or traps in the real and\nimaginary parts; an `ArithmeticContext` applies to both. The two formats must\nhave common exponent bounds.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Complex, ComplexContext, FloatFormat\n\nvar cctx = ComplexContext(\n    real=ArithmeticContext(format=FloatFormat(64)),\n    imag=ArithmeticContext(format=FloatFormat(128)),\n)\nvar z = Complex(1, 2, context=cctx)\nprint(z.real_format().precision(), z.imag_format().precision())  # => 64 128\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -31098,7 +31098,7 @@
        "variadic": false
       }
      ],
-     "description": "The squared magnitude is never rounded first, so it cannot overflow or\nunderflow early. An infinite component gives `+inf` even when the other is NaN.",
+     "description": "The squared magnitude is never rounded first, so it cannot overflow or\nunderflow early. An infinite component gives `+inf` even when the other is NaN.\n\nExamples:\n```mojo\nfrom apn_mojo import Complex, complex\n\nprint(complex.abs(Complex(3, 4)))  # => 5.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -31253,7 +31253,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Complex, FloatFormat, angle\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(angle(Complex(0, 1), context=ctx).to_string(digits=8))  # => 1.5707963\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -31586,7 +31586,7 @@
        "variadic": false
       }
      ],
-     "description": "`exp(x + iy) = e**x (cos y + i sin y)`; a real argument keeps its imaginary zero's sign.",
+     "description": "`exp(x + iy) = e**x (cos y + i sin y)`; a real argument keeps its imaginary zero's sign.\n\nExamples:\n```mojo\nfrom apn_mojo import Complex, complex\n\nprint(complex.exp(Complex(0, 0)))  # => Complex(1.0, 0.0)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -31653,7 +31653,7 @@
        "variadic": false
       }
      ],
-     "description": "The imaginary part is in `[-pi, pi]`; on the negative real axis its sign follows the imaginary zero's, so `log(-1 + 0i)` is `i pi` and `log(-1 - 0i)` is `-i pi`. `log(0)` is `-inf` with divide-by-zero.",
+     "description": "The imaginary part is in `[-pi, pi]`; on the negative real axis its sign follows the imaginary zero's, so `log(-1 + 0i)` is `i pi` and `log(-1 - 0i)` is `-i pi`. `log(0)` is `-inf` with divide-by-zero.\n\nExamples:\n```mojo\nfrom apn_mojo import Complex, complex\n\nprint(complex.log(Complex(1, 0)))  # => Complex(0.0, 0.0)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -31734,7 +31734,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Complex, norm_sqr\n\nprint(norm_sqr(Complex(3, 4)))  # => 25.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -31778,7 +31778,7 @@
        "variadic": false
       }
      ],
-     "description": "A zero exponent gives `1 + 0i`, an integral real exponent is an integer\npower, and otherwise the power is `exp(exponent log base)` with the\nprincipal logarithm. Powers that are exact, such as `(-4)**0.25 = 1 + i`\nand `(-2)**0.5 = +0 + sqrt(2) i`, come out exactly.",
+     "description": "A zero exponent gives `1 + 0i`, an integral real exponent is an integer\npower, and otherwise the power is `exp(exponent log base)` with the\nprincipal logarithm. Powers that are exact, such as `(-4)**0.25 = 1 + i`\nand `(-2)**0.5 = +0 + sqrt(2) i`, come out exactly.\n\nExamples:\n```mojo\nfrom apn_mojo import Complex, complex\n\nprint(complex.pow(Complex(-4, 0), Complex(\"0.25\")))  # => Complex(1.0, 1.0)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -32000,7 +32000,7 @@
        "variadic": false
       }
      ],
-     "description": "The real part is nonnegative, and the imaginary part follows the sign of the\ninput's imaginary part on both sides of the negative real axis, signed zero\nincluded: `sqrt(Complex(-4, +0))` is `(0, 2)` and the `-0` side gives `(0, -2)`.",
+     "description": "The real part is nonnegative, and the imaginary part follows the sign of the\ninput's imaginary part on both sides of the negative real axis, signed zero\nincluded: `sqrt(Complex(-4, +0))` is `(0, 2)` and the `-0` side gives `(0, -2)`.\n\nExamples:\n```mojo\nfrom apn_mojo import Complex, complex\n\nprint(complex.sqrt(Complex(3, 4)))  # => Complex(2.0, 1.0)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -32166,7 +32166,7 @@
   },
   "complex_ball.ComplexBall": {
    "aliases": [],
-   "description": "A complex ball function returns a ball that contains the exact result for\nevery point of its input rectangle. On a branch cut, a point takes the\nvalue of counter-clockwise continuity: the side\na counter-clockwise circuit around the cut's finite branch point leaves.\nA rectangle that crosses a cut gets a result covering both sides. A\nfunction undefined somewhere in its input (`log 0`, division by a\nrectangle containing 0) is indeterminate.\n\n| Operation | Contract |\n|---|---|\n| `z + w`, `z - w`, `z * w`, `z / w`, `-z` | Encloses every result |\n| Division by a rectangle containing 0 | Indeterminate |\n\nLimitations:\n    A complex ball has no signed zero and no comparison operators; there\n    is no implicit conversion into it.",
+   "description": "A complex ball function returns a ball that contains the exact result for\nevery point of its input rectangle. On a branch cut, a point takes the\nvalue of counter-clockwise continuity: the side\na counter-clockwise circuit around the cut's finite branch point leaves.\nA rectangle that crosses a cut gets a result covering both sides. A\nfunction undefined somewhere in its input (`log 0`, division by a\nrectangle containing 0) is indeterminate.\n\n| Operation | Contract |\n|---|---|\n| `z + w`, `z - w`, `z * w`, `z / w`, `-z` | Encloses every result |\n| Division by a rectangle containing 0 | Indeterminate |\n\nLimitations:\n    A complex ball has no signed zero and no comparison operators; there\n    is no implicit conversion into it.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, ComplexBall, Rational, complex_ball\n\nvar rect = ComplexBall(Ball(3, Rational(1, 8)), Ball(4, Rational(1, 8)))\nprint(complex_ball.abs(rect).certainly_gt(Ball(4)))  # => True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -33709,7 +33709,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, BallContext, ComplexBall, ComplexContext, FloatFormat, complex_ball\n\nvar root = complex_ball.sqrt(ComplexBall(3, 4), context=BallContext(128))\nvar ctx = ComplexContext(ArithmeticContext(format=FloatFormat.binary64()))\nprint(complex_ball.to_complex_if_certain(root, context=ctx).value())  # => Complex(2.0, 1.0)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33727,7 +33727,7 @@
   },
   "exact_complex.ExactComplex": {
    "aliases": [],
-   "description": "Arithmetic is exact: `+`, `-`, `*` and `/` never round, and division by\nzero raises. A Rational, Integer or integer literal operand on either side\nis exact too. There is no implicit conversion from those types, so a\npackage-level function never becomes ambiguous; write `ExactComplex(1, 2)`.\n\n| Operation | Contract |\n|---|---|\n| `z + w`, `z - w`, `z * w` | Exact |\n| `z / w` | Exact; raises for `w = 0` |\n| `-z`, `+z` | Exact |\n| `==`, `!=`, `hash` | Equal values compare and hash equal |\n\nPrinting writes `ExactComplex(1/2, 3)`, which the text constructor reads\nback; JSON holds two canonical Rational records.",
+   "description": "Arithmetic is exact: `+`, `-`, `*` and `/` never round, and division by\nzero raises. A Rational, Integer or integer literal operand on either side\nis exact too. There is no implicit conversion from those types, so a\npackage-level function never becomes ambiguous; write `ExactComplex(1, 2)`.\n\n| Operation | Contract |\n|---|---|\n| `z + w`, `z - w`, `z * w` | Exact |\n| `z / w` | Exact; raises for `w = 0` |\n| `-z`, `+z` | Exact |\n| `==`, `!=`, `hash` | Equal values compare and hash equal |\n\nPrinting writes `ExactComplex(1/2, 3)`, which the text constructor reads\nback; JSON holds two canonical Rational records.\n\nExamples:\n```mojo\nfrom apn_mojo import ExactComplex, Rational\n\nvar z = ExactComplex(Rational(1, 2), Rational(3, 4))\nprint(z)             # => ExactComplex(1/2, 3/4)\nprint(z * z)         # => ExactComplex(-5/16, 3/4)\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -34124,7 +34124,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ExactComplex, exact_complex\n\nprint(exact_complex.norm_sqr(ExactComplex(3, 4)))  # => 25\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -34161,7 +34161,7 @@
        "variadic": false
       }
      ],
-     "description": "`pow_int(z, 0)` is 1, even for `z = 0`; a negative exponent takes the\nreciprocal, so `0` to a negative power raises.",
+     "description": "`pow_int(z, 0)` is 1, even for `z = 0`; a negative exponent takes the\nreciprocal, so `0` to a negative power raises.\n\nExamples:\n```mojo\nfrom apn_mojo import ExactComplex, Integer, exact_complex\n\nprint(exact_complex.pow_int(ExactComplex(1, 1), Integer(4)))  # => ExactComplex(-4, 0)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -34251,7 +34251,7 @@
        "variadic": false
       }
      ],
-     "description": "The principal root has a nonnegative real part, and a nonnegative\nimaginary part when the real part is 0. Either both parts of the root are\nrational or neither is, so `sqrt_exact(2i)` is `1 + i`, `sqrt_exact(-4)` is\n`2i`, and `sqrt_exact(i)` is None.",
+     "description": "The principal root has a nonnegative real part, and a nonnegative\nimaginary part when the real part is 0. Either both parts of the root are\nrational or neither is, so `sqrt_exact(2i)` is `1 + i`, `sqrt_exact(-4)` is\n`2i`, and `sqrt_exact(i)` is None.\n\nExamples:\n```mojo\nfrom apn_mojo import ExactComplex, exact_complex\n\nprint(exact_complex.sqrt_exact(ExactComplex(3, 4)).value())  # => ExactComplex(2, 1)\nprint(Bool(exact_complex.sqrt_exact(ExactComplex(0, 1))))    # => False\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -34336,7 +34336,7 @@
   },
   "float.ArithmeticContext": {
    "aliases": [],
-   "description": "A context is a value passed to each call; there is no global or thread-local\ncontext, and making one changes nothing elsewhere. A trapped condition makes the\ncall raise, naming the condition, and nothing is published. Math functions\nreport conditions only through traps: there is no status argument or sticky\nflag. NaN results and exact special results are not inexact, and division by\nzero signals only divide-by-zero.\n\nA correctly rounded transcendental function such as `exp` works at a higher\nprecision until its result is certain; `max_precision` bounds that working\nprecision, and a function that would need more raises an error naming it.",
+   "description": "A context is a value passed to each call; there is no global or thread-local\ncontext, and making one changes nothing elsewhere. A trapped condition makes the\ncall raise, naming the condition, and nothing is published. Math functions\nreport conditions only through traps: there is no status argument or sticky\nflag. NaN results and exact special results are not inexact, and division by\nzero signals only divide-by-zero.\n\nA correctly rounded transcendental function such as `exp` works at a higher\nprecision until its result is certain; `max_precision` bounds that working\nprecision, and a function that would need more raises an error naming it.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, RoundingMode, divide\n\nvar ctx = ArithmeticContext(\n    format=FloatFormat(64),\n    rounding=RoundingMode.toward_zero,\n    trap_divide_by_zero=True,\n)\nprint(divide(1, 4, context=ctx))  # => 0.25\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -34572,7 +34572,7 @@
   },
   "float.Float": {
    "aliases": [],
-   "description": "A finite nonzero value is `(-1)**s * m * 2**(e - p)`: a significand `m` of\nexactly `p` bits and an exponent `e` within its format's bounds. Every\noperation computes the exact result and rounds it once. Zeros and infinities are\nsigned; NaN is canonical and signless.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y`, `x / y` | One nearest-even rounding of the exact result |\n| `x ** n` | Signed integral power, nearest-even, in `x`'s format |\n| `+x`, `-x`, `abs(x)` | Exact, same format |\n| `x += y` and the other compound forms | Round into `x`'s format; `x` unchanged on error |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | Exact comparison of the stored values; NaN is unordered |\n| `Bool(x)` | False only for either zero |\n\nWithout a context, operands merge their formats: exact operands contribute no\nprecision, a native float its precision (Float64: 53 bits) and a Float its\nprecision and exponent bounds, which must match. Quiet NaN propagates without\nsignaling; `0/0`, `inf/inf`, `0 * inf` and `inf - inf` are invalid; a finite\nnonzero value over zero is a signed infinity with divide-by-zero. An exact\ncancellation is `+0`, or `-0` when rounding toward negative.\n\nPrinting shows exact hexadecimal, such as `0x3p0` for 3 and `0x1p-1` for one\nhalf, without the format; JSON keeps both value and format.\n\nLimitations:\n    Bare decimal literals are rejected: write `Float(\"0.1\")` for the exact\n    decimal or `Float(Float64(0.1))` for the binary64 value. A native number\n    cannot be the left operand of a comparison. Float is not hashable; use\n    `FloatKey` for dictionary keys. `Int(x)` and `Float64(x)` are\n    unavailable; use the named conversions.",
+   "description": "A finite nonzero value is `(-1)**s * m * 2**(e - p)`: a significand `m` of\nexactly `p` bits and an exponent `e` within its format's bounds. Every\noperation computes the exact result and rounds it once. Zeros and infinities are\nsigned; NaN is canonical and signless.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y`, `x / y` | One nearest-even rounding of the exact result |\n| `x ** n` | Signed integral power, nearest-even, in `x`'s format |\n| `+x`, `-x`, `abs(x)` | Exact, same format |\n| `x += y` and the other compound forms | Round into `x`'s format; `x` unchanged on error |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | Exact comparison of the stored values; NaN is unordered |\n| `Bool(x)` | False only for either zero |\n\nWithout a context, operands merge their formats: exact operands contribute no\nprecision, a native float its precision (Float64: 53 bits) and a Float its\nprecision and exponent bounds, which must match. Quiet NaN propagates without\nsignaling; `0/0`, `inf/inf`, `0 * inf` and `inf - inf` are invalid; a finite\nnonzero value over zero is a signed infinity with divide-by-zero. An exact\ncancellation is `+0`, or `-0` when rounding toward negative.\n\nPrinting shows the shortest decimal that reads back as the same value in\nthe `Float`'s format (`0.1`, `3.0`, `-0.0`); use `to_string(16)` for exact\nhexadecimal (`0x3p0`, `0x1p-1`), and JSON to keep both value and format.\n\nLimitations:\n    Bare decimal literals are rejected: write `Float(\"0.1\")` for the exact\n    decimal or `Float(Float64(0.1))` for the binary64 value. A native number\n    cannot be the left operand of a comparison. Float is not hashable; use\n    `FloatKey` for dictionary keys. `Int(x)` and `Float64(x)` are\n    unavailable; use the named conversions.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, sqrt\n\nvar ctx = ArithmeticContext(format=FloatFormat(256))\nvar x = Float(\"0.1\", context=ctx)\nprint(x)                                    # => 0.1\nprint(sqrt(Float(2, context=ctx)).to_string(digits=10))  # => 1.414213562\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -35324,7 +35324,7 @@
         "variadic": false
        }
       ],
-      "description": "Rounds directly, subnormals included, with no intermediate Float64.",
+      "description": "Rounds directly, subnormals included, with no intermediate Float64.\n\nExamples:\n```mojo\nfrom apn_mojo import Float\n\nvar f64 = Float(\"1.5\").to_native[DType.float64]()\nprint(f64)  # => 1.5\n```",
       "error": "Error",
       "parameters": [
        {
@@ -35372,7 +35372,7 @@
     "to_rational_exact": [
      {
       "args": [],
-      "description": "A finite Float is a binary fraction, so the conversion never rounds;\nboth zeros give 0. `Rational(x)` is the same conversion.",
+      "description": "A finite Float is a binary fraction, so the conversion never rounds;\nboth zeros give 0. `Rational(x)` is the same conversion.\n\nExamples:\n```mojo\nfrom apn_mojo import Float\n\nprint(Float(\"0.75\").to_rational_exact())  # => 3/4\n```",
       "error": "Error",
       "parameters": [],
       "raises": true,
@@ -35424,7 +35424,7 @@
         "variadic": false
        }
       ],
-      "description": "Base 10 writes the shortest decimal that reads back as this Float, or\nwith `digits` significant digits rounded with `rounding`. `notation`\nlays it out: `auto` (the default) is positional from 1e-6 up to but\nexcluding 1e21 (`0.00001`, `3.0`) and scientific beyond (`1e+21`);\n`positional` and `scientific` force one. `hexadecimal`, or base 16,\nwrites the exact value (`0x3p0`); base 2 writes it in binary.",
+      "description": "Base 10 writes the shortest decimal that reads back as this Float, or\nwith `digits` significant digits rounded with `rounding`. `notation`\nlays it out: `auto` (the default) is positional from 1e-6 up to but\nexcluding 1e21 (`0.00001`, `3.0`) and scientific beyond (`1e+21`);\n`positional` and `scientific` force one. `hexadecimal`, or base 16,\nwrites the exact value (`0x3p0`); base 2 writes it in binary.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat\n\nvar x = Float(\"0.5\", context=ArithmeticContext(format=FloatFormat.binary64()))\nprint(x.to_string(16))               # => 0x1p-1\nprint(x.to_string(notation=\"scientific\"))  # => 5e-01\n```",
       "error": "Error",
       "parameters": [],
       "raises": true,
@@ -35563,7 +35563,7 @@
      "name": "DEFAULT_EMAX"
     }
    ],
-   "description": "A finite nonzero value in the format is `(-1)**s * m * 2**(e - p)` with `m` of\nexactly `p` bits and `emin <= e <= emax`; the smallest positive value is\n`2**(emin - 1)`. There are no subnormals. Making a format allocates nothing.",
+   "description": "A finite nonzero value in the format is `(-1)**s * m * 2**(e - p)` with `m` of\nexactly `p` bits and `emin <= e <= emax`; the smallest positive value is\n`2**(emin - 1)`. There are no subnormals. Making a format allocates nothing.\n\nExamples:\n```mojo\nfrom apn_mojo import FloatFormat\n\nvar f256 = FloatFormat(256)\nvar f64 = FloatFormat.binary64()\nprint(f256.precision(), f64.precision())  # => 256 53\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -35739,7 +35739,7 @@
      "name": "away_from_zero"
     }
    ],
-   "description": "The default is `nearest_even`. A tie between zero and the smallest\npositive value rounds to zero in that mode.",
+   "description": "The default is `nearest_even`. A tie between zero and the smallest\npositive value rounds to zero in that mode.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, RoundingMode, divide\n\nvar down = ArithmeticContext(format=FloatFormat(8), rounding=RoundingMode.toward_zero)\nvar up = ArithmeticContext(format=FloatFormat(8), rounding=RoundingMode.toward_positive)\nprint(divide(1, 3, context=down) < divide(1, 3, context=up))  # => True\n```",
    "fields": [],
    "kind": "enum",
    "methods": {
@@ -35782,7 +35782,7 @@
   },
   "float.ShortestDecimal": {
    "aliases": [],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, shortest_decimal\n\nvar x = Float(\"0.1\", context=ArithmeticContext(format=FloatFormat.binary64()))\nvar sd = shortest_decimal(x)\nprint(sd.digits(), sd.exponent10())  # => 1 -1\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -36153,7 +36153,7 @@
        "variadic": false
       }
      ],
-     "description": "The special values are those of C99: `atan2(+-0, -0)` is `+-pi`,\n`atan2(+-0, +0)` is `+-0`, and infinite operands give multiples of `pi/4`.",
+     "description": "The special values are those of C99: `atan2(+-0, -0)` is `+-pi`,\n`atan2(+-0, +0)` is `+-0`, and infinite operands give multiples of `pi/4`.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.atan2(1, 1, context=ctx).to_string(digits=8))  # => 0.78539816\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36234,7 +36234,7 @@
        "variadic": false
       }
      ],
-     "description": "Rational values, when both arguments are integers or one is a positive\ninteger, are exact before the one rounding. At the poles it takes scipy's\nvalues: for a non-positive integer a, `(-1)**b B(1 - a - b, b)` when b is\nan integer with `1 - a - b > 0` and `+inf` with divide-by-zero otherwise;\n+0 where only `a + b` is a non-positive integer. `B(+inf, b)` is +0 for\nb > 0.",
+     "description": "Rational values, when both arguments are integers or one is a positive\ninteger, are exact before the one rounding. At the poles it takes scipy's\nvalues: for a non-positive integer a, `(-1)**b B(1 - a - b, b)` when b is\nan integer with `1 - a - b > 0` and `+inf` with divide-by-zero otherwise;\n+0 where only `a + b` is a non-positive integer. `B(+inf, b)` is +0 for\nb > 0.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.beta(2, 3, context=ctx).to_string(digits=6))  # => 0.0833333\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36285,7 +36285,7 @@
        "variadic": false
       }
      ],
-     "description": "For a < 0, b < 0 or x outside [0, 1], and at a = b = 0 and a = b = +inf,\nit is NaN, which is invalid. As scipy's, it is 1 for x > 0 where a = 0 or\nb = +inf, 0 for x < 1 where b = 0 or a = +inf, 0 at x = 0 and 1 at\nx = 1. Integer parameters give exact rational values.",
+     "description": "For a < 0, b < 0 or x outside [0, 1], and at a = b = 0 and a = b = +inf,\nit is NaN, which is invalid. As scipy's, it is 1 for x > 0 where a = 0 or\nb = +inf, 0 for x < 1 where b = 0 or a = +inf, 0 at x = 0 and 1 at\nx = 1. Integer parameters give exact rational values.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, Rational, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.betainc(1, 1, Rational(1, 4), context=ctx))  # => 0.25\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36632,7 +36632,7 @@
        "variadic": false
       }
      ],
-     "description": "Zero contributes zero. Negative inputs and positive infinity give negative infinity.",
+     "description": "Zero contributes zero. Negative inputs and positive infinity give negative infinity.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.entr(0, context=ctx), float.entr(1, context=ctx))  # => 0.0 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36676,7 +36676,7 @@
        "variadic": false
       }
      ],
-     "description": "The comparison is by value, so the two zeros are equal. It rounds into the\ndefault exponent bounds, which hold every Float without overflow.",
+     "description": "The comparison is by value, so the two zeros are equal. It rounds into the\ndefault exponent bounds, which hold every Float without overflow.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, float\n\nvar a = Float(\"0.1\", context=ArithmeticContext(format=FloatFormat(64)))\nvar b = Float(\"0.1\", context=ArithmeticContext(format=FloatFormat(128)))\nprint(float.equal_at_precision(a, b, 53))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36713,7 +36713,7 @@
        "variadic": false
       }
      ],
-     "description": "`erf(+-0)` is `+-0` and `erf(+-inf)` is `+-1`.",
+     "description": "`erf(+-0)` is `+-0` and `erf(+-inf)` is `+-1`.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.erf(0, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36750,7 +36750,7 @@
        "variadic": false
       }
      ],
-     "description": "`erfc(+-0)` is 1, `erfc(+inf)` is +0 and `erfc(-inf)` is 2.",
+     "description": "`erfc(+-0)` is 1, `erfc(+inf)` is +0 and `erfc(-inf)` is 2.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.erfc(0, context=ctx))  # => 1.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36824,7 +36824,7 @@
        "variadic": false
       }
      ],
-     "description": "`erfinv(+-0)` is `+-0` and `erfinv(+-1)` is `+-inf` with divide-by-zero;\nbeyond, and at the infinities, it is NaN, which is invalid.",
+     "description": "`erfinv(+-0)` is `+-0` and `erfinv(+-1)` is `+-inf` with divide-by-zero;\nbeyond, and at the infinities, it is NaN, which is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.erfinv(0, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36854,7 +36854,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, euler_e\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(euler_e(context=ctx).to_string(digits=8))  # => 2.7182818\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36884,7 +36884,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, euler_gamma\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(euler_gamma(context=ctx).to_string(digits=7))  # => 0.5772157\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36921,7 +36921,7 @@
        "variadic": false
       }
      ],
-     "description": "`exp(+-0)` is exactly 1, `exp(-inf)` is `+0`, and results beyond the format overflow or underflow.",
+     "description": "`exp(+-0)` is exactly 1, `exp(-inf)` is `+0`, and results beyond the format overflow or underflow.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.exp(0, context=ctx))  # => 1.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -36958,7 +36958,7 @@
        "variadic": false
       }
      ],
-     "description": "An integral `x` gives the exact power of 2.",
+     "description": "An integral `x` gives the exact power of 2.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.exp2(10, context=ctx))  # => 1024.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37032,7 +37032,7 @@
        "variadic": false
       }
      ],
-     "description": "Both zeros give one half. The limits at the infinities are zero and one.",
+     "description": "Both zeros give one half. The limits at the infinities are zero and one.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.expit(0, context=ctx))  # => 0.5\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37069,7 +37069,7 @@
        "variadic": false
       }
      ],
-     "description": "`expm1(+-0)` is `+-0` and `expm1(-inf)` is exactly -1.",
+     "description": "`expm1(+-0)` is `+-0` and `expm1(-inf)` is exactly -1.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.expm1(Float(\"1e-20\", context=ctx)).to_string(digits=4))  # => 1.000e-20\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37150,7 +37150,7 @@
        "variadic": false
       }
      ],
-     "description": "The exact product is added to `c` before the only rounding, so its\ncancellation and range never round early. Zero times infinity is invalid even\nwith a NaN addend.",
+     "description": "The exact product is added to `c` before the only rounding, so its\ncancellation and range never round early. Zero times infinity is invalid even\nwith a NaN addend.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, fma\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(fma(3, 4, 5, context=ctx))  # => 17.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37224,7 +37224,7 @@
        "variadic": false
       }
      ],
-     "description": "`gamma(+-0)` is `+-inf` with divide-by-zero, a negative integer or `-inf` gives NaN, which is invalid, and `gamma(n)` is `(n-1)!` rounded once.",
+     "description": "`gamma(+-0)` is `+-inf` with divide-by-zero, a negative integer or `-inf` gives NaN, which is invalid, and `gamma(n)` is `(n-1)!` rounded once.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.gamma(5, context=ctx))  # => 24.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37268,7 +37268,7 @@
        "variadic": false
       }
      ],
-     "description": "For a < 0 or x < 0, and at a = x = 0, it is NaN, which is invalid.\n`P(0, x) = 1` for x > 0, `P(a, 0) = 0`, `P(+inf, x) = 0` and\n`P(a, +inf) = 1`, as scipy's.",
+     "description": "For a < 0 or x < 0, and at a = x = 0, it is NaN, which is invalid.\n`P(0, x) = 1` for x > 0, `P(a, 0) = 0`, `P(+inf, x) = 0` and\n`P(a, +inf) = 1`, as scipy's.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.gammainc(1, 0, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37312,7 +37312,7 @@
        "variadic": false
       }
      ],
-     "description": "Computed directly without cancellation when `Q` is small.\n\nFor a < 0 or x < 0, and at a = x = 0, it is NaN, which is invalid.\n`Q(0, x) = 0` for x > 0, `Q(a, 0) = 1`, `Q(+inf, x) = 1` and\n`Q(a, +inf) = 0`, as scipy's.",
+     "description": "Computed directly without cancellation when `Q` is small.\n\nFor a < 0 or x < 0, and at a = x = 0, it is NaN, which is invalid.\n`Q(0, x) = 0` for x > 0, `Q(a, 0) = 1`, `Q(+inf, x) = 1` and\n`Q(a, +inf) = 0`, as scipy's.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.gammaincc(1, 0, context=ctx))  # => 1.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37349,7 +37349,7 @@
        "variadic": false
       }
      ],
-     "description": "`gammaln(1)` and `gammaln(2)` are exactly +0; at 0, the negative integers\nand both infinities it is `+inf`, with divide-by-zero at the poles.",
+     "description": "`gammaln(1)` and `gammaln(2)` are exactly +0; at 0, the negative integers\nand both infinities it is `+inf`, with divide-by-zero at the poles.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.gammaln(1, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37400,7 +37400,7 @@
        "variadic": false
       }
      ],
-     "description": "At a non-positive integer b it is `+inf` with divide-by-zero, except\nthat a negative integer `a >= b` ends the series before the pole, so\nthat `hyp1f1(-n, -n, x)` is the truncated exponential, as scipy's. An\ninfinite a gives NaN, which is invalid, and an infinite b gives 1. At an\ninfinite x it is the limit. Rational values, such as the polynomials of\na non-positive integer a, are exact.",
+     "description": "At a non-positive integer b it is `+inf` with divide-by-zero, except\nthat a negative integer `a >= b` ends the series before the pole, so\nthat `hyp1f1(-n, -n, x)` is the truncated exponential, as scipy's. An\ninfinite a gives NaN, which is invalid, and an infinite b gives 1. At an\ninfinite x it is the limit. Rational values, such as the polynomials of\na non-positive integer a, are exact.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.hyp1f1(1, 1, 0, context=ctx))  # => 1.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37458,7 +37458,7 @@
        "variadic": false
       }
      ],
-     "description": "Defined for real `x <= 1`, and for all real `x` when the series terminates\nas a polynomial.\n\nA non-positive integer a or b gives a polynomial, exact for rational\narguments. At a non-positive integer c it is `+inf` with divide-by-zero\nunless the polynomial ends first; at x = 1 it is Gauss's\n`Gamma(c) Gamma(c-a-b) / (Gamma(c-a) Gamma(c-b))` for `c - a - b > 0`\nand `+inf` otherwise, as scipy's. For x > 1, where the function is not\nreal, it is NaN, which is invalid (scipy returns `+inf`). Rational\nvalues, such as `(1-x)**-b` for c = a at a perfect power, are exact.",
+     "description": "Defined for real `x <= 1`, and for all real `x` when the series terminates\nas a polynomial.\n\nA non-positive integer a or b gives a polynomial, exact for rational\narguments. At a non-positive integer c it is `+inf` with divide-by-zero\nunless the polynomial ends first; at x = 1 it is Gauss's\n`Gamma(c) Gamma(c-a-b) / (Gamma(c-a) Gamma(c-b))` for `c - a - b > 0`\nand `+inf` otherwise, as scipy's. For x > 1, where the function is not\nreal, it is NaN, which is invalid (scipy returns `+inf`). Rational\nvalues, such as `(1-x)**-b` for c = a at a perfect power, are exact.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, Rational, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.hyp2f1(1, 1, 2, Rational(1, 2), context=ctx).to_string(digits=7))  # => 1.386294\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37502,7 +37502,7 @@
        "variadic": false
       }
      ],
-     "description": "Zero x with nonnegative y gives y. Other finite inputs outside the positive quadrant\ngive positive infinity.",
+     "description": "Zero x with nonnegative y gives y. Other finite inputs outside the positive quadrant\ngive positive infinity.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.kl_div(2, 2, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37546,7 +37546,7 @@
        "variadic": false
       }
      ],
-     "description": "Branch 0 is the principal branch, defined for `x >= -1/e` with\n`W >= -1`; branch -1 is defined for `-1/e <= x < 0` with `W <= -1`.\n`W_0(+-0)` is `+-0` and `W_0(+inf)` is `+inf`; `W_-1(+-0)` is `-inf` with\ndivide-by-zero. An argument outside the branch's domain gives NaN, which\nis invalid.",
+     "description": "Branch 0 is the principal branch, defined for `x >= -1/e` with\n`W >= -1`; branch -1 is defined for `-1/e <= x < 0` with `W <= -1`.\n`W_0(+-0)` is `+-0` and `W_0(+inf)` is `+inf`; `W_-1(+-0)` is `-inf` with\ndivide-by-zero. An argument outside the branch's domain gives NaN, which\nis invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.lambertw(0, context=ctx))               # => 0.0\nprint(float.lambertw(float.euler_e(context=ctx)))   # => 1.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37590,7 +37590,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat(64))\nprint(float.ldexp(Float(\"1.5\", context=ctx), 3))  # => 12.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37620,7 +37620,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, ln2\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(ln2(context=ctx).to_string(digits=7))  # => 0.6931472\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37657,7 +37657,7 @@
        "variadic": false
       }
      ],
-     "description": "`log(+-0)` is `-inf` with divide-by-zero, `log(1)` is `+0`, and a negative argument gives NaN, which is invalid.",
+     "description": "`log(+-0)` is `-inf` with divide-by-zero, `log(1)` is `+0`, and a negative argument gives NaN, which is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.log(1, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37731,7 +37731,7 @@
        "variadic": false
       }
      ],
-     "description": "`log1p(-1)` is `-inf` with divide-by-zero; below -1 the result is NaN, which is invalid.",
+     "description": "`log1p(-1)` is `-inf` with divide-by-zero; below -1 the result is NaN, which is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.log1p(Float(\"1e-20\", context=ctx)).to_string(digits=4))  # => 1.000e-20\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37768,7 +37768,7 @@
        "variadic": false
       }
      ],
-     "description": "A power of 2 gives its exact exponent; zero and negative arguments are as for `log`.",
+     "description": "A power of 2 gives its exact exponent; zero and negative arguments are as for `log`.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.log2(1024, context=ctx))  # => 10.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37835,7 +37835,7 @@
        "variadic": false
       }
      ],
-     "description": "The result approaches negative zero at positive infinity. The negative tail stays\nclose to x.",
+     "description": "The result approaches negative zero at positive infinity. The negative tail stays\nclose to x.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.log_expit(100, context=ctx).to_string(digits=4))  # => -3.720e-44\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37916,7 +37916,7 @@
        "variadic": false
       }
      ],
-     "description": "Negative infinity contributes zero to the sum. Positive infinity gives positive\ninfinity.",
+     "description": "Negative infinity contributes zero to the sum. Positive infinity gives positive\ninfinity.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.logaddexp(0, 0, context=ctx).to_string(digits=7))  # => 0.6931472\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -37953,7 +37953,7 @@
        "variadic": false
       }
      ],
-     "description": "Zero and one signal divide-by-zero and give signed infinities. Outside the unit\ninterval the result is invalid.",
+     "description": "Zero and one signal divide-by-zero and give signed infinities. Outside the unit\ninterval the result is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, Rational, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.logit(Rational(1, 2), context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38122,7 +38122,7 @@
        "variadic": false
       }
      ],
-     "description": "`ndtr(+-0)` is exactly 1/2, `ndtr(+inf)` is 1 and `ndtr(-inf)` is +0.",
+     "description": "`ndtr(+-0)` is exactly 1/2, `ndtr(+inf)` is 1 and `ndtr(-inf)` is +0.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.ndtr(0, context=ctx))  # => 0.5\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38159,7 +38159,7 @@
        "variadic": false
       }
      ],
-     "description": "`ndtri(1/2)` is exactly +0, `ndtri(0)` is `-inf` and `ndtri(1)` is `+inf`,\neach with divide-by-zero; outside `[0, 1]` it is NaN, which is invalid.",
+     "description": "`ndtri(1/2)` is exactly +0, `ndtri(0)` is `-inf` and `ndtri(1)` is `+inf`,\neach with divide-by-zero; outside `[0, 1]` it is NaN, which is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, Rational, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.ndtri(Rational(1, 2), context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38196,7 +38196,7 @@
        "variadic": false
       }
      ],
-     "description": "`toward` may be any number and is compared with `x` exactly. When they are\nequal the result is `toward` (so `nextafter(-0, +0)` is +0); a NaN in\neither gives NaN. Past the largest finite value the next value is\ninfinity, and from an infinity toward a finite value it is the largest\nfinite value.",
+     "description": "`toward` may be any number and is compared with `x` exactly. When they are\nequal the result is `toward` (so `nextafter(-0, +0)` is +0); a NaN in\neither gives NaN. Past the largest finite value the next value is\ninfinity, and from an infinity toward a finite value it is the largest\nfinite value.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, nextafter, ulp_distance\n\nvar x = Float(1, context=ArithmeticContext(format=FloatFormat.binary64()))\nvar y = nextafter(x, 2)\nprint(ulp_distance(x, y))  # => 1\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38226,7 +38226,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, pi\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(pi(context=ctx).to_string(digits=8))  # => 3.1415927\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38270,7 +38270,7 @@
        "variadic": false
       }
      ],
-     "description": "For an integer m it is the exact product `z (z+1) ... (z+m-1)`, or\n`1 / ((z-1) ... (z+m))` for m < 0, before the one rounding. It is `+inf`\nwith divide-by-zero where a factor of that divisor is 0 or, for a\nnon-integer m, where only `z + m` is a non-positive integer, and +0 where\nonly z is. `(+inf)_m` is +inf, 1 or +0 as m is above, at or below 0.",
+     "description": "For an integer m it is the exact product `z (z+1) ... (z+m-1)`, or\n`1 / ((z-1) ... (z+m))` for m < 0, before the one rounding. It is `+inf`\nwith divide-by-zero where a factor of that divisor is 0 or, for a\nnon-integer m, where only `z + m` is a non-positive integer, and +0 where\nonly z is. `(+inf)_m` is +inf, 1 or +0 as m is above, at or below 0.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.poch(3, 4, context=ctx))  # => 360.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38314,7 +38314,7 @@
        "variadic": false
       }
      ],
-     "description": "At 0 and the negative integers it is `(-1)**(n+1) inf` with divide-by-zero\nfor n >= 1, as scipy's; for n < 0 it is NaN, which is invalid.",
+     "description": "At 0 and the negative integers it is `(-1)**(n+1) inf` with divide-by-zero\nfor n >= 1, as scipy's; for n < 0 it is NaN, which is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, Integer, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.polygamma(Integer(1), 1, context=ctx).to_string(digits=7))  # => 1.644934\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38358,7 +38358,7 @@
        "variadic": false
       }
      ],
-     "description": "The special values are those of C99 F.9.4.4: a zero exponent gives 1 for\nany base, a base of 1 gives 1 for any exponent, an integral exponent is an\ninteger power, and a negative base with a non-integral exponent is\ninvalid. A binary-fraction exponent can give an exact result, as in\n`pow(16, 0.75) = 8`.",
+     "description": "The special values are those of C99 F.9.4.4: a zero exponent gives 1 for\nany base, a base of 1 gives 1 for any exponent, an integral exponent is an\ninteger power, and a negative base with a non-integral exponent is\ninvalid. A binary-fraction exponent can give an exact result, as in\n`pow(16, 0.75) = 8`.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, Rational, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.pow(16, Rational(3, 4), context=ctx))  # => 8.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38483,7 +38483,7 @@
        "variadic": false
       }
      ],
-     "description": "Zero x with nonnegative y gives zero. Other finite inputs outside the positive\nquadrant give positive infinity.",
+     "description": "Zero x with nonnegative y gives zero. Other finite inputs outside the positive\nquadrant give positive infinity.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.rel_entr(2, 2, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38527,7 +38527,7 @@
        "variadic": false
       }
      ],
-     "description": "An odd root keeps the sign, an even root of a negative value is NaN, which\nis invalid, and a zero's root is that zero (`+0` for an even `n`). A root\nthat is a binary fraction is exact.",
+     "description": "An odd root keeps the sign, an even root of a negative value is NaN, which\nis invalid, and a zero's root is that zero (`+0` for an even `n`). A root\nthat is a binary fraction is exact.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.rootn(-27, 3, context=ctx))  # => -3.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38631,7 +38631,7 @@
        "variadic": false
       }
      ],
-     "description": "Reading back rounds to nearest-even in `x`'s format. Among the decimals\nwith that many digits, the result is the one closest to `x`, and on a tie\nthe one with an even last digit. For binary64 values this is the decimal\nPython's `repr` prints, except at the smallest value: a format has no\nsubnormals, so every value from half the smallest value up to it reads back\nas it, and `2e-308` is the shortest decimal of `2**-1022`.\n\nThe search is exact: the values that round to `x` form an interval, and a\nbinary search finds the largest power of ten whose multiples meet it.",
+     "description": "Reading back rounds to nearest-even in `x`'s format. Among the decimals\nwith that many digits, the result is the one closest to `x`, and on a tie\nthe one with an even last digit. For binary64 values this is the decimal\nPython's `repr` prints, except at the smallest value: a format has no\nsubnormals, so every value from half the smallest value up to it reads back\nas it, and `2e-308` is the shortest decimal of `2**-1022`.\n\nThe search is exact: the values that round to `x` form an interval, and a\nbinary search finds the largest power of ten whose multiples meet it.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, shortest_decimal\n\nvar x = Float(\"0.125\", context=ArithmeticContext(format=FloatFormat.binary64()))\nprint(shortest_decimal(x))  # => 125e-3\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38742,7 +38742,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nvar sc = float.sin_cos(0, context=ctx)\nprint(sc[0], sc[1])  # => 0.0 1.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38816,7 +38816,7 @@
        "variadic": false
       }
      ],
-     "description": "The limits at negative and positive infinity are zero and positive infinity.",
+     "description": "The limits at negative and positive infinity are zero and positive infinity.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.softplus(0, context=ctx).to_string(digits=7))  # => 0.6931472\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38846,7 +38846,7 @@
        "variadic": false
       }
      ],
-     "description": "Preserves `x`'s sign: returns `2**(exponent(x) - precision)` for finite\nnonzero `x`, the smallest positive value for zero, and NaN for infinity or\nNaN.\n\nA format has no subnormals, so in the lowest `precision - 1` binades the\nspacing is below the smallest positive value and cannot be represented.",
+     "description": "Preserves `x`'s sign: returns `2**(exponent(x) - precision)` for finite\nnonzero `x`, the smallest positive value for zero, and NaN for infinity or\nNaN.\n\nA format has no subnormals, so in the lowest `precision - 1` binades the\nspacing is below the smallest positive value and cannot be represented.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, float\n\nvar x = Float(1, context=ArithmeticContext(format=FloatFormat.binary64()))\nprint(float.spacing(x).to_string(16))  # => 0x1p-52\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -38883,7 +38883,7 @@
        "variadic": false
       }
      ],
-     "description": "`-0` stays `-0`; a negative nonzero value gives NaN, which is invalid.",
+     "description": "`-0` stays `-0`; a negative nonzero value gives NaN, which is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat(64))\nprint(float.sqrt(Float(9, context=ctx)))  # => 3.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -39135,7 +39135,7 @@
        "variadic": false
       }
      ],
-     "description": "Both round (nearest-even) to the smaller of the two precisions; the result\nis the number of representable values strictly between them, plus one if\nthey differ, so equal values give 0 and neighbours 1. The two zeros are\nequal, and each infinity is one step beyond the largest finite value.",
+     "description": "Both round (nearest-even) to the smaller of the two precisions; the result\nis the number of representable values strictly between them, plus one if\nthey differ, so equal values give 0 and neighbours 1. The two zeros are\nequal, and each infinity is one step beyond the largest finite value.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, Float, FloatFormat, nextafter, ulp_distance\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nvar a = Float(1, context=ctx)\nvar b = nextafter(nextafter(a, 2), 2)\nprint(ulp_distance(a, b))  # => 2\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -39179,7 +39179,7 @@
        "variadic": false
       }
      ],
-     "description": "A zero weight gives zero unless y is NaN. Otherwise y equal to -1 signals divide-by-\nzero and y below -1 is invalid.",
+     "description": "A zero weight gives zero unless y is NaN. Otherwise y equal to -1 signals divide-by-\nzero and y below -1 is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.xlog1py(0, -1, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -39223,7 +39223,7 @@
        "variadic": false
       }
      ],
-     "description": "A zero weight gives zero unless y is NaN. Otherwise zero y signals divide-by-zero\nand negative y is invalid.",
+     "description": "A zero weight gives zero unless y is NaN. Otherwise zero y signals divide-by-zero\nand negative y is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.xlogy(0, 0, context=ctx))  # => 0.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -39267,7 +39267,7 @@
        "variadic": false
       }
      ],
-     "description": "`zeta(x, 1)` gives the Riemann zeta function for all `x != 1`, with exact\nvalues at non-positive integers.\n\nIt is defined for x > 1 (every x other than 1 when q = 1), takes a negative\nq only for an integer x, and is `+inf` with divide-by-zero at x = 1 and at\nthe non-positive integers q; elsewhere it is NaN, which is invalid.",
+     "description": "`zeta(x, 1)` gives the Riemann zeta function for all `x != 1`, with exact\nvalues at non-positive integers.\n\nIt is defined for x > 1 (every x other than 1 when q = 1), takes a negative\nq only for an integer x, and is `+inf` with divide-by-zero at x = 1 and at\nthe non-positive integers q; elsewhere it is NaN, which is invalid.\n\nExamples:\n```mojo\nfrom apn_mojo import ArithmeticContext, FloatFormat, float\n\nvar ctx = ArithmeticContext(format=FloatFormat.binary64())\nprint(float.zeta(2, 1, context=ctx).to_string(digits=7))  # => 1.644934\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -39285,7 +39285,7 @@
   },
   "integer.FactorBudget": {
    "aliases": [],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import FactorBudget, Integer, factor\n\nvar budget = FactorBudget(trial_bound=1000, rho_iterations=10_000)\nprint(factor(Integer(360), budget=budget))  # => 2^3 * 3^2 * 5\n```",
    "fields": [
     {
      "description": "",
@@ -39374,7 +39374,7 @@
   },
   "integer.FactorTerm": {
    "aliases": [],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, factor\n\nvar term = factor(Integer(72)).terms()[0]\nprint(term.base, term.multiplicity, term.is_prime)  # => 2 3 True\n```",
    "fields": [
     {
      "description": "",
@@ -39428,7 +39428,7 @@
   },
   "integer.Factorization": {
    "aliases": [],
-   "description": "",
+   "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, factor\n\nvar f = factor(Integer(-360))\nprint(f)                # => -1 * 2^3 * 3^2 * 5\nprint(f.is_complete())  # => True\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -39514,7 +39514,7 @@
   },
   "integer.Integer": {
    "aliases": [],
-   "description": "Arithmetic grows the value instead of wrapping, and a copy keeps its value\nwhen the original changes. Values that fit 64 bits are stored inline; larger\nones share immutable words, so copies are cheap.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y` | Exact |\n| `x / y` | Exact `Rational`, even when integral; a zero divisor raises |\n| `x // y`, `x % y` | Floor division and its remainder; a zero divisor raises |\n| `x ** n` | Nonnegative exponent; `0 ** 0` is one |\n| `x & y`, `x | y`, `x ^ y`, `~x` | Infinite-width two's complement |\n| `x << n`, `x >> n` | Nonnegative count; `>>` rounds toward negative infinity |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | Exact comparison returning `Bool` |\n| `-x`, `abs(x)`, `Bool(x)` | Negation, magnitude, and false only for zero |\n\nAll eleven compound forms (`+=` through `**=`) leave the destination unchanged\nwhen they raise. Arithmetic with a native integer or an integer literal is exact\nin either order; with a `Rational` it returns `Rational`, and with a `Float` or\nnative float it returns `Float`. `Integer` is `Hashable`: equal values hash\nequally whatever their construction, so it works as a `Dict` or `Set` key.\n\nLimitations:\n    A typed native integer cannot be the left operand of a comparison\n    (`native < x` does not compile); write `x > native` or `Integer(native) < x`.\n    An Integer destination cannot change family in place: `x /= y` does not\n    compile. Very large powers and shifts can raise checked size errors.",
+   "description": "Arithmetic grows the value instead of wrapping, and a copy keeps its value\nwhen the original changes. Values that fit 64 bits are stored inline; larger\nones share immutable words, so copies are cheap.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y` | Exact |\n| `x / y` | Exact `Rational`, even when integral; a zero divisor raises |\n| `x // y`, `x % y` | Floor division and its remainder; a zero divisor raises |\n| `x ** n` | Nonnegative exponent; `0 ** 0` is one |\n| `x & y`, `x | y`, `x ^ y`, `~x` | Infinite-width two's complement |\n| `x << n`, `x >> n` | Nonnegative count; `>>` rounds toward negative infinity |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | Exact comparison returning `Bool` |\n| `-x`, `abs(x)`, `Bool(x)` | Negation, magnitude, and false only for zero |\n\nAll eleven compound forms (`+=` through `**=`) leave the destination unchanged\nwhen they raise. Arithmetic with a native integer or an integer literal is exact\nin either order; with a `Rational` it returns `Rational`, and with a `Float` or\nnative float it returns `Float`. `Integer` is `Hashable`: equal values hash\nequally whatever their construction, so it works as a `Dict` or `Set` key.\n\nLimitations:\n    A typed native integer cannot be the left operand of a comparison\n    (`native < x` does not compile); write `x > native` or `Integer(native) < x`.\n    An Integer destination cannot change family in place: `x /= y` does not\n    compile. Very large powers and shifts can raise checked size errors.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer\n\nvar big = Integer(2) ** 100\nprint(big)                 # => 1267650600228229401496703205376\nprint(Integer(7) / 3)      # => 7/3\nprint(Integer(7) // 3)     # => 2\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -39808,7 +39808,7 @@
         "variadic": false
        }
       ],
-      "description": "",
+      "description": "Examples:\n```mojo\nfrom apn_mojo import Integer\n\nprint(Integer.parse(\"0xff\", base=0))                    # => 255\nprint(Integer.parse(\"1_000_000\", allow_underscores=True))  # => 1000000\n```",
       "error": "Error",
       "parameters": [],
       "raises": true,
@@ -39872,7 +39872,7 @@
         "variadic": false
        }
       ],
-      "description": "Zero gives no bytes. The sign is not included: `sign()` gives it, and\n`Integer.from_bytes(x.to_bytes(), negative=x.sign() < 0)` is `x`. The\nbytes are read directly from the magnitude, in time linear in its\nlength.",
+      "description": "Zero gives no bytes. The sign is not included: `sign()` gives it, and\n`Integer.from_bytes(x.to_bytes(), negative=x.sign() < 0)` is `x`. The\nbytes are read directly from the magnitude, in time linear in its\nlength.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer\n\nvar raw = Integer(258).to_bytes(big_endian=True)\nprint(Integer.from_bytes(raw, big_endian=True))  # => 258\n```",
       "error": "",
       "parameters": [],
       "raises": false,
@@ -39965,7 +39965,7 @@
         "variadic": false
        }
       ],
-      "description": "",
+      "description": "Examples:\n```mojo\nfrom apn_mojo import Integer\n\nprint(Integer(255).to_string(16, prefix=True))  # => 0xff\n```",
       "error": "Error",
       "parameters": [],
       "raises": true,
@@ -40021,7 +40021,7 @@
   },
   "integer.TrialDivision": {
    "aliases": [],
-   "description": "`trial_division` returns it. Copies share one immutable list of factors.",
+   "description": "`trial_division` returns it. Copies share one immutable list of factors.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, trial_division\n\nvar td = trial_division(Integer(360), Integer(4))\nprint(td.cofactor())  # => 5\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -40251,7 +40251,7 @@
        "variadic": false
       }
      ],
-     "description": "As in scipy, the result is 0 when `k > N`, `N < 0` or `k < 0`.",
+     "description": "As in scipy, the result is 0 when `k > N`, `N < 0` or `k < 0`.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, integer\n\nprint(integer.comb(Integer(10), Integer(3)))  # => 120\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40288,7 +40288,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, div_exact\n\nprint(div_exact(Integer(42), Integer(7)))  # => 6\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40325,7 +40325,7 @@
        "variadic": false
       }
      ],
-     "description": "The quotient is chosen so that `0 <= r < abs(b)`.",
+     "description": "The quotient is chosen so that `0 <= r < abs(b)`.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, div_rem_euclid\n\nvar qr = div_rem_euclid(Integer(-7), Integer(-3))\nprint(qr[0], qr[1])  # => 3 2\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40362,7 +40362,7 @@
        "variadic": false
       }
      ],
-     "description": "The quotient rounds toward negative infinity, so the remainder is zero or has\nthe divisor's sign; this is the rule of `//` and `%`.",
+     "description": "The quotient rounds toward negative infinity, so the remainder is zero or has\nthe divisor's sign; this is the rule of `//` and `%`.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, div_rem_floor\n\nvar qr = div_rem_floor(Integer(-7), Integer(3))\nprint(qr[0], qr[1])  # => -3 2\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40399,7 +40399,7 @@
        "variadic": false
       }
      ],
-     "description": "The quotient rounds toward zero, so the remainder is zero or has the\ndividend's sign.",
+     "description": "The quotient rounds toward zero, so the remainder is zero or has the\ndividend's sign.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, div_rem_trunc\n\nvar qr = div_rem_trunc(Integer(-7), Integer(3))\nprint(qr[0], qr[1])  # => -2 -1\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40473,7 +40473,7 @@
        "variadic": false
       }
      ],
-     "description": "Trial division by the primes below `budget.trial_bound`, then\nperfect-power reduction, then Pollard-Brent rho on what remains. A part\nthe budget did not split is reported with `is_prime = False`, and the\nfactorization is then incomplete; composites are never reported as prime.\n`factor(2**64 + 1)` is `274177 * 67280421310721`.",
+     "description": "Trial division by the primes below `budget.trial_bound`, then\nperfect-power reduction, then Pollard-Brent rho on what remains. A part\nthe budget did not split is reported with `is_prime = False`, and the\nfactorization is then incomplete; composites are never reported as prime.\n`factor(2**64 + 1)` is `274177 * 67280421310721`.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, factor\n\nprint(factor(Integer(360)))             # => 2^3 * 3^2 * 5\nprint(factor(Integer(2) ** 64 + 1))     # => 274177 * 67280421310721\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40503,7 +40503,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, factorial\n\nprint(factorial(Integer(10)))  # => 3628800\nprint(factorial(Integer(0)))   # => 1\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40533,7 +40533,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, factorial2\n\nprint(factorial2(Integer(7)))  # => 105\nprint(factorial2(Integer(6)))  # => 48\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40600,7 +40600,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, gcd\n\nprint(gcd(Integer(48), Integer(18)))  # => 6\nprint(gcd(Integer(0), Integer(0)))    # => 0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40637,7 +40637,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, inverse_mod\n\nprint(inverse_mod(Integer(3), Integer(11)))  # => 4\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40674,7 +40674,7 @@
        "variadic": false
       }
      ],
-     "description": "`iroot(-1001, 3)` is `-10`: negative roots truncate toward zero, while\nnonnegative roots round down.",
+     "description": "`iroot(-1001, 3)` is `-10`: negative roots truncate toward zero, while\nnonnegative roots round down.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, iroot\n\nprint(iroot(Integer(28), Integer(3)))     # => 3\nprint(iroot(Integer(-1001), Integer(3)))  # => -10\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40711,7 +40711,7 @@
        "variadic": false
       }
      ],
-     "description": "`iroot_exact(-27, 3)` is -3; `iroot_exact(2, 2)` and `iroot_exact(-4, 2)`\nare None. Cheap tests reject most inputs before any root is taken: the\ntrailing zero bits must be a multiple of `n`, and residues modulo a few\nsmall numbers must be `n`-th power residues. Through `vmap` it gives the\nroots, 0 where there is none, and a Mask of where there is one.",
+     "description": "`iroot_exact(-27, 3)` is -3; `iroot_exact(2, 2)` and `iroot_exact(-4, 2)`\nare None. Cheap tests reject most inputs before any root is taken: the\ntrailing zero bits must be a multiple of `n`, and residues modulo a few\nsmall numbers must be `n`-th power residues. Through `vmap` it gives the\nroots, 0 where there is none, and a Mask of where there is one.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, iroot_exact\n\nprint(iroot_exact(Integer(-27), Integer(3)).value())  # => -3\nprint(Bool(iroot_exact(Integer(2), Integer(2))))      # => False\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40741,7 +40741,7 @@
        "variadic": false
       }
      ],
-     "description": "Below 2**64 the answer is proven: Miller-Rabin with the first twelve prime\nbases has no false positive below about 3.2 * 10**23 (Sorenson and Webster\n2017). Above, the test is Baillie-PSW: trial division by the primes below\n1000, a strong probable-prime test to base 2, a perfect-square check, and a\nstrong Lucas test with Selfridge's parameters. No composite is known to\npass it, but that is not a proof.",
+     "description": "Below 2**64 the answer is proven: Miller-Rabin with the first twelve prime\nbases has no false positive below about 3.2 * 10**23 (Sorenson and Webster\n2017). Above, the test is Baillie-PSW: trial division by the primes below\n1000, a strong probable-prime test to base 2, a perfect-square check, and a\nstrong Lucas test with Selfridge's parameters. No composite is known to\npass it, but that is not a proof.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, is_prime\n\nprint(is_prime(Integer(101)))  # => True\nprint(is_prime(Integer(91)))   # => False\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40771,7 +40771,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, isqrt\n\nprint(isqrt(Integer(26)))  # => 5\nprint(isqrt(Integer(25)))  # => 5\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40845,7 +40845,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, lcm\n\nprint(lcm(Integer(12), Integer(18)))  # => 36\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -40986,7 +40986,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Integer, next_prime\n\nprint(next_prime(Integer(100)))  # => 101\nprint(next_prime(Integer(-5)))   # => 2\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -41016,7 +41016,7 @@
        "variadic": false
       }
      ],
-     "description": "`perfect_power(1000)` is `(10, 3)` and `perfect_power(-512)` is `(-2, 9)`;\n`perfect_power(12)` is `(12, 1)`. The search tries each prime exponent up\nto the bit length of `x`, odd ones only for negative `x`, and continues on\nevery root it finds, which builds composite exponents.",
+     "description": "`perfect_power(1000)` is `(10, 3)` and `perfect_power(-512)` is `(-2, 9)`;\n`perfect_power(12)` is `(12, 1)`. The search tries each prime exponent up\nto the bit length of `x`, odd ones only for negative `x`, and continues on\nevery root it finds, which builds composite exponents.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, perfect_power\n\nvar pp = perfect_power(Integer(1000))\nprint(pp[0], pp[1])  # => 10 3\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -41060,7 +41060,7 @@
        "variadic": false
       }
      ],
-     "description": "A negative exponent first takes the modular inverse of `base`. Not constant\ntime: do not use it on secret operands.",
+     "description": "A negative exponent first takes the modular inverse of `base`. Not constant\ntime: do not use it on secret operands.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, pow_mod\n\nprint(pow_mod(Integer(2), Integer(10), Integer(1000)))  # => 24\nprint(pow_mod(Integer(3), Integer(-1), Integer(11)))    # => 4\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -41090,7 +41090,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import primes_below\n\nvar ps = primes_below(20)\nprint(len(ps), ps[0], ps[len(ps) - 1])  # => 8 2 19\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -41157,7 +41157,7 @@
        "variadic": false
       }
      ],
-     "description": "`remove_factor(-72, 2)` is `(-9, 3)`, since -72 is -9 * 2**3. The search\ndivides by p, p**2, p**4, ... and then back down through the same powers,\nso a multiplicity k costs about 2 log2(k) divisions rather than k. Factors\nof 2 are counted from trailing zero bits instead.",
+     "description": "`remove_factor(-72, 2)` is `(-9, 3)`, since -72 is -9 * 2**3. The search\ndivides by p, p**2, p**4, ... and then back down through the same powers,\nso a multiplicity k costs about 2 log2(k) divisions rather than k. Factors\nof 2 are counted from trailing zero bits instead.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, remove_factor\n\nvar res = remove_factor(Integer(-72), Integer(2))\nprint(res[0], res[1])  # => -9 3\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -41291,7 +41291,7 @@
        "variadic": false
       }
      ],
-     "description": "`trial_division(360, 4)` finds 2**3 and 3**2 and leaves 5. The candidates\nare 2, 3, 5 and the numbers coprime to 30; a composite candidate never\ndivides, because its prime factors were divided out before it. The search\nstops once a candidate's square exceeds what remains, which is then 1 or a\nprime, and that prime counts as a factor when it is below `bound`. A\nbatch cannot hold its result, so apply it to one value at a time rather\nthan through `vmap`.",
+     "description": "`trial_division(360, 4)` finds 2**3 and 3**2 and leaves 5. The candidates\nare 2, 3, 5 and the numbers coprime to 30; a composite candidate never\ndivides, because its prime factors were divided out before it. The search\nstops once a candidate's square exceeds what remains, which is then 1 or a\nprime, and that prime counts as a factor when it is below `bound`. A\nbatch cannot hold its result, so apply it to one value at a time rather\nthan through `vmap`.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, trial_division\n\nvar td = trial_division(Integer(360), Integer(4))\nprint(td)  # => TrialDivision(factors=[(2, 3), (3, 2)], cofactor=5)\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -41339,7 +41339,7 @@
   },
   "rational.Rational": {
    "aliases": [],
-   "description": "Zero is `0/1`, and every result is canonical, so there is nothing to\nnormalize. `Rational(8, -12)` is `-2/3`, and `Rational(\"1.25e-3\")` is exactly\n`1/800`: text never passes through floating point.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y`, `x / y` | Exact; division by zero raises |\n| `x ** n` | Signed integral exponent; a negative power takes the reciprocal |\n| `-x`, `abs(x)` | Exact |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | Exact comparison returning `Bool` |\n| `Bool(x)` | False only for zero |\n\nInteger, native integral and literal operands mix exactly in either order;\nFloat operands give `Float`. `+=`, `-=`, `*=`, `/=` and `**=` leave the\ndestination unchanged when they raise. Equal values hash equally, and an\nintegral Rational hashes like the corresponding Integer.\n\nLimitations:\n    A native integer cannot be the left operand of a comparison; write\n    `value > native` or `Rational(native) < value`. Ordered comparisons can\n    raise checked size errors, so `Rational` is not `Comparable`.",
+   "description": "Zero is `0/1`, and every result is canonical, so there is nothing to\nnormalize. `Rational(8, -12)` is `-2/3`, and `Rational(\"1.25e-3\")` is exactly\n`1/800`: text never passes through floating point.\n\n| Operation | Contract |\n|---|---|\n| `x + y`, `x - y`, `x * y`, `x / y` | Exact; division by zero raises |\n| `x ** n` | Signed integral exponent; a negative power takes the reciprocal |\n| `-x`, `abs(x)` | Exact |\n| `==`, `!=`, `<`, `<=`, `>`, `>=` | Exact comparison returning `Bool` |\n| `Bool(x)` | False only for zero |\n\nInteger, native integral and literal operands mix exactly in either order;\nFloat operands give `Float`. `+=`, `-=`, `*=`, `/=` and `**=` leave the\ndestination unchanged when they raise. Equal values hash equally, and an\nintegral Rational hashes like the corresponding Integer.\n\nLimitations:\n    A native integer cannot be the left operand of a comparison; write\n    `value > native` or `Rational(native) < value`. Ordered comparisons can\n    raise checked size errors, so `Rational` is not `Comparable`.\n\nExamples:\n```mojo\nfrom apn_mojo import Rational\n\nvar tenth = Rational(\"0.1\")\nprint(tenth)                      # => 1/10\nprint(tenth + Rational(2, 5))     # => 1/2\n```",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -42099,7 +42099,7 @@
        "variadic": false
       }
      ],
-     "description": "It is the largest fraction of which both are integer multiples:\n`gcd(1/2, 1/3)` is 1/6 and `gcd(4/9, 2/5)` is 2/45. In lowest terms it is\n`gcd(numerators) / lcm(denominators)`, already reduced.",
+     "description": "It is the largest fraction of which both are integer multiples:\n`gcd(1/2, 1/3)` is 1/6 and `gcd(4/9, 2/5)` is 2/45. In lowest terms it is\n`gcd(numerators) / lcm(denominators)`, already reduced.\n\nExamples:\n```mojo\nfrom apn_mojo import Rational, rational\n\nprint(rational.gcd(Rational(1, 2), Rational(1, 3)))  # => 1/6\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -42136,7 +42136,7 @@
        "variadic": false
       }
      ],
-     "description": "It is the smallest nonnegative fraction that is an integer multiple of\nboth: `lcm(1/2, 1/3)` is 1. In lowest terms it is\n`lcm(numerators) / gcd(denominators)`, already reduced.",
+     "description": "It is the smallest nonnegative fraction that is an integer multiple of\nboth: `lcm(1/2, 1/3)` is 1. In lowest terms it is\n`lcm(numerators) / gcd(denominators)`, already reduced.\n\nExamples:\n```mojo\nfrom apn_mojo import Rational, rational\n\nprint(rational.lcm(Rational(1, 2), Rational(1, 3)))  # => 1\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -42284,7 +42284,7 @@
        "variadic": false
       }
      ],
-     "description": "A negative exponent takes the exact reciprocal; every zero exponent, including\n`0 ** 0`, gives one. Integer and native bases widen exactly.",
+     "description": "A negative exponent takes the exact reciprocal; every zero exponent, including\n`0 ** 0`, gives one. Integer and native bases widen exactly.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, Rational, pow_rational\n\nprint(pow_rational(Rational(2, 3), Integer(-2)))  # => 9/4\nprint(pow_rational(Rational(2), Integer(-10)))    # => 1/1024\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -42351,7 +42351,7 @@
        "variadic": false
       }
      ],
-     "description": "`root_exact(9/4, 2)` is 3/2 and `root_exact(-27/8, 3)` is -3/2;\n`root_exact(2, 2)` is None. A fraction in lowest terms is a perfect power\nexactly when its numerator and denominator are. Through `vmap` it gives\nthe roots, 0 where there is none, and a Mask of where there is one.",
+     "description": "`root_exact(9/4, 2)` is 3/2 and `root_exact(-27/8, 3)` is -3/2;\n`root_exact(2, 2)` is None. A fraction in lowest terms is a perfect power\nexactly when its numerator and denominator are. Through `vmap` it gives\nthe roots, 0 where there is none, and a Mask of where there is one.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, Rational, root_exact\n\nprint(root_exact(Rational(9, 4), Integer(2)).value())  # => 3/2\nprint(Bool(root_exact(Rational(2), Integer(2))))       # => False\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,

@@ -38,6 +38,14 @@ struct ComplexBall(ImplicitlyCopyable, Writable, _BatchElement):
     Limitations:
         A complex ball has no signed zero and no comparison operators; there
         is no implicit conversion into it.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, ComplexBall, Rational, complex_ball
+
+        var rect = ComplexBall(Ball(3, Rational(1, 8)), Ball(4, Rational(1, 8)))
+        print(complex_ball.abs(rect).certainly_gt(Ball(4)))  # => True
+        ```
     """
 
     var _real: Ball

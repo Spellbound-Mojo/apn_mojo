@@ -72,6 +72,15 @@ struct Rational(
         A native integer cannot be the left operand of a comparison; write
         `value > native` or `Rational(native) < value`. Ordered comparisons can
         raise checked size errors, so `Rational` is not `Comparable`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Rational
+
+        var tenth = Rational("0.1")
+        print(tenth)                      # => 1/10
+        print(tenth + Rational(2, 5))     # => 1/2
+        ```
     """
 
     var _numerator: Integer
@@ -977,6 +986,14 @@ def pow_rational(base: Rational, exponent: Integer) raises -> Rational:
 
     Raises:
         When `base` is zero and `exponent` negative.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, Rational, pow_rational
+
+        print(pow_rational(Rational(2, 3), Integer(-2)))  # => 9/4
+        print(pow_rational(Rational(2), Integer(-10)))    # => 1/1024
+        ```
     """
     return base**exponent
 

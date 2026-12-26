@@ -24,6 +24,14 @@ def iroot_exact(x: Integer, n: Integer) raises -> Optional[Integer]:
 
     Raises:
         When `n` is not positive.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, iroot_exact
+
+        print(iroot_exact(Integer(-27), Integer(3)).value())  # => -3
+        print(Bool(iroot_exact(Integer(2), Integer(2))))      # => False
+        ```
     """
     if n <= 0:
         raise Error("Cannot compute iroot_exact: use a positive integer degree n.")
@@ -75,6 +83,14 @@ def perfect_power(x: Integer) raises -> Tuple[Integer, Integer]:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, perfect_power
+
+        var pp = perfect_power(Integer(1000))
+        print(pp[0], pp[1])  # => 10 3
+        ```
     """
     var magnitude = abs(x)
     if magnitude <= 1:

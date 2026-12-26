@@ -1,5 +1,8 @@
 (() => {
   let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  try { const saved = localStorage.getItem('fp-mojo-theme'); if (saved) dark = saved === 'dark'; } catch (_) {}
+  try {
+    const saved = localStorage.getItem('apn-mojo-theme') || localStorage.getItem('fp-mojo-theme');
+    if (saved) dark = saved === 'dark';
+  } catch (_) {}
   document.documentElement.className = dark ? 'dark' : 'light';
 })();

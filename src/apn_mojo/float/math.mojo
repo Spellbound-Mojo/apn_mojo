@@ -155,6 +155,14 @@ def sqrt(
 
     Raises:
         When a trapped condition occurs, or exact operands are given without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat(64))
+        print(float.sqrt(Float(9, context=ctx)))  # => 3.0
+        ```
     """
     return Float(_rounded=_sqrt_float(value, context))
 
@@ -202,6 +210,14 @@ def ldexp(
 
     Raises:
         When a trapped condition occurs, or exact operands are given without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat(64))
+        print(float.ldexp(Float("1.5", context=ctx), 3))  # => 12.0
+        ```
     """
     return Float(_rounded=_scale_float(value, exponent, context))
 
@@ -230,6 +246,14 @@ def fma(
 
     Raises:
         When a trapped condition occurs, or exact operands are given without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, fma
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(fma(3, 4, 5, context=ctx))  # => 17.0
+        ```
     """
     return Float(_rounded=_fma_float(a, b, c, context))
 

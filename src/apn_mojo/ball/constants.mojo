@@ -36,6 +36,15 @@ def pi_ball(precision: Int = 128) raises -> Ball:
 
     Raises:
         When the precision is invalid.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Rational, ball
+
+        var b = ball.pi_ball(64)
+        print(ball.contains(b, Rational(314159, 100000)))  # => False
+        print(b.precision())                               # => 65
+        ```
     """
     return _canonical_constant(_PI, precision)
 
@@ -51,6 +60,14 @@ def euler_e_ball(precision: Int = 128) raises -> Ball:
 
     Raises:
         When the precision is invalid.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ball
+
+        var b = ball.euler_e_ball(64)
+        print(b.certainly_gt(2), b.certainly_lt(3))  # => True True
+        ```
     """
     return _canonical_constant(_EULER_E, precision)
 
@@ -67,6 +84,14 @@ def ln2_ball(precision: Int = 128) raises -> Ball:
 
     Raises:
         When the precision is invalid.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ball
+
+        var b = ball.ln2_ball(64)
+        print(b.certainly_positive(), b.certainly_lt(1))  # => True True
+        ```
     """
     return _canonical_constant(_LN2, precision)
 

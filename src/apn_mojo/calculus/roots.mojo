@@ -9,7 +9,19 @@ from ._evaluation import _Evaluator, _Work, _narrow_enough
 
 
 enum RootEvidence:
-    """What the solver proved about the original interval."""
+    """What the solver proved about the original interval.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, calculus
+
+        def f(x: Ball, *, context: BallContext) raises -> Ball:
+            return x * x - 2
+
+        var res = calculus.bracket_root[f](1, 2, width_bits=12, max_evaluations=64)
+        print(res.evidence() == calculus.RootEvidence.bracket)  # => True
+        ```
+    """
 
     case point
     """The function is exactly zero at the returned coordinate."""
@@ -22,7 +34,19 @@ enum RootEvidence:
 
 
 enum RootStop:
-    """Why the root search stopped."""
+    """Why the root search stopped.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, calculus
+
+        def f(x: Ball, *, context: BallContext) raises -> Ball:
+            return x * x - 2
+
+        var res = calculus.bracket_root[f](1, 2, width_bits=12, max_evaluations=64)
+        print(res.stop() == calculus.RootStop.goal_met)  # => True
+        ```
+    """
 
     case goal_met
     """An exact root or a bracket within the requested width was found."""
@@ -44,6 +68,18 @@ struct RootResult(ImplicitlyCopyable):
     Check `evidence()` before using `bounds()`. A search can establish
     existence before it meets the width goal. Only `unique_on_input()`
     certifies that the original interval contains exactly one root.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, calculus
+
+        def f(x: Ball, *, context: BallContext) raises -> Ball:
+            return x * x - 2
+
+        var res = calculus.bracket_root[f](1, 2, width_bits=8, max_evaluations=64)
+        var pair = res.bounds().value()
+        print(pair[0] <= pair[1], res.stop() == calculus.RootStop.goal_met)  # => True True
+        ```
     """
 
     var _bounds: Optional[Tuple[Rational, Rational]]
@@ -372,6 +408,18 @@ def bracket_root[f: _Evaluator](
     Raises:
         For invalid endpoints, goals or budgets, checked arithmetic failures
         or errors raised by the callback.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, calculus
+
+        def f(x: Ball, *, context: BallContext) raises -> Ball:
+            return x * x - 2
+
+        var res = calculus.bracket_root[f](1, 2, width_bits=12, max_evaluations=64)
+        var pair = res.bounds().value()
+        print(pair[0], pair[1])  # => 181/128 5793/4096
+        ```
     """
     var work = _Work(width_bits, max_evaluations, context)
     return _search[f, f, False](a, b, width_bits, work, False)

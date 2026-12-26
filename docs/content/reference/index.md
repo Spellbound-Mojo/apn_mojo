@@ -1,8 +1,36 @@
 # API reference
 
 Look up any type, method, or function in APN Mojo here. Each package page puts
-the practical summary, operators, and runnable examples first, followed by its
-core types and task-grouped function tables.
+its quick lookup and key rules first, followed by core types, key functions, and
+expandable task-grouped tables with inline Mojo examples straight from the
+source docstrings.
+
+## Find any symbol
+
+<div id="api-finder" class="api-finder">
+  <input id="api-finder-query" type="search" placeholder="Jump to any type, method, or function (e.g. lambertw, reshape, factor, bracket_root, to_json)…" aria-label="Find any API symbol" autocomplete="off">
+  <div class="api-finder-chips" role="group" aria-label="Filter by package">
+    <button type="button" class="api-chip active" data-pkg-filter="all">all</button>
+    <button type="button" class="api-chip" data-pkg-filter="apn_mojo">apn_mojo</button>
+    <button type="button" class="api-chip" data-pkg-filter="integer">integer</button>
+    <button type="button" class="api-chip" data-pkg-filter="rational">rational</button>
+    <button type="button" class="api-chip" data-pkg-filter="float">float</button>
+    <button type="button" class="api-chip" data-pkg-filter="complex">complex</button>
+    <button type="button" class="api-chip" data-pkg-filter="exact_complex">exact_complex</button>
+    <button type="button" class="api-chip" data-pkg-filter="ball">ball</button>
+    <button type="button" class="api-chip" data-pkg-filter="complex_ball">complex_ball</button>
+    <button type="button" class="api-chip" data-pkg-filter="calculus">calculus</button>
+    <button type="button" class="api-chip" data-pkg-filter="batch">batch</button>
+    <button type="button" class="api-chip" data-pkg-filter="common">common</button>
+  </div>
+  <div id="api-finder-status" aria-live="polite">Loading symbol index…</div>
+  <div id="api-finder-results" class="api-finder-results"></div>
+</div>
+
+On any package reference page, use the filter box at the start of the symbol
+reference to narrow types, methods, and functions in place, and click any
+function or method row to expand its full arguments, return contract, and usage
+example.
 
 ## Packages at a glance
 
@@ -60,7 +88,8 @@ Other signature conventions:
 - **`context=...`** means you can pass a context for a supported numeric
   family. Omit the keyword to use the default behavior. For example,
   `lambertw(x, k=-1)` selects the lower real branch without changing precision.
-- **`*(+N overloads)*`** in a method table means the method accepts multiple input forms; expand the collapsed **All overloaded signatures** drawer beneath the type to see every variant.
+- **`(+N overloads)`** in a method row means the method accepts multiple input forms; click the row to expand its full arguments, usage example, and additional signatures.
+- **`example`** marks symbols whose source docstring includes a runnable Mojo example snippet.
 
 ## Guarantees across the library
 

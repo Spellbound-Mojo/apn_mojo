@@ -35,6 +35,13 @@ def exp(value: Complex, *, context: _ComplexContextArgument = _ComplexContextArg
 
     Raises:
         On a trapped condition in either part, or past the budget.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex, complex
+
+        print(complex.exp(Complex(0, 0)))  # => Complex(1.0, 0.0)
+        ```
     """
     var parts = _complex_function(_EXP, value, context)
     return Complex(_real=Float(_rounded=parts[0]), _imag=Float(_rounded=parts[1]))
@@ -55,6 +62,13 @@ def log(value: Complex, *, context: _ComplexContextArgument = _ComplexContextArg
 
     Raises:
         On a trapped condition in either part, or past the budget.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex, complex
+
+        print(complex.log(Complex(1, 0)))  # => Complex(0.0, 0.0)
+        ```
     """
     var parts = _complex_function(_LOG, value, context)
     return Complex(_real=Float(_rounded=parts[0]), _imag=Float(_rounded=parts[1]))
@@ -319,6 +333,13 @@ def pow(base: Complex, exponent: Complex, *, context: _ComplexContextArgument = 
 
     Raises:
         On a trapped condition in either part, or past the budget.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex, complex
+
+        print(complex.pow(Complex(-4, 0), Complex("0.25")))  # => Complex(1.0, 1.0)
+        ```
     """
     var parts = _complex_pow(base, exponent, context)
     return Complex(_real=Float(_rounded=parts[0]), _imag=Float(_rounded=parts[1]))
@@ -338,5 +359,13 @@ def angle(value: Complex, *, context: Optional[ArithmeticContext] = None) raises
 
     Raises:
         On a trapped condition, or past the budget.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Complex, FloatFormat, angle
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(angle(Complex(0, 1), context=ctx).to_string(digits=8))  # => 1.5707963
+        ```
     """
     return Float(_rounded=_atan2_rounded(value._imag, value._real, context))

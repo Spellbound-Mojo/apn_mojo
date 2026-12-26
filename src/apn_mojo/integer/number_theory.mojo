@@ -32,6 +32,14 @@ def gcd(a: Integer, b: Integer) raises -> Integer:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, gcd
+
+        print(gcd(Integer(48), Integer(18)))  # => 6
+        print(gcd(Integer(0), Integer(0)))    # => 0
+        ```
     """
     return a._gcd(b)
 
@@ -48,6 +56,13 @@ def lcm(a: Integer, b: Integer) raises -> Integer:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, lcm
+
+        print(lcm(Integer(12), Integer(18)))  # => 36
+        ```
     """
     if a._word_count() == 0 or b._word_count() == 0:
         return Integer(0)
@@ -65,6 +80,14 @@ def isqrt(a: Integer) raises -> Integer:
 
     Raises:
         When `a` is negative.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, isqrt
+
+        print(isqrt(Integer(26)))  # => 5
+        print(isqrt(Integer(25)))  # => 5
+        ```
     """
     if a._negative():
         _sqrt_domain()
@@ -93,6 +116,14 @@ def remove_factor(n: Integer, p: Integer) raises -> Tuple[Integer, Integer]:
 
     Raises:
         When `p` is below 2, or `n` is zero, which every power divides.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, remove_factor
+
+        var res = remove_factor(Integer(-72), Integer(2))
+        print(res[0], res[1])  # => -9 3
+        ```
     """
     if p < 2:
         raise Error("Cannot remove a factor below 2; use a factor p of at least 2.")
@@ -137,6 +168,14 @@ struct TrialDivision(ImplicitlyCopyable, Writable):
     """The prime factors of an integer below a bound, and what remains.
 
     `trial_division` returns it. Copies share one immutable list of factors.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, trial_division
+
+        var td = trial_division(Integer(360), Integer(4))
+        print(td.cofactor())  # => 5
+        ```
     """
 
     var _factors: ArcPointer[List[Tuple[Integer, Integer]]]
@@ -194,6 +233,14 @@ def trial_division(n: Integer, bound: Integer) raises -> TrialDivision:
 
     Raises:
         When `n` is zero, which every prime divides.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, trial_division
+
+        var td = trial_division(Integer(360), Integer(4))
+        print(td)  # => TrialDivision(factors=[(2, 3), (3, 2)], cofactor=5)
+        ```
     """
     if not n:
         raise Error(

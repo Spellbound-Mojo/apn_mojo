@@ -33,6 +33,14 @@ def gamma(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None)
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.gamma(5, context=ctx))  # => 24.0
+        ```
     """
     return Float(_rounded=_special_rounded(_GAMMA, value, context))
 
@@ -55,6 +63,14 @@ def gammaln(value: _FloatArgument, *, context: Optional[ArithmeticContext] = Non
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.gammaln(1, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_special_rounded(_LOG_GAMMA, value, context))
 
@@ -95,6 +111,14 @@ def erf(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) r
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.erf(0, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_special_rounded(_ERF, value, context))
 
@@ -115,6 +139,14 @@ def erfc(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) 
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.erfc(0, context=ctx))  # => 1.0
+        ```
     """
     return Float(_rounded=_special_rounded(_ERFC, value, context))
 
@@ -251,6 +283,15 @@ def lambertw(value: _FloatArgument, *, k: Int = 0, context: Optional[ArithmeticC
     Raises:
         For another branch, on a trapped condition, past the budget, or for
         exact operands without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.lambertw(0, context=ctx))               # => 0.0
+        print(float.lambertw(float.euler_e(context=ctx)))   # => 1.0
+        ```
     """
     return Float(_rounded=_special_rounded(_LAMBERT_W, value, context, k))
 
@@ -272,6 +313,14 @@ def ndtr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) 
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.ndtr(0, context=ctx))  # => 0.5
+        ```
     """
     return Float(_rounded=_special_rounded(_NDTR, value, context))
 
@@ -320,6 +369,14 @@ def beta(a: _FloatArgument, b: _FloatArgument, *, context: Optional[ArithmeticCo
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.beta(2, 3, context=ctx).to_string(digits=6))  # => 0.0833333
+        ```
     """
     return Float(_rounded=_ratio_rounded(_BETA, a, b, context))
 
@@ -369,6 +426,14 @@ def poch(z: _FloatArgument, m: _FloatArgument, *, context: Optional[ArithmeticCo
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.poch(3, 4, context=ctx))  # => 360.0
+        ```
     """
     return Float(_rounded=_ratio_rounded(_POCH, z, m, context))
 
@@ -391,6 +456,14 @@ def erfinv(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.erfinv(0, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_special_rounded(_ERFINV, value, context))
 
@@ -413,6 +486,14 @@ def ndtri(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None)
     Raises:
         On a trapped condition, past the budget, or for exact operands without
         a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, Rational, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.ndtri(Rational(1, 2), context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_special_rounded(_NDTRI, value, context))
 
@@ -439,6 +520,14 @@ def zeta(x: _FloatArgument, q: _FloatArgument, *, context: Optional[ArithmeticCo
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.zeta(2, 1, context=ctx).to_string(digits=7))  # => 1.644934
+        ```
     """
     return Float(_rounded=_zeta_rounded(x, q, context))
 
@@ -462,6 +551,14 @@ def polygamma(n: Integer, x: _FloatArgument, *, context: Optional[ArithmeticCont
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, Integer, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.polygamma(Integer(1), 1, context=ctx).to_string(digits=7))  # => 1.644934
+        ```
     """
     return Float(_rounded=_polygamma_rounded(n, x, context))
 
@@ -491,6 +588,14 @@ def hyp1f1(a: _FloatArgument, b: _FloatArgument, x: _FloatArgument, *, context: 
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.hyp1f1(1, 1, 0, context=ctx))  # => 1.0
+        ```
     """
     return Float(_rounded=_hyp1f1_rounded(a, b, x, context))
 
@@ -516,6 +621,14 @@ def gammainc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[Arithmet
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.gammainc(1, 0, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_gammainc_rounded(a, x, False, context))
 
@@ -541,6 +654,14 @@ def gammaincc(a: _FloatArgument, x: _FloatArgument, *, context: Optional[Arithme
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.gammaincc(1, 0, context=ctx))  # => 1.0
+        ```
     """
     return Float(_rounded=_gammainc_rounded(a, x, True, context))
 
@@ -573,6 +694,14 @@ def hyp2f1(a: _FloatArgument, b: _FloatArgument, c: _FloatArgument, x: _FloatArg
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, Rational, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.hyp2f1(1, 1, 2, Rational(1, 2), context=ctx).to_string(digits=7))  # => 1.386294
+        ```
     """
     return Float(_rounded=_hyp2f1_rounded(a, b, c, x, context))
 
@@ -599,6 +728,14 @@ def betainc(a: _FloatArgument, b: _FloatArgument, x: _FloatArgument, *, context:
     Raises:
         On a trapped condition, past the budget, or for exact arguments
         without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, Rational, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.betainc(1, 1, Rational(1, 4), context=ctx))  # => 0.25
+        ```
     """
     return Float(_rounded=_betainc_rounded(a, b, x, context))
 

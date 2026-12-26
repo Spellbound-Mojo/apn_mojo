@@ -13,7 +13,19 @@ comptime _AnalyticBound = def(ComplexBall, /, *, context: BallContext) raises th
 
 
 enum IntegralStop:
-    """Why integration stopped."""
+    """Why integration stopped.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, calculus
+
+        def f(x: Ball, *, context: BallContext) raises -> Ball:
+            return x * x
+
+        var res = calculus.integrate[f](0, 1, abs_bits=8, max_evaluations=256)
+        print(res.stop() == calculus.IntegralStop.goal_met)  # => True
+        ```
+    """
 
     case goal_met
     """The complete enclosure meets the requested absolute radius."""
@@ -33,6 +45,17 @@ struct IntegralResult(ImplicitlyCopyable):
 
     A finite enclosure remains valid after a budget limit. Check `stop()`
     before relying on the requested accuracy.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, Rational, ball, calculus
+
+        def f(x: Ball, *, context: BallContext) raises -> Ball:
+            return x * x
+
+        var res = calculus.integrate[f](0, 1, abs_bits=8, max_evaluations=256)
+        print(ball.contains(res.enclosure().value(), Rational(1, 3)))  # => True
+        ```
     """
 
     var _coverage: _Coverage
@@ -545,6 +568,17 @@ def integrate[f: _Evaluator](
     Raises:
         For invalid endpoints, breakpoints, goals or budgets, checked arithmetic failures
         or errors raised by the callback.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, Rational, ball, calculus
+
+        def f(x: Ball, *, context: BallContext) raises -> Ball:
+            return ball.exp(x, context=context)
+
+        var res = calculus.integrate[f, f](0, 1, abs_bits=30, max_evaluations=64)
+        print(res.stop() == calculus.IntegralStop.goal_met)  # => True
+        ```
     """
     var rule = _RealRule[f, f, False]()
     return _integrate(rule, a, b, abs_bits, max_evaluations, context, breakpoints)

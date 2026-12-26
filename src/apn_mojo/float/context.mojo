@@ -9,6 +9,15 @@ enum RoundingMode(Writable):
 
     The default is `nearest_even`. A tie between zero and the smallest
     positive value rounds to zero in that mode.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, RoundingMode, divide
+
+        var down = ArithmeticContext(format=FloatFormat(8), rounding=RoundingMode.toward_zero)
+        var up = ArithmeticContext(format=FloatFormat(8), rounding=RoundingMode.toward_positive)
+        print(divide(1, 3, context=down) < divide(1, 3, context=up))  # => True
+        ```
     """
 
     case nearest_even
@@ -47,6 +56,15 @@ struct FloatFormat(Equatable, ImplicitlyCopyable, Writable):
     A finite nonzero value in the format is `(-1)**s * m * 2**(e - p)` with `m` of
     exactly `p` bits and `emin <= e <= emax`; the smallest positive value is
     `2**(emin - 1)`. There are no subnormals. Making a format allocates nothing.
+
+    Examples:
+        ```mojo
+        from apn_mojo import FloatFormat
+
+        var f256 = FloatFormat(256)
+        var f64 = FloatFormat.binary64()
+        print(f256.precision(), f64.precision())  # => 256 53
+        ```
     """
 
     comptime MAX_PRECISION = _MAX_RESULT_BITS - 2
@@ -220,6 +238,18 @@ struct ArithmeticContext(ImplicitlyCopyable, Writable):
     A correctly rounded transcendental function such as `exp` works at a higher
     precision until its result is certain; `max_precision` bounds that working
     precision, and a function that would need more raises an error naming it.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, RoundingMode, divide
+
+        var ctx = ArithmeticContext(
+            format=FloatFormat(64),
+            rounding=RoundingMode.toward_zero,
+            trap_divide_by_zero=True,
+        )
+        print(divide(1, 4, context=ctx))  # => 0.25
+        ```
     """
 
     var _format: FloatFormat

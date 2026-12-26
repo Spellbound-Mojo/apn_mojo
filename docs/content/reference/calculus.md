@@ -85,7 +85,7 @@ Choose the rule based on what you know about the integrand.
 |---|---|---|
 | `integrate[f]` | The function is integrable on the closed interval. | Multiply the exact panel width by an enclosure of the function over the whole panel. |
 | `integrate[f, fourth]` | Each piece has four continuous derivatives, with one-sided derivatives at its endpoints. The second callback encloses the fourth derivative on every argument ball. | Apply Simpson's rule with a signed remainder. For full width `H`, subtract the fourth derivative enclosure times `H⁵/2880`. |
-| `integrate[f, analytic_bound=proof]` | The range rule applies. Each accepted proof certifies an analytic extension and bounds its modulus on the supplied rectangle. | Try Gauss–Legendre quadrature. Use the range rule as fallback. |
+| `integrate[f, analytic_bound=proof]` | The range rule applies. Each accepted proof certifies an analytic extension and bounds its modulus on the given rectangle. | Try Gauss–Legendre quadrature. Use the range rule as fallback. |
 | `integrate[f, fourth, analytic_bound=proof]` | Both the Simpson hypotheses and the analytic proof contract hold. | Try Gauss–Legendre quadrature with Simpson and range fallbacks. |
 
 The solver bisects uncovered panels first, then the panel with the
@@ -102,7 +102,7 @@ on the requested accuracy. A budget limit can leave a wider, valid
 endpoints of the leftmost gap. This can happen when an argument ball
 extends outside the domain, even for an integrable function.
 
-### Supply an analytic bound
+### Provide an analytic bound { #supply-an-analytic-bound }
 
 When you can cheaply bound a complex extension, Gauss–Legendre quadrature
 can reach high accuracy in a single panel. For the same exponential
@@ -133,7 +133,7 @@ This extra attempt sets aside one call to bound the function's range
 in case a node fails.
 An affordable first order can still use the full budget.
 
-If you supply a fourth derivative, the solver may evaluate it before
+If you pass a fourth derivative, the solver may evaluate it before
 trying the smaller order. A loose analytic bound can make even that
 order expensive. At modest accuracy, the solver can reuse the derivative
 bound for Simpson's rule and refine the result by subdivision.
@@ -167,7 +167,7 @@ derivatives are zero and the exact integral is 5/18.
 
 With an analytic bound, the solver uses the widths of the initial pieces
 to choose Gauss orders. A wide piece may use more of the error allowance.
-When you also supply a fourth derivative and the budget permits, the
+When you also pass a fourth derivative and the budget permits, the
 solver sets aside enough calls to try Simpson's rule on each remaining
 piece. Only the radius of the complete enclosure determines success.
 
@@ -200,7 +200,7 @@ your callback encloses the continuous extension on rounded inputs.
 
 - Use the same real function for every evaluation. Enclose
   **every** value on the argument ball, including any rounding beyond
-  the exact endpoints. Use the supplied `context` for ball arithmetic.
+  the exact endpoints. Use the given `context` for ball arithmetic.
 - Return `Ball.indeterminate()` if the argument leaves the domain.
   In a root search, a nonfinite range over an interval of positive width gives
   `domain_unresolved`. For equal endpoints the solver checks just that

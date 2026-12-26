@@ -34,6 +34,14 @@ def compare(a: Ball, b: Ball) raises -> BallOrder:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, Rational, compare
+
+        print(compare(Ball(2), Ball(5)))                             # => BallOrder.less
+        print(compare(Ball(3, Rational(1)), Ball(4, Rational(1))))   # => BallOrder.overlap
+        ```
     """
     return _order(a, b)
 
@@ -51,6 +59,14 @@ def contains(ball: Ball, value: _FloatArgument) raises -> Bool:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, Rational, ball
+
+        var b = Ball(3, Rational(1, 4))
+        print(ball.contains(b, Rational(13, 4)), ball.contains(b, 4))  # => True False
+        ```
     """
     if ball.is_indeterminate():
         return True
@@ -162,6 +178,14 @@ def hull(a: Ball, b: Ball, *, context: Optional[BallContext] = None) raises -> B
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, Rational, ball
+
+        var h = ball.hull(Ball(1, Rational(1, 4)), Ball(3, Rational(1, 4)))
+        print(h.lower_rational(), h.upper_rational())  # => 3/4 13/4
+        ```
     """
     var bits = _bits(a, b, context)
     if a.is_indeterminate() or b.is_indeterminate():
@@ -189,6 +213,14 @@ def intersection(a: Ball, b: Ball, *, context: Optional[BallContext] = None) rai
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, Rational, ball
+
+        var common = ball.intersection(Ball(2, Rational(1)), Ball(3, Rational(1))).value()
+        print(common.lower_rational(), common.upper_rational())  # => 2 3
+        ```
     """
     var bits = _bits(a, b, context)
     if a.is_indeterminate() or b.is_indeterminate():
@@ -258,6 +290,15 @@ def to_float_if_certain(ball: Ball, *, context: Optional[ArithmeticContext] = No
 
     Raises:
         On a trapped condition of the result.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Ball, BallContext, FloatFormat, ball, to_float_if_certain
+
+        var b = ball.sqrt(Ball(2), context=BallContext(128))
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(to_float_if_certain(b, context=ctx).value())  # => 1.4142135623730951
+        ```
     """
     var target = context.value() if context else ArithmeticContext(format=ball._midpoint.format())
     var rounded = _certify(ball, target)
@@ -287,6 +328,14 @@ def canonical(ball: Ball, precision: Int) raises -> Optional[Ball]:
 
     Raises:
         When the precision is invalid.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ball
+
+        var p64 = ball.canonical(ball.pi_ball(256), 64).value()
+        print(p64.same_representation(ball.pi_ball(64)))  # => True
+        ```
     """
     var format = FloatFormat(precision)
     var low = _certify(ball, ArithmeticContext(format=format, rounding=RoundingMode.toward_negative))
@@ -364,8 +413,8 @@ def simplest_rational_in(ball: Ball) raises -> Rational:
 
     A continued-fraction descent on the exact ends finds it; it is a loop over
     an explicit list of partial quotients, not a recursion.
-    `simplest_rational_in(Ball.from_interval("3.14059", "3.14259"))` is
-    201/64, Mathematica's `Rationalize[3.14159, 10^-3]`.
+    `simplest_rational_in(Ball.from_interval(Rational("3.14059"), Rational("3.14259")))`
+    is 201/64, Mathematica's `Rationalize[3.14159, 10^-3]`.
 
     Args:
         ball: A finite ball.
@@ -375,6 +424,14 @@ def simplest_rational_in(ball: Ball) raises -> Rational:
 
     Raises:
         Unless the ball is finite.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, Rational, ball
+
+        var b = Ball.from_interval(Rational("3.14059"), Rational("3.14259"))
+        print(ball.simplest_rational_in(b))  # => 201/64
+        ```
     """
     if not ball.is_finite():
         raise Error("Cannot find a rational in an unbounded or indeterminate ball; check is_finite() first.")

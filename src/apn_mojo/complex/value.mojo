@@ -75,12 +75,21 @@ struct Complex(
 
     Special values are decided by each operation as a whole, not by a chain of
     real operations.
-    Printing shows `Complex(real, imag)` with exact hexadecimal components, which
-    the text parser accepts.
+    Printing shows `Complex(real, imag)` with shortest decimal components, which
+    the text parser accepts; use `to_string(16)` for exact hexadecimal.
 
     Limitations:
         There is no ordering, no hashing and no implicit conversion to a native
         number. A native number cannot be the left operand of `==`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex
+
+        var z = Complex("3-4j")
+        print(z)                  # => Complex(3.0, -4.0)
+        print(z * Complex(1, 2))  # => Complex(11.0, 2.0)
+        ```
     """
 
     var _real: Float

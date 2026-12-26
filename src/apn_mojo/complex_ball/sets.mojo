@@ -114,6 +114,15 @@ def to_complex_if_certain(ball: ComplexBall, *, context: Optional[ComplexContext
 
     Raises:
         On a trapped condition of either part.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, BallContext, ComplexBall, ComplexContext, FloatFormat, complex_ball
+
+        var root = complex_ball.sqrt(ComplexBall(3, 4), context=BallContext(128))
+        var ctx = ComplexContext(ArithmeticContext(format=FloatFormat.binary64()))
+        print(complex_ball.to_complex_if_certain(root, context=ctx).value())  # => Complex(2.0, 1.0)
+        ```
     """
     var real_target = context.value().real() if context else ArithmeticContext(format=ball.real()._midpoint.format())
     var imag_target = context.value().imag() if context else ArithmeticContext(format=ball.imag()._midpoint.format())

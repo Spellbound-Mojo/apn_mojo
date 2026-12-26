@@ -1077,6 +1077,16 @@ def lift[
 
     Returns:
         The lifted function.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, integer, lift
+
+        var add_op = lift[integer.add](identity=Integer(0), associative=True)
+        var xs = Batch[Integer]([1, 2, 3, 4])
+        print(add_op.reduce(xs, axis=None))  # => 10
+        print(add_op.accumulate(xs))         # => [1, 3, 6, 10]
+        ```
     """
     comptime assert (_Numeric[_LiftElement[T]] and _Numeric[_LiftElement[U]] and (_Numeric[R] or R == Bool)) or (
         T == Bool and U == Bool and R == Bool
@@ -1121,6 +1131,16 @@ def lift[
 
     Returns:
         The lifted function.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, float, lift
+
+        var ctx = ArithmeticContext(format=FloatFormat(64))
+        var add_f = lift[float.add](identity=Float(0, context=ctx), associative=True)
+        var xs = Batch[Float]([Float("0.5", context=ctx), Float("1.5", context=ctx)])
+        print(add_f.reduce(xs, axis=None, context=ctx))  # => 2.0
+        ```
     """
     comptime assert _Numeric[_LiftElement[T]] and _Numeric[_LiftElement[U]] and (_Numeric[R] or R == Bool), (
         "lift takes apn_mojo numbers (Integer, Rational, Float, Complex or Ball) and"

@@ -31,6 +31,14 @@ def is_prime(n: Integer) raises -> Bool:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, is_prime
+
+        print(is_prime(Integer(101)))  # => True
+        print(is_prime(Integer(91)))   # => False
+        ```
     """
     if n < 2:
         return False

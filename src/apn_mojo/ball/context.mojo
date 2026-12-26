@@ -10,6 +10,15 @@ struct BallContext(ImplicitlyCopyable, Writable):
     midpoint precision among its Ball and Float operands; exact Integer and
     Rational operands contribute none, and a result of exact operands alone
     has 128 bits. Rounding modes and traps do not apply to balls.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallContext, ball
+
+        var bctx = BallContext(128)
+        var r = ball.sqrt(Ball(2), context=bctx)
+        print(r.precision(), ball.contains(r, r.midpoint()))  # => 128 True
+        ```
     """
 
     var _precision: Optional[Int]

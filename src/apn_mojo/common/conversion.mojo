@@ -44,6 +44,15 @@ struct ConversionLimits(ImplicitlyCopyable):
     Limitations:
         Limits bound one conversion only, not later arithmetic, retained values,
         memory use or time.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ConversionLimits, Integer
+
+        var limits = ConversionLimits(max_input_bytes=64, max_digits=20)
+        var n = Integer.parse("1234567890", limits=limits)
+        print(n)  # => 1234567890
+        ```
     """
 
     var _input: Int

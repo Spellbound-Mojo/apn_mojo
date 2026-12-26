@@ -97,6 +97,13 @@ def norm_sqr(value: ExactComplex) raises -> Rational:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ExactComplex, exact_complex
+
+        print(exact_complex.norm_sqr(ExactComplex(3, 4)))  # => 25
+        ```
     """
     return value.real() * value.real() + value.imag() * value.imag()
 
@@ -116,6 +123,13 @@ def pow_int(value: ExactComplex, exponent: Integer) raises -> ExactComplex:
 
     Raises:
         `division by zero` for a zero base and a negative exponent.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ExactComplex, Integer, exact_complex
+
+        print(exact_complex.pow_int(ExactComplex(1, 1), Integer(4)))  # => ExactComplex(-4, 0)
+        ```
     """
     var result = ExactComplex(Rational(1))
     var base = value
@@ -146,6 +160,14 @@ def sqrt_exact(value: ExactComplex) raises -> Optional[ExactComplex]:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ExactComplex, exact_complex
+
+        print(exact_complex.sqrt_exact(ExactComplex(3, 4)).value())  # => ExactComplex(2, 1)
+        print(Bool(exact_complex.sqrt_exact(ExactComplex(0, 1))))    # => False
+        ```
     """
     var x = value.real()
     var y = value.imag()

@@ -138,6 +138,13 @@ def sqrt(
 
     Raises:
         When a trapped condition occurs in either component.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex, complex
+
+        print(complex.sqrt(Complex(3, 4)))  # => Complex(2.0, 1.0)
+        ```
     """
     return value._sqrt(context)[0]
 
@@ -189,6 +196,13 @@ def abs(
 
     Raises:
         On a trapped condition.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex, complex
+
+        print(complex.abs(Complex(3, 4)))  # => 5.0
+        ```
     """
     return Float(_rounded=value._real_function(1, context))
 
@@ -207,6 +221,13 @@ def norm_sqr(
 
     Raises:
         On a trapped condition.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex, norm_sqr
+
+        print(norm_sqr(Complex(3, 4)))  # => 25.0
+        ```
     """
     return Float(_rounded=value._real_function(0, context))
 

@@ -204,6 +204,14 @@ def factorial(n: Integer) raises -> Integer:
 
     Raises:
         When `n` is negative or the result exceeds the addressable size.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, factorial
+
+        print(factorial(Integer(10)))  # => 3628800
+        print(factorial(Integer(0)))   # => 1
+        ```
     """
     if n._negative():
         raise Error("Cannot compute factorial: use a nonnegative integer n.")
@@ -226,6 +234,14 @@ def factorial2(n: Integer) raises -> Integer:
 
     Raises:
         When `n` is negative or the result exceeds the addressable size.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, factorial2
+
+        print(factorial2(Integer(7)))  # => 105
+        print(factorial2(Integer(6)))  # => 48
+        ```
     """
     if n._negative():
         raise Error(
@@ -253,6 +269,13 @@ def div_exact(a: Integer, b: Integer) raises -> Integer:
 
     Raises:
         When `b` is zero or the remainder is not zero.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, div_exact
+
+        print(div_exact(Integer(42), Integer(7)))  # => 6
+        ```
     """
     if not b:
         raise Error("Cannot compute div_exact: use a nonzero divisor.")
@@ -281,6 +304,13 @@ def comb(N: Integer, k: Integer) raises -> Integer:
 
     Raises:
         When the result exceeds the addressable size.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, integer
+
+        print(integer.comb(Integer(10), Integer(3)))  # => 120
+        ```
     """
     var upper = N
     if k._negative() or upper._negative() or k > upper:
@@ -314,6 +344,14 @@ def iroot(x: Integer, n: Integer) raises -> Integer:
 
     Raises:
         When `n` is not positive, or `x` is negative and `n` even.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, iroot
+
+        print(iroot(Integer(28), Integer(3)))     # => 3
+        print(iroot(Integer(-1001), Integer(3)))  # => -10
+        ```
     """
     if n._negative() or not n._word_count():
         raise Error("Cannot compute iroot: use a positive integer degree n.")
@@ -362,6 +400,13 @@ def inverse_mod(x: Integer, modulus: Integer) raises -> Integer:
 
     Raises:
         When the modulus is zero or `gcd(x, modulus) != 1`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, inverse_mod
+
+        print(inverse_mod(Integer(3), Integer(11)))  # => 4
+        ```
     """
     var m = _math_modulus(modulus, "inverse_mod")
     if m == 1:
@@ -404,6 +449,14 @@ def pow_mod(
     Raises:
         When the modulus is zero, or the exponent is negative and `base` has no
         inverse.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, pow_mod
+
+        print(pow_mod(Integer(2), Integer(10), Integer(1000)))  # => 24
+        print(pow_mod(Integer(3), Integer(-1), Integer(11)))    # => 4
+        ```
     """
     var m = _math_modulus(modulus, "pow_mod")
     if m == 1:

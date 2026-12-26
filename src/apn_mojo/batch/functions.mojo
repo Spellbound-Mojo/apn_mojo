@@ -833,6 +833,14 @@ def where[A: _MapArgument & ImplicitlyCopyable & Deinitable, B: _MapArgument & I
 
     Raises:
         When `a` or `b` does not broadcast to the mask's shape.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        var xs = Batch[Integer]([-2, 3, -1, 5])
+        print(batch.where(xs > 0, xs, Integer(0)))  # => [0, 3, 0, 5]
+        ```
     """
     comptime assert _Batched[A] or _Batched[B], "where needs a batch for a or b."
     comptime if _Batched[A] and _Batched[B]:

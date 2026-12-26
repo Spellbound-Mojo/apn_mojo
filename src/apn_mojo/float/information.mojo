@@ -23,6 +23,14 @@ def softplus(value: _FloatArgument, *, context: Optional[ArithmeticContext] = No
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.softplus(0, context=ctx).to_string(digits=7))  # => 0.6931472
+        ```
     """
     return Float(_rounded=_information_rounded(_SOFTPLUS, value, value, _call_context(value, context)))
 
@@ -41,6 +49,14 @@ def expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None)
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.expit(0, context=ctx))  # => 0.5
+        ```
     """
     return Float(_rounded=_information_rounded(_EXPIT, value, value, _call_context(value, context)))
 
@@ -60,6 +76,14 @@ def log_expit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = N
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.log_expit(100, context=ctx).to_string(digits=4))  # => -3.720e-44
+        ```
     """
     return Float(_rounded=_information_rounded(_LOG_EXPIT, value, value, _call_context(value, context)))
 
@@ -79,6 +103,14 @@ def logit(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None)
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, Rational, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.logit(Rational(1, 2), context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_information_rounded(_LOGIT, value, value, _call_context(value, context)))
 
@@ -97,6 +129,14 @@ def entr(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) 
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.entr(0, context=ctx), float.entr(1, context=ctx))  # => 0.0 0.0
+        ```
     """
     return Float(_rounded=_information_rounded(_ENTR, value, value, _call_context(value, context)))
 
@@ -117,6 +157,14 @@ def logaddexp(x: _FloatArgument, y: _FloatArgument, *, context: Optional[Arithme
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.logaddexp(0, 0, context=ctx).to_string(digits=7))  # => 0.6931472
+        ```
     """
     return Float(_rounded=_information_rounded(_LOGADDEXP, x, y, _call_context(x, y, context)))
 
@@ -137,6 +185,14 @@ def xlogy(x: _FloatArgument, y: _FloatArgument, *, context: Optional[ArithmeticC
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.xlogy(0, 0, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_information_rounded(_XLOGY, x, y, _call_context(x, y, context)))
 
@@ -157,6 +213,14 @@ def xlog1py(x: _FloatArgument, y: _FloatArgument, *, context: Optional[Arithmeti
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.xlog1py(0, -1, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_information_rounded(_XLOG1PY, x, y, _call_context(x, y, context)))
 
@@ -177,6 +241,14 @@ def rel_entr(x: _FloatArgument, y: _FloatArgument, *, context: Optional[Arithmet
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.rel_entr(2, 2, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_information_rounded(_REL_ENTR, x, y, _call_context(x, y, context)))
 
@@ -197,5 +269,13 @@ def kl_div(x: _FloatArgument, y: _FloatArgument, *, context: Optional[Arithmetic
 
     Raises:
         On a trap, insufficient precision budget or exact inputs without a context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, FloatFormat, float
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(float.kl_div(2, 2, context=ctx))  # => 0.0
+        ```
     """
     return Float(_rounded=_information_rounded(_KL_DIV, x, y, _call_context(x, y, context)))

@@ -8,8 +8,7 @@ Mathematica's precision of a number is a ball radius on a logarithmic scale:
 `radius_for_relative_digits` gives that radius rounded up, and
 `bits_to_digits` and `digits_to_bits` convert precisions, as enclosures,
 since `log2 10` is irrational. `propagation_bound[f](m, r)` is the term `P`
-that a ball function `f` adds to its kernel's radius at the midpoint, in the
-requirements' Appendix E.11.
+that a ball function `f` adds to its kernel's radius at the midpoint.
 """
 
 from ..integer.value import Integer
@@ -126,6 +125,14 @@ def propagation_bound[function: StaticString](midpoint: Float, radius: Float) ra
         For another name, a negative or nonfinite radius, a nonfinite
         midpoint, or a ball reaching outside the function's domain (`m <= r`
         for log, `1 + m <= r` for log1p, `|m| + r >= 1` for atanh).
+
+    Examples:
+        ```mojo
+        from apn_mojo import Float, ball
+
+        var bound = ball.propagation_bound["sin"](Float(0), Float("0.01"))
+        print(bound >= Float("0.01"))  # => True
+        ```
     """
     if not midpoint.is_finite() or not radius.is_finite() or radius._negative and not radius.is_zero():
         raise Error("propagation_bound needs a finite midpoint and a finite nonnegative radius.")

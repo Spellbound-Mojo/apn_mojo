@@ -22,7 +22,17 @@ comptime _INDETERMINATE = 2
 
 
 enum BallOrder(Writable):
-    """How two balls compare."""
+    """How two balls compare.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, Rational, compare
+
+        var a = Ball(3, Rational(1, 4))
+        var b = Ball(4, Rational(1, 4))
+        print(compare(a, b))  # => BallOrder.less
+        ```
+    """
 
     case less
     """Every point of the first ball is below every point of the second."""
@@ -73,6 +83,15 @@ struct Ball(ImplicitlyCopyable, Writable, _BatchElement):
     Limitations:
         A ball has no signed zero. There are no comparison operators, since a
         three-valued comparison must not pass for a Bool.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, Rational
+
+        var width = Ball(3, Rational(1, 8))
+        var area = width * width
+        print(area.midpoint(), area.certainly_gt(Ball(8)))  # => 9.0 True
+        ```
     """
 
     var _midpoint: Float

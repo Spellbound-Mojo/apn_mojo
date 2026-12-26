@@ -35,6 +35,7 @@ pixi run --locked docs-test
 | `scripts/api_docs.py`, `scripts/api_reference.py` | `mojo doc` extractor and human-readable API renderer |
 | `scripts/docs_contract.py`, `scripts/check_docs.py` | Content, docstring, policy, link, and search audits |
 | `scripts/verify_docs_examples.py` | Single-driver example compiler and output verifier |
+| `scripts/verify_docstring_examples.py` | Single-driver compiler and `# =>` output verifier for docstring `Examples:` blocks |
 
 ## Directives
 
@@ -66,11 +67,13 @@ Match exposition depth to the symbol's tier:
 
 1. **Tier 1 (Core types & flagship functions):** Clear 1-line summary,
    behavioral contract (rounding, exactness, domain, edge cases), explicit
-   `Parameters:`, `Args:`, `Returns:`, `Raises:`, and `Limitations:` when
-   applicable.
+   `Parameters:`, `Args:`, `Returns:`, `Raises:`, `Limitations:` when
+   applicable, and a concise `Examples:` block with a fenced ```` ```mojo ````
+   snippet and `# => ...` expected outputs.
 2. **Tier 2 (Standard math & helper kernels):** Crisp 1-line summary plus any
    non-obvious mathematical conventions (branch cuts, normalizations, pole/NaN
-   rules). Skip tautological filler like `value: The value.` or `Returns: The result.`.
+   rules) and a short `Examples:` snippet for commonly used kernels and methods.
+   Skip tautological filler like `value: The value.` or `Returns: The result.`.
 3. **Tier 3 (Overloads & dispatchers):** Put the canonical user-facing summary
    on the primary overload; secondary overloads need only a brief 1-line
    summary.
@@ -84,6 +87,7 @@ After updating public docstrings or exports:
 ```sh
 python3 scripts/export_contract.py        # if public exports changed
 pixi run --locked python3 scripts/api_docs.py
+pixi run --locked python3 scripts/verify_docstring_examples.py
 pixi run --locked -e docs docs-check
 ```
 

@@ -19,7 +19,16 @@ def _check_position(at: Int, previous: Int, size: Int) raises:
 
 
 struct SparseMask(ImplicitlyCopyable, Sized):
-    """A Boolean fill and the sorted flat positions that invert it."""
+    """A Boolean fill and the sorted flat positions that invert it.
+
+    Examples:
+        ```mojo
+        from apn_mojo import SparseMask
+
+        var m = SparseMask(shape=[5], fill=False, indices=[1, 3])
+        print(m.count(), m.any())  # => 2 True
+        ```
+    """
 
     var _data: ArcPointer[_Exceptions]
     var _fill: Bool

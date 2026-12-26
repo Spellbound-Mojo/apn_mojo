@@ -11,6 +11,18 @@ struct ComplexContext(ImplicitlyCopyable, Writable):
     Use it for different precisions, rounding modes or traps in the real and
     imaginary parts; an `ArithmeticContext` applies to both. The two formats must
     have common exponent bounds.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Complex, ComplexContext, FloatFormat
+
+        var cctx = ComplexContext(
+            real=ArithmeticContext(format=FloatFormat(64)),
+            imag=ArithmeticContext(format=FloatFormat(128)),
+        )
+        var z = Complex(1, 2, context=cctx)
+        print(z.real_format().precision(), z.imag_format().precision())  # => 64 128
+        ```
     """
 
     var _real: ArithmeticContext

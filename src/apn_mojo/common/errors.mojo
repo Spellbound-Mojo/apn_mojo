@@ -3,7 +3,23 @@
 
 @fieldwise_init
 struct ConversionLimitError(ImplicitlyCopyable, Writable):
-    """The first inclusive conversion allowance that a call would exceed."""
+    """The first inclusive conversion allowance that a call would exceed.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ConversionLimits, Integer
+
+        def read(l: ConversionLimits) raises -> Integer:
+            return Integer.parse("12345", limits=l)
+
+        var limits = ConversionLimits(max_digits=3)
+        try:
+            _ = limits.convert[Integer](read)
+        except err:
+            var breached = err.limit.value()
+            print(breached.name, breached.allowed)  # => max_digits 3
+        ```
+    """
 
     var name: StaticString
     """The corresponding keyword of `ConversionLimits`."""
@@ -38,6 +54,20 @@ struct ConversionError(ImplicitlyCopyable, Writable):
     A present `limit` identifies a budget failure. Invalid text, invalid JSON
     and other conversion failures leave it empty. The original diagnostic
     includes any additional context supplied by the family or batch reader.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ConversionLimits, Integer
+
+        def read(l: ConversionLimits) raises -> Integer:
+            return Integer.parse("99999", limits=l)
+
+        var limits = ConversionLimits(max_digits=4)
+        try:
+            _ = limits.convert[Integer](read)
+        except err:
+            print(Bool(err.limit))  # => True
+        ```
     """
 
     var cause: Error
@@ -59,7 +89,18 @@ struct ConversionError(ImplicitlyCopyable, Writable):
 
 
 enum ShapeErrorKind:
-    """Which constraint failed during shape validation."""
+    """Which constraint failed during shape validation.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ShapeErrorKind, shape_size
+
+        try:
+            _ = shape_size([2, 3], expected=5)
+        except err:
+            print(err.kind == ShapeErrorKind.size_mismatch)  # => True
+        ```
+    """
 
     case negative_dimension
     """A dimension is negative."""
@@ -73,7 +114,18 @@ enum ShapeErrorKind:
 
 @fieldwise_init
 struct ShapeError(ImplicitlyCopyable, Writable):
-    """A rejected shape, with the offending dimension or element count."""
+    """A rejected shape, with the offending dimension or element count.
+
+    Examples:
+        ```mojo
+        from apn_mojo import broadcast_shape
+
+        try:
+            _ = broadcast_shape([2, 3], [2, 4])
+        except err:
+            print(err.actual, err.expected)  # => 3 4
+        ```
+    """
 
     var kind: ShapeErrorKind
     """The validation rule that failed."""

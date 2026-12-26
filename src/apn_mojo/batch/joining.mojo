@@ -19,6 +19,15 @@ def concatenate[T: ImplicitlyCopyable & Deinitable](batches: List[Batch[T]], *, 
 
     Raises:
         For no batches, rank-zero batches, or shapes that differ off the axis.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        var a = Batch[Integer]([1, 2])
+        var b = Batch[Integer]([3, 4])
+        print(batch.concatenate([a, b]))  # => [1, 2, 3, 4]
+        ```
     """
     if len(batches) == 0:
         raise Error("concatenate needs at least one batch.")
@@ -71,6 +80,16 @@ def stack[T: ImplicitlyCopyable & Deinitable](batches: List[Batch[T]], *, axis: 
 
     Raises:
         For no batches or different shapes.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        var a = Batch[Integer]([1, 2])
+        var b = Batch[Integer]([3, 4])
+        var m = batch.stack([a, b])
+        print(m.shape()[0], m.shape()[1])  # => 2 2
+        ```
     """
     if len(batches) == 0:
         raise Error("stack needs at least one batch.")

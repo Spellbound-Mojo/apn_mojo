@@ -51,6 +51,8 @@ pixi run --locked -e docs docs-serve                          # preview docs loc
 | Guaranteed predicates | `a.certainly_gt(b)`, `a.certainly_positive()`, `contains(a, v)`, `overlaps(a, b)` |
 | Combine or certify to `Float` | `hull(a, b)`, `intersection(a, b)`, `to_float_if_certain(b, context=ctx)` |
 | Complex rectangle & certification | `var z = ComplexBall(re_ball, im_ball)`; `to_complex_if_certain(z, context=cctx)` |
+| [Certified root bracketing](../reference/calculus.md#bracket_root) | `calculus.bracket_root[f](1, 2, width_bits=32, max_evaluations=64)` |
+| [Certified definite integrals](../reference/calculus.md#integrate) | `calculus.integrate[f, fourth](0, 1, abs_bits=40, max_evaluations=64)` |
 
 ## Batches, sparse batches, and masks
 

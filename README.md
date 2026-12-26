@@ -90,9 +90,11 @@ Exact types stay exact: `Integer(7) / 3` returns the `Rational` `7/3`, while
   digits before reaching APN Mojo. `Rational("0.1")` is exact `1/10` and
   `Float("0.1")` rounds `1/10` directly to your format, whereas
   `Float(Float64(0.1))` starts from the 53-bit binary approximation.
-- **Guaranteed intervals:** `Ball` tracks both input uncertainty and rounding
-  error in `[m - r, m + r]`, returning an indeterminate ball if an interval
-  crosses a domain pole or undefined point. See
+- **Guaranteed intervals & certified calculus:** `Ball` tracks both input
+  uncertainty and rounding error in `[m - r, m + r]`, returning an indeterminate
+  ball if an interval crosses a domain pole or undefined point. Use
+  [`apn_mojo.calculus`](docs/content/reference/calculus.md) (`bracket_root` and
+  `integrate`) for certified root brackets and definite integrals. See
   [Precision and accuracy](docs/content/guides/precision.md) for choosing bit
   widths and certifying displayed digits.
 

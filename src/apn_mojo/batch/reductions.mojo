@@ -116,6 +116,14 @@ def sum[T: _UnaryBatch](values: T) raises -> T.Element:
     Raises:
         When Float formats have different exponent bounds without a context, or on
         a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        var xs = Batch[Integer]([1, 2, 3, 4])
+        print(batch.sum(xs))  # => 10
+        ```
     """
     return _sum_lanes(values, List[Int](), True, False)[0]
 
@@ -186,6 +194,13 @@ def prod[T: _UnaryBatch](values: T) raises -> T.Element:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        print(batch.prod(Batch[Integer]([2, 3, 4])))  # => 24
+        ```
     """
     comptime if _Sparse[T]:
         return _exact_fold[1](values, List[Int](), True, False)[0]
@@ -226,6 +241,13 @@ def min[T: _UnaryBatch](values: T) raises -> T.Element:
 
     Raises:
         When the batch is empty; check `len(values)` first.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        print(batch.min(Batch[Integer]([4, 1, 9, 2])))  # => 1
+        ```
     """
     return _extreme_lanes[False](values, List[Int](), True, False)[0]
 
@@ -248,6 +270,13 @@ def max[T: _UnaryBatch](values: T) raises -> T.Element:
 
     Raises:
         When the batch is empty; check `len(values)` first.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        print(batch.max(Batch[Integer]([4, 1, 9, 2])))  # => 9
+        ```
     """
     return _extreme_lanes[True](values, List[Int](), True, False)[0]
 
@@ -286,6 +315,13 @@ def argmin[T: _UnaryBatch](values: T) raises -> Integer:
 
     Raises:
         When the batch is empty.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        print(batch.argmin(Batch[Integer]([4, 1, 9, 2])))  # => 1
+        ```
     """
     return _arg_index[False](values)
 
@@ -305,6 +341,13 @@ def argmax[T: _UnaryBatch](values: T) raises -> Integer:
 
     Raises:
         When the batch is empty.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        print(batch.argmax(Batch[Integer]([4, 1, 9, 2])))  # => 2
+        ```
     """
     return _arg_index[True](values)
 
@@ -411,6 +454,15 @@ def dot[
 
     Raises:
         When the lengths differ.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        var a = Batch[Integer]([1, 2, 3])
+        var b = Batch[Integer]([4, 5, 6])
+        print(batch.dot(a, b))  # => 32
+        ```
     """
     comptime if _DotType[A, B].Value == Complex:
         return rebind[_DotType[A, B].Value](_complex_dot_result(a, b)[0])
@@ -454,6 +506,14 @@ def vdot[
 
     Raises:
         When the lengths differ.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Complex, batch
+
+        var v = Batch[Complex]([Complex(1, 2), Complex(3, 4)])
+        print(batch.vdot(v, v))  # => Complex(30.0, 0.0)
+        ```
     """
     comptime if _DotType[A, B].Value == Complex:
         return rebind[_DotType[A, B].Value](
@@ -610,6 +670,15 @@ def sum_sequential[T: _UnaryBatch](values: T) raises -> T.Element:
 
     Raises:
         On a trapped condition at a step, or mismatched Float formats.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, sum_sequential
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        var xs = Batch[Float]([Float(1, context=ctx), Float(2, context=ctx), Float(3, context=ctx)])
+        print(sum_sequential(xs, context=ctx))  # => 6.0
+        ```
     """
     return _ordered_sum[False](values)
 
@@ -638,6 +707,15 @@ def sum_tree[T: _UnaryBatch](values: T) raises -> T.Element:
 
     Raises:
         On a trapped condition at a step, or mismatched Float formats.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, sum_tree
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        var xs = Batch[Float]([Float(1, context=ctx), Float(2, context=ctx), Float(3, context=ctx), Float(4, context=ctx)])
+        print(sum_tree(xs, context=ctx))  # => 10.0
+        ```
     """
     return _ordered_sum[True](values)
 
@@ -667,6 +745,16 @@ def dot_sequential[
 
     Raises:
         When the lengths differ, or on a trapped condition at a step.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, dot_sequential
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        var a = Batch[Float]([Float(1, context=ctx), Float(2, context=ctx)])
+        var b = Batch[Float]([Float(3, context=ctx), Float(4, context=ctx)])
+        print(dot_sequential(a, b, context=ctx))  # => 11.0
+        ```
     """
     comptime if _DotType[A, B].Value == Complex:
         return rebind[_DotType[A, B].Value](
@@ -816,6 +904,13 @@ def cumsum[T: ImplicitlyCopyable & Deinitable, //](
 
     Raises:
         On an invalid axis, or a context for exact elements.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        print(batch.cumsum(Batch[Integer]([1, 2, 3, 4])))  # => [1, 3, 6, 10]
+        ```
     """
     return _running[_integer_add, _rational_add, _float_add, _complex_add, _ball_add, _complex_ball_add](
         values, axis, context
@@ -845,6 +940,13 @@ def cumprod[T: ImplicitlyCopyable & Deinitable, //](
 
     Raises:
         On an invalid axis, or a context for exact elements.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, batch
+
+        print(batch.cumprod(Batch[Integer]([1, 2, 3, 4])))  # => [1, 2, 6, 24]
+        ```
     """
     return _running[
         _integer_multiply, _rational_multiply, _float_multiply, _complex_multiply, _ball_multiply,

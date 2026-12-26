@@ -95,6 +95,16 @@ struct Integer(
         (`native < x` does not compile); write `x > native` or `Integer(native) < x`.
         An Integer destination cannot change family in place: `x /= y` does not
         compile. Very large powers and shifts can raise checked size errors.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer
+
+        var big = Integer(2) ** 100
+        print(big)                 # => 1267650600228229401496703205376
+        print(Integer(7) / 3)      # => 7/3
+        print(Integer(7) // 3)     # => 2
+        ```
     """
 
     comptime _Shared = _SharedMagnitude
@@ -2096,6 +2106,14 @@ struct Integer(
 
         Raises:
             When the text is not a valid integer in the base, or exceeds `limits`.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Integer
+
+            print(Integer.parse("0xff", base=0))                    # => 255
+            print(Integer.parse("1_000_000", allow_underscores=True))  # => 1000000
+            ```
         """
         var budget = _ConversionBudget(limits)
         budget.input(text.byte_length())
@@ -2280,6 +2298,13 @@ struct Integer(
 
         Raises:
             When the base is out of range or the output exceeds `limits`.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Integer
+
+            print(Integer(255).to_string(16, prefix=True))  # => 0xff
+            ```
         """
         if base < 2 or base > 36:
             raise Error(
@@ -2434,6 +2459,14 @@ struct Integer(
 
         Returns:
             `(magnitude_bit_length() + 7) // 8` bytes.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Integer
+
+            var raw = Integer(258).to_bytes(big_endian=True)
+            print(Integer.from_bytes(raw, big_endian=True))  # => 258
+            ```
         """
         var count = (self.magnitude_bit_length() + 7) // 8
         var bytes = List[UInt8](length=count, fill=0)
@@ -2573,6 +2606,14 @@ def div_rem_floor(a: Integer, b: Integer) raises -> Tuple[Integer, Integer]:
 
     Raises:
         When `b` is zero.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, div_rem_floor
+
+        var qr = div_rem_floor(Integer(-7), Integer(3))
+        print(qr[0], qr[1])  # => -3 2
+        ```
     """
     return a._div_rem(b)
 
@@ -2672,6 +2713,14 @@ def div_rem_trunc(a: Integer, b: Integer) raises -> Tuple[Integer, Integer]:
 
     Raises:
         When `b` is zero.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, div_rem_trunc
+
+        var qr = div_rem_trunc(Integer(-7), Integer(3))
+        print(qr[0], qr[1])  # => -2 -1
+        ```
     """
     return a._div_rem(b, 1)
 
@@ -2690,6 +2739,14 @@ def div_rem_euclid(a: Integer, b: Integer) raises -> Tuple[Integer, Integer]:
 
     Raises:
         When `b` is zero.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, div_rem_euclid
+
+        var qr = div_rem_euclid(Integer(-7), Integer(-3))
+        print(qr[0], qr[1])  # => 3 2
+        ```
     """
     return a._div_rem(b, 2)
 

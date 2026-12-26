@@ -387,6 +387,13 @@ def mean[T: _UnaryBatch](
 
     Raises:
         For an empty input, invalid context, incompatible formats, trap or checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, mean
+
+        print(mean(Batch[Integer]([1, 2, 3, 4])))  # => 5/2
+        ```
     """
     return rebind_var[_Mean[T.Element]](_statistics[_MEAN](values, List[Int](), True, False, 0, context)[0])
 
@@ -440,6 +447,13 @@ def variance[T: _UnaryBatch](
     Raises:
         For negative ddof, a count at most ddof, invalid context, incompatible
         formats, a trapped condition or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, variance
+
+        print(variance(Batch[Integer]([2, 4, 4, 4, 5, 5, 7, 9])))  # => 4
+        ```
     """
     return rebind_var[_Variance[T.Element]](_statistics[_VARIANCE](values, List[Int](), True, False, ddof, context)[0])
 
@@ -494,6 +508,14 @@ def mean_variance[T: _UnaryBatch](
     Raises:
         For invalid degrees of freedom, empty lanes, invalid context, incompatible
         formats, a trapped condition or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, mean_variance
+
+        var mv = mean_variance(Batch[Integer]([2, 4, 6]), ddof=1)
+        print(mv[0], mv[1])  # => 4 4
+        ```
     """
     var pair = _statistics[_BOTH](values, List[Int](), True, False, ddof, context)
     return (rebind_var[_Mean[T.Element]](pair[0][0]), rebind_var[_Variance[T.Element]](pair[1][0]))
@@ -550,6 +572,14 @@ def stddev[T: _UnaryBatch](
     Raises:
         For invalid degrees of freedom, empty lanes, missing context on exact inputs,
         incompatible formats, a trapped condition or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, stddev
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(stddev(Batch[Integer]([2, 4, 4, 4, 5, 5, 7, 9]), context=ctx))  # => 2.0
+        ```
     """
     return rebind_var[Float](_statistics[_STDDEV](values, List[Int](), True, False, ddof, context)[0])
 
@@ -608,6 +638,14 @@ def rms[T: _UnaryBatch](
     Raises:
         For empty lanes, missing context on exact inputs,
         incompatible formats, a trapped condition or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, rms
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(rms(Batch[Integer]([3, 3, 3]), context=ctx))  # => 3.0
+        ```
     """
     return rebind_var[Float](_statistics[_RMS](values, List[Int](), True, False, 0, context)[0])
 
@@ -665,6 +703,14 @@ def norm[T: _UnaryBatch](
     Raises:
         For missing context on exact inputs,
         incompatible formats, a trapped condition or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, FloatFormat, Integer, norm
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        print(norm(Batch[Integer]([3, 4]), context=ctx))  # => 5.0
+        ```
     """
     return rebind_var[Float](_statistics[_NORM](values, List[Int](), True, False, 0, context)[0])
 
@@ -721,6 +767,15 @@ def logsumexp[T: _UnaryBatch](
     Raises:
         For a missing context on exact inputs, incompatible formats, a trapped
         condition, an exhausted precision budget or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Batch, Float, FloatFormat, logsumexp
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        var xs = Batch[Float]([Float(0, context=ctx), Float(0, context=ctx)])
+        print(logsumexp(xs, context=ctx).to_string(digits=7))  # => 0.6931472
+        ```
     """
     return rebind_var[Float](_logsumexp_lanes(values, List[Int](), True, False, context)[0])
 

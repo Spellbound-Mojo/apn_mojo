@@ -135,6 +135,15 @@ def nextafter(x: Float, toward: _FloatArgument) raises -> Float:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, nextafter, ulp_distance
+
+        var x = Float(1, context=ArithmeticContext(format=FloatFormat.binary64()))
+        var y = nextafter(x, 2)
+        print(ulp_distance(x, y))  # => 1
+        ```
     """
     var order = x._compare_input(toward.value)
     if order == 2:
@@ -162,6 +171,14 @@ def spacing(x: Float) raises -> Float:
 
     Raises:
         When the spacing is below the smallest positive value of the format.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, float
+
+        var x = Float(1, context=ArithmeticContext(format=FloatFormat.binary64()))
+        print(float.spacing(x).to_string(16))  # => 0x1p-52
+        ```
     """
     if not x.is_finite():
         return _make(3, False, Integer(0), 0, x._format)
@@ -200,6 +217,16 @@ def ulp_distance(a: Float, b: Float) raises -> Integer:
 
     Raises:
         For NaN, or when the exponent bounds differ.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, nextafter, ulp_distance
+
+        var ctx = ArithmeticContext(format=FloatFormat.binary64())
+        var a = Float(1, context=ctx)
+        var b = nextafter(nextafter(a, 2), 2)
+        print(ulp_distance(a, b))  # => 2
+        ```
     """
     if a.is_nan() or b.is_nan():
         raise Error(
@@ -233,6 +260,15 @@ def equal_at_precision(a: Float, b: Float, bits: Integer) raises -> Bool:
 
     Raises:
         For NaN, or when `bits` is not a valid precision.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, float
+
+        var a = Float("0.1", context=ArithmeticContext(format=FloatFormat(64)))
+        var b = Float("0.1", context=ArithmeticContext(format=FloatFormat(128)))
+        print(float.equal_at_precision(a, b, 53))  # => True
+        ```
     """
     if a.is_nan() or b.is_nan():
         raise Error(

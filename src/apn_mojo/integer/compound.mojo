@@ -101,5 +101,14 @@ def axpy[
 
     Raises:
         When the lengths differ, even for a zero coefficient.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, axpy
+
+        var x = Batch[Integer]([1, 2, 3])
+        var y = Batch[Integer]([10, 20, 30])
+        print(axpy(Integer(3), x, y))  # => [13, 26, 39]
+        ```
     """
     return _axpy(a, x, y)

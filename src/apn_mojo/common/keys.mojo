@@ -21,6 +21,15 @@ struct FloatKey(Comparable, Hashable, ImplicitlyCopyable, Writable):
     Keys are equal when `Float.same_representation` holds, order by
     `Float.representation_cmp`, and hash by `stable_hash`, so a sorted list of
     keys is the same in every run.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Float, FloatKey
+
+        var pos = FloatKey(Float(0))
+        var neg = FloatKey(-Float(0))
+        print(pos == neg)  # => False
+        ```
     """
 
     var _value: Float
@@ -81,6 +90,15 @@ struct ComplexKey(Comparable, Hashable, ImplicitlyCopyable, Writable):
 
     Keys are equal when `Complex.same_representation` holds, order by
     `Complex.representation_cmp`, and hash by `stable_hash`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Complex, ComplexKey
+
+        var a = ComplexKey(Complex(1, 2))
+        var b = ComplexKey(Complex(1, 2))
+        print(a == b)  # => True
+        ```
     """
 
     var _value: Complex
@@ -142,6 +160,15 @@ struct BallKey(Comparable, Hashable, ImplicitlyCopyable, Writable):
     Keys are equal when `Ball.same_representation` holds: the kind, the
     midpoint's representation and the radius all match. They order by
     `Ball.representation_cmp`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, BallKey, Rational
+
+        var a = BallKey(Ball(3, Rational(1, 8)))
+        var b = BallKey(Ball(3, Rational(1, 8)))
+        print(a == b)  # => True
+        ```
     """
 
     var _value: Ball

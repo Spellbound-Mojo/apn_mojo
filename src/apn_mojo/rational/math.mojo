@@ -102,6 +102,13 @@ def gcd(a: Rational, b: Rational) raises -> Rational:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Rational, rational
+
+        print(rational.gcd(Rational(1, 2), Rational(1, 3)))  # => 1/6
+        ```
     """
     var numerator = _integer_gcd(a.numerator(), b.numerator())
     if not numerator:
@@ -129,6 +136,13 @@ def lcm(a: Rational, b: Rational) raises -> Rational:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Rational, rational
+
+        print(rational.lcm(Rational(1, 2), Rational(1, 3)))  # => 1
+        ```
     """
     var numerator = _integer_lcm(a.numerator(), b.numerator())
     if not numerator:
@@ -157,6 +171,14 @@ def root_exact(value: Rational, n: Integer) raises -> Optional[Rational]:
 
     Raises:
         When `n` is not positive.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, Rational, root_exact
+
+        print(root_exact(Rational(9, 4), Integer(2)).value())  # => 3/2
+        print(Bool(root_exact(Rational(2), Integer(2))))       # => False
+        ```
     """
     var top = iroot_exact(value.numerator(), n)
     if not top:

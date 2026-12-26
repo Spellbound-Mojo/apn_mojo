@@ -20,6 +20,16 @@ def set_num_threads(n: Int) raises:
 
     Raises:
         When `n` is below 1.
+
+    Examples:
+        ```mojo
+        from apn_mojo import get_num_threads, set_num_threads
+
+        var saved = get_num_threads()
+        set_num_threads(2)
+        print(get_num_threads())  # => 2
+        set_num_threads(saved)
+        ```
     """
     if n < 1:
         raise Error(String("set_num_threads needs at least one thread; got ", n, "."))
@@ -33,5 +43,12 @@ def get_num_threads() -> Int:
     Returns:
         1 when work runs only on the calling thread, as on a platform without
         POSIX threads.
+
+    Examples:
+        ```mojo
+        from apn_mojo import get_num_threads
+
+        print(get_num_threads() >= 1)  # => True
+        ```
     """
     return _parallel_workers()

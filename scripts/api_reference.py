@@ -18,7 +18,9 @@ from api_docs import balanced_end, split_items
 from math_api.catalog import ADDITIONAL, ROUNDED_UNARY
 
 WIDTH = 80
-SECTIONS = ('Limitations',)
+SECTIONS = ('Limitations', 'Notes', 'See also', 'Examples')
+_SECTION_HEADERS = {s + ':': s for s in SECTIONS}
+_MOJO_FENCE = re.compile(r'```mojo\s*\n(.*?)```', re.S)
 
 _PRIVATE = re.compile(r'(?<![\w.])_[A-Za-z]\w*')
 _DISAMBIGUATE = re.compile(r',\s*\*__disambiguate:\s*NoneType')
@@ -258,63 +260,6 @@ SUMMARY_OVERRIDES = {
     'batch.vmap': 'Map a pure scalar or slice function across batch axes, returning batches, masks, or tuples.',
     'batch.sparse_map': 'Map a pure unary function over a `SparseBatch`, preserving sparse storage.',
     'apn_mojo.lift': 'Turn a binary function (or in-place updater) into `reduce`, `accumulate`, `outer`, and a broadcasting call.',
-}
-
-# Short illustrative Mojo snippets for flagship types (rendered inside generated reference).
-TYPE_EXAMPLES = {
-    'integer.Integer': (
-        'var big = Integer(2) ** 100\n'
-        'var exact_fraction = Integer(7) / 3    # Rational 7/3\n'
-        'var floor_quotient = Integer(7) // 3   # Integer 2'
-    ),
-    'rational.Rational': (
-        'var tenth = Rational("0.1")            # Exact 1/10\n'
-        'var total = tenth + Rational(2, 5)     # Exact 1/2'
-    ),
-    'float.Float': (
-        'var ctx = ArithmeticContext(format=FloatFormat(256))\n'
-        'var x = Float("0.1", context=ctx)\n'
-        'var root = sqrt(x, context=ctx)'
-    ),
-    'float.FloatFormat': (
-        'var f256 = FloatFormat(256)            # 256-bit significand\n'
-        'var f64 = FloatFormat.binary64()       # 53-bit significand, IEEE binary64 range'
-    ),
-    'float.ArithmeticContext': (
-        'var ctx = ArithmeticContext(\n'
-        '    format=FloatFormat(128),\n'
-        '    rounding=RoundingMode.toward_zero,\n'
-        '    trap_divide_by_zero=True,\n'
-        ')'
-    ),
-    'complex.Complex': (
-        'var z = Complex("3-4j")\n'
-        'var w = z * Complex(1, 2)              # Each component rounded once'
-    ),
-    'exact_complex.ExactComplex': (
-        'var z = ExactComplex(Rational(1, 2), Rational(3, 4))\n'
-        'var root = sqrt_exact(ExactComplex(3, 4))  # Optional(2 + i)'
-    ),
-    'ball.Ball': (
-        'var width = Ball(3, Rational(1, 8))    # [3 +/- 0.125]\n'
-        'var area = width * width               # Encloses every possible area'
-    ),
-    'complex_ball.ComplexBall': (
-        'var rect = ComplexBall(Ball(3, Rational(1, 8)), Ball(4, Rational(1, 8)))\n'
-        'var mag = complex_ball.abs(rect)       # Real Ball enclosing |rect|'
-    ),
-    'batch.Batch': (
-        'var xs = Batch[Integer]([1, 4, 9, 16])\n'
-        'var big = xs[xs > 5]                   # Select matching elements'
-    ),
-    'batch.SparseBatch': (
-        'var sp = SparseBatch[Float].from_dense(xs, fill=Float(0))\n'
-        'var shifted = exp(value=sp)            # Fill 0 becomes fill 1'
-    ),
-    'common.ConversionLimits': (
-        'var limits = ConversionLimits(max_input_bytes=1024, max_digits=200)\n'
-        'var n = Integer.parse(text, limits=limits)'
-    ),
 }
 
 _INFORMATION = (
@@ -645,17 +590,81 @@ def compact_signature(text):
     return _clean_callable_signature(text, compact=True)
 
 
+def parse_description(text):
+    """Split a docstring description into main body text and named sections.
+
+    Recognizes `Limitations:`, `Notes:`, `See also:`, and `Examples:` headings
+    outside fenced code blocks and dedents each section's content.
+    """
+    body = []
+    sections = {name: [] for name in SECTIONS}
+    current = None
+    in_fence = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith('```'):
+            in_fence = not in_fence
+            (sections[current] if current else body).append(line)
+            continue
+        if not in_fence and stripped in _SECTION_HEADERS:
+            current = _SECTION_HEADERS[stripped]
+            continue
+        (sections[current] if current else body).append(line)
+    cleaned = {
+        name: textwrap.dedent('\n'.join(lines)).strip()
+        for name, lines in sections.items()
+        if any(l.strip() for l in lines)
+    }
+    return '\n'.join(body).strip(), cleaned
+
+
 def split_description(text):
     """The free text and the indented `Limitations:` block of a docstring description."""
-    body, limits, current = [], [], None
-    for line in text.splitlines():
-        if line.strip() in (s + ':' for s in SECTIONS):
-            current = limits
-            continue
-        if current is limits and line and not line.startswith((' ', '\t')):
-            current = None
-        (limits if current is limits else body).append(line)
-    return '\n'.join(body).strip(), textwrap.dedent('\n'.join(limits)).strip()
+    body, sections = parse_description(text)
+    return body, sections.get('Limitations', '')
+
+
+def extract_examples(text):
+    """Return all fenced ```mojo example blocks inside an `Examples:` section."""
+    _, sections = parse_description(text)
+    examples = sections.get('Examples', '')
+    if not examples:
+        return []
+    return [textwrap.dedent(m.group(1)).strip() for m in _MOJO_FENCE.finditer(examples) if m.group(1).strip()]
+
+
+def _has_examples(entry):
+    if entry.get('kind') == 'function':
+        return any(extract_examples(o.get('description', '')) for o in entry.get('overloads', []))
+    return bool(extract_examples(entry.get('description', '')))
+
+
+def _inline_html(text):
+    """Escape text for HTML while turning inline `code` spans into <code>...</code>."""
+    parts = text.split('`')
+    if len(parts) % 2 == 0:
+        return html.escape(text)
+    out = []
+    for idx, part in enumerate(parts):
+        escaped = html.escape(part)
+        out.append(f'<code>{escaped}</code>' if idx % 2 else escaped)
+    return ''.join(out)
+
+
+def _render_sections(sections, *, fallback_example=''):
+    """Render Notes, Limitations, See also, and Examples blocks as Markdown lines."""
+    out = []
+    if sections.get('Notes'):
+        out += ['**Notes**', '', sections['Notes'], '']
+    if sections.get('Limitations'):
+        out += ['!!! note "Limitations"', '', textwrap.indent(sections['Limitations'], '    '), '']
+    if sections.get('See also'):
+        out += ['**See also**', '', sections['See also'], '']
+    if sections.get('Examples'):
+        out += ['**Examples**', '', sections['Examples'], '']
+    elif fallback_example:
+        out += ['**Examples**', '', '```mojo', fallback_example, '```', '']
+    return out
 
 
 def documented(overload):
@@ -737,23 +746,131 @@ def _method_sort_key(name):
     return (2, name)
 
 
+def _row_detail_markdown(package, anchor_id, lead, overloads, *, sig_override=None, result_doc=None, source=''):
+    """Build the expandable Markdown body for a table-row function or method."""
+    body, sections = parse_description(lead.get('description', ''))
+    sig = sig_override or display_signature(lead['signature'])
+
+    out = []
+    out += _signature_block(sig)
+    if body:
+        out += [body, '']
+
+    sig_params = set()
+    m_head = re.match(r'def\s+`?\w+`?\[([^\]]+)\]', sig)
+    if m_head:
+        sig_params = {p.split(':', 1)[0].strip().lstrip('*') for p in m_head[1].split(',')}
+    explicit_params = [
+        p for p in lead.get('parameters', [])
+        if not p['inferred'] and p['description'] and not _PRIVATE.search(p['name'])
+        and (not sig_override or p['name'] in sig_params)
+    ]
+    out += _list('Parameters', explicit_params, _parameter)
+
+    visible_args = [a for a in lead.get('args', []) if a['description'] and not a['name'].startswith('__')]
+    out += _list('Arguments', visible_args, _argument)
+
+    returns = lead.get('returns')
+    if returns and returns['type'] not in ('', 'None') and (result_doc or returns.get('doc')):
+        ret_type = '' if result_doc else public_type(returns['type'])
+        out += ['**Returns**', '', _typed(ret_type, result_doc or returns['doc']), '']
+    if lead.get('raises') and lead.get('raises_doc'):
+        out += ['**Raises**', '', _typed(lead.get('error', ''), lead['raises_doc']), '']
+
+    out += _render_sections(sections)
+
+    if not sig_override and len(overloads) > 1:
+        seen = {sig}
+        rest = []
+        for o in overloads:
+            cs = display_signature(o['signature'])
+            if cs not in seen:
+                seen.add(cs)
+                rest.append((cs, o['summary']))
+        if rest:
+            out += ['**Additional overloads**', '']
+            for cs, sdoc in rest:
+                out += [f'{sdoc}', '', '```mojo', cs, '```', '']
+
+    meta = [f'[Permalink](#{anchor_id})']
+    if source:
+        meta.append(source)
+    out += [f'<p class="api-row-meta" markdown="span">{" · ".join(meta)}</p>', '']
+    return out
+
+
+def _has_row_details(lead, overloads):
+    body, sections = parse_description(lead.get('description', ''))
+    if body or sections:
+        return True
+    if any(a['description'] for a in lead.get('args', [])):
+        return True
+    if lead.get('returns') and lead['returns'].get('doc'):
+        return True
+    if lead.get('raises') and lead.get('raises_doc'):
+        return True
+    return len(overloads) > 1
+
+
+def _row_html(anchor_id, display_name, sig_cells, summary, *, has_example=False,
+              extra_overloads=0, detail_lines=None, search_text=''):
+    """Render one scannable 3-column API row (expandable `<details>` when details exist)."""
+    badge = '<span class="api-badge" title="Includes usage example">example</span>' if has_example else ''
+    ov_note = (f' <span class="api-ov-count">(+{extra_overloads} overload'
+               f'{"s" if extra_overloads > 1 else ""})</span>') if extra_overloads else ''
+    sig_html = ' <span class="api-or">or</span> '.join(f'<code>{html.escape(c)}</code>' for c in sig_cells)
+    summary_html = _inline_html(' '.join(summary.split())) + ov_note
+    search_attr = html.escape((search_text or f'{display_name} {summary}').lower())
+    name_attr = html.escape(display_name.lower())
+
+    if detail_lines:
+        return [
+            f'<details class="api-row" id="{html.escape(anchor_id)}" data-api-item data-api-name="{name_attr}" data-api-search="{search_attr}">',
+            f'<summary class="api-row-summary">'
+            f'<span class="api-col-name"><code>{html.escape(display_name)}</code>{badge}</span>'
+            f'<span class="api-col-sig">{sig_html}</span>'
+            f'<span class="api-col-desc">{summary_html}</span>'
+            f'</summary>',
+            '<div class="api-row-body" markdown="1">',
+            '',
+            *detail_lines,
+            '</div>',
+            '</details>',
+        ]
+    return [
+        f'<div class="api-row api-row-flat" id="{html.escape(anchor_id)}" data-api-item data-api-name="{name_attr}" data-api-search="{search_attr}">',
+        f'<div class="api-row-summary">'
+        f'<span class="api-col-name"><code>{html.escape(display_name)}</code>{badge}</span>'
+        f'<span class="api-col-sig">{sig_html}</span>'
+        f'<span class="api-col-desc">{summary_html}</span>'
+        f'</div>',
+        '</div>',
+    ]
+
+
 def _type_markdown(package, name, entry, source=''):
-    """Render a struct, enum, or trait with scannable tables and collapsed overloads."""
+    """Render a struct, enum, or trait with scannable tables and expandable method details."""
     full_name = f'{package}.{name}'
-    description, limits = split_description(entry['description'])
-    out = [f'### `{name}` {{ #{name} .api-name }}', '']
+    body, sections = parse_description(entry['description'])
+    search_terms = [name, entry['summary'], *entry.get('methods', {}).keys(),
+                    *(c['name'] for c in entry.get('cases', [])),
+                    *(f['name'] for f in entry.get('fields', []))]
+    search_attr = html.escape(' '.join(search_terms).lower())
+
+    out = [
+        f'<section class="api-entry" data-api-section data-api-name="{html.escape(name.lower())}" data-api-search="{search_attr}" markdown="1">',
+        '',
+        f'### `{name}` {{ #{name} .api-name }}',
+        '',
+    ]
     if source:
         out += [f'<p class="api-source" markdown="span">{source}</p>', '']
     out += [entry['summary'], '']
-    if description:
-        out += [description, '']
-    if limits:
-        out += ['!!! note "Limitations"', '', textwrap.indent(limits, '    '), '']
+    if body:
+        out += [body, '']
+    out += _render_sections(sections)
 
-    if full_name in TYPE_EXAMPLES:
-        out += _example_snippet(TYPE_EXAMPLES[full_name])
-
-    # Show cleaned declaration only when it adds information (parameters or public traits).
+    # Show cleaned declaration only when it adds information (parameters or traits).
     public_traits = [t for t in entry.get('traits', []) if not t.startswith('_')]
     if entry.get('parameters') or entry['kind'] == 'trait':
         out += _signature_block(display_signature(entry['signature']))
@@ -784,42 +901,36 @@ def _type_markdown(package, name, entry, source=''):
             out.append(f'| `{name}.{a["name"]}` | {_escape_table(a["description"])} |')
         out.append('')
 
-    # Compact methods table
+    # Expandable methods table
     methods = entry.get('methods', {})
     if methods:
-        out += ['| Method | Signature | Description |', '|---|---|---|']
-        overloaded_blocks = []
+        out += [
+            '<div class="api-table" data-api-table>',
+            '<div class="api-table-head">'
+            '<span>Method</span><span>Signature</span><span>Description</span>'
+            '</div>',
+        ]
         for mname in sorted(methods, key=_method_sort_key):
             ovs = methods[mname]
             lead = primaries(ovs)[0]
             sig = compact_signature(lead['signature'])
-            summary = _escape_table(lead['summary'])
+            summary = lead['summary']
             extra = len(ovs) - 1
-            badge = f' *(+{extra} overload{"s" if extra > 1 else ""})*' if extra else ''
-            anchor = f'<span id="{name}.{mname}" class="api-anchor"></span>'
-            out.append(f'| {anchor}`{mname}` | `{_escape_table(sig)}` | {summary}{badge} |')
-            if extra:
-                # Deduplicate cleaned overload signatures for the collapsed details panel.
-                seen = set()
-                sigs = []
-                for o in ovs:
-                    cs = display_signature(o['signature'])
-                    if cs not in seen:
-                        seen.add(cs)
-                        sigs.append((cs, o['summary']))
-                if len(sigs) > 1:
-                    overloaded_blocks.append((mname, sigs))
-        out.append('')
-        if overloaded_blocks:
-            total = sum(len(sigs) for _, sigs in overloaded_blocks)
-            out += [f'<details class="api-overloads"><summary>All overloaded signatures on <code>{html.escape(name)}</code> ({total} signatures)</summary>']
-            for mname, sigs in overloaded_blocks:
-                for cs, sdoc in sigs:
-                    out.append(f'<p>{html.escape(sdoc)}</p><pre><code>{html.escape(cs)}</code></pre>')
-            out += ['</details>', '']
+            anchor_id = f'{name}.{mname}'
+            has_ex = any(extract_examples(o.get('description', '')) for o in ovs)
+            detail = _row_detail_markdown(package, anchor_id, lead, ovs) if _has_row_details(lead, ovs) else None
+            out += _row_html(
+                anchor_id, mname, [sig], summary,
+                has_example=has_ex,
+                extra_overloads=extra,
+                detail_lines=detail,
+                search_text=f'{name} {name}.{mname} {mname} {summary}',
+            )
+        out += ['</div>', '']
 
     if public_traits:
         out += [f'<p class="api-traits">Implements: {", ".join(f"<code>{html.escape(t)}</code>" for t in public_traits)}</p>', '']
+    out += ['</section>', '']
     return out
 
 
@@ -857,17 +968,21 @@ def _detailed_function_markdown(package, name, entry, source=''):
     override, result_doc = _call_forms(full_name, name, overloads)
     sig = override or display_signature(lead['signature'])
     summary = _clean_summary(full_name, lead['summary'])
-    description, limits = split_description(lead['description'])
+    body, sections = parse_description(lead['description'])
+    search_attr = html.escape(f'{name} {summary}'.lower())
 
-    out = [f'### `{name}` {{ #{name} .api-name }}', '']
+    out = [
+        f'<section class="api-entry" data-api-section data-api-name="{html.escape(name.lower())}" data-api-search="{search_attr}" markdown="1">',
+        '',
+        f'### `{name}` {{ #{name} .api-name }}',
+        '',
+    ]
     if source:
         out += [f'<p class="api-source" markdown="span">{source}</p>', '']
     out += _signature_block(sig)
     out += [summary, '']
-    if description:
-        out += [description, '']
-    if limits:
-        out += ['!!! note "Limitations"', '', textwrap.indent(limits, '    '), '']
+    if body:
+        out += [body, '']
 
     # Only list explicit (non-inferred) compile-time parameters that appear in the displayed signature.
     sig_params = set()
@@ -895,6 +1010,8 @@ def _detailed_function_markdown(package, name, entry, source=''):
     if lead['raises'] and lead['raises_doc']:
         out += ['**Raises**', '', _typed(lead['error'], lead['raises_doc']), '']
 
+    out += _render_sections(sections)
+
     # Show additional overloads only when there are distinct meaningful user forms (not 15 internal vmap dispatchers).
     if not override and len(overloads) > 1:
         seen = {sig}
@@ -909,37 +1026,107 @@ def _detailed_function_markdown(package, name, entry, source=''):
             for cs, sdoc in rest:
                 out.append(f'<p>{html.escape(sdoc)}</p><pre><code>{html.escape(cs)}</code></pre>')
             out += ['</details>', '']
+    out += ['</section>', '']
     return out
 
 
-def _function_table_row(package, name, entry):
+def _function_table_calls(package, name, entry):
     full_name = f'{package}.{name}'
     overloads = entry['overloads']
     lead = primaries(overloads)[0]
     if package in ('batch', 'apn_mojo') and name in _MATH_CALLS:
-        calls = _math_signatures(name, overloads)
-    elif entry['provider'] == 'batch/statistics':
-        # Show the flat and axis forms separately. Only the latter takes keepdims.
+        return _math_signatures(name, overloads)
+    if entry['provider'] == 'batch/statistics':
         options = dict(axis='axis', keepdims='keepdims=False', ddof='ddof=0', context='context=None')
         calls = []
         for ov in overloads:
             keywords = [options[arg['name']] for arg in ov['args'][1:]]
             calls.append(f"{name}(values, *, {', '.join(keywords)})")
-    elif full_name in TABLE_SIGNATURE_OVERRIDES:
-        calls = [TABLE_SIGNATURE_OVERRIDES[full_name]]
-    else:
-        sig = compact_signature(lead['signature'])
-        if package == 'apn_mojo' and len(overloads) > 1:
-            # Simplify root dispatchers like `sin(value: FloatLike, *, context: Optional[ArithmeticContext] = None) raises -> Float`
-            # into clean family-agnostic call signatures `sin(value, *, context=None)`.
-            sig = re.sub(r':\s*[^,)=]+', '', sig)
-            sig = re.sub(r'\s*raises\b.*$', '', sig)
-            sig = re.sub(r'\s*->.*$', '', sig)
-        calls = [sig]
-    rendered = ' or '.join(f'`{_escape_table(call)}`' for call in calls)
-    summary = _escape_table(_clean_summary(full_name, lead['summary']))
-    anchor = f'<span id="{name}" class="api-anchor"></span>'
-    return f'| {anchor}`{name}` | {rendered} | {summary} |'
+        return calls
+    if full_name in TABLE_SIGNATURE_OVERRIDES:
+        return [TABLE_SIGNATURE_OVERRIDES[full_name]]
+    sig = compact_signature(lead['signature'])
+    if package == 'apn_mojo' and len(overloads) > 1:
+        sig = re.sub(r':\s*[^,)=]+', '', sig)
+        sig = re.sub(r'\s*raises\b.*$', '', sig)
+        sig = re.sub(r'\s*->.*$', '', sig)
+    return [sig]
+
+
+def _function_table_row(package, name, entry, source=''):
+    full_name = f'{package}.{name}'
+    overloads = entry['overloads']
+    lead = primaries(overloads)[0]
+    calls = _function_table_calls(package, name, entry)
+    summary = _clean_summary(full_name, lead['summary'])
+    has_ex = _has_examples(entry)
+    # For multi-family root/batch dispatchers, show the clean conceptual call form(s)
+    # instead of dumping 8 nearly identical overloads inside the drawer.
+    is_dispatcher = package in ('apn_mojo', 'batch') and (name in _MATH_CALLS or len(overloads) > 1)
+    sig_override = '\n'.join(f'def {c}' for c in calls) if is_dispatcher else None
+    detail = _row_detail_markdown(
+        package, name, lead, overloads,
+        sig_override=sig_override,
+        source=source,
+    ) if _has_row_details(lead, overloads) else None
+    return _row_html(
+        name, name, calls, summary,
+        has_example=has_ex,
+        detail_lines=detail,
+        search_text=f'{package} {name} {summary}',
+    )
+
+
+def build_symbol_index(api, reference_map):
+    """Build a flat JSON-serializable lookup index of every public type, method, and function."""
+    items = []
+    for full, entry in sorted(api['entries'].items()):
+        package, name = full.split('.', 1)
+        page_url = reference_map[package].removesuffix('.md') + '/'
+        if page_url == 'reference/index/':
+            page_url = 'reference/'
+        if entry['kind'] == 'function':
+            overloads = entry['overloads']
+            lead = primaries(overloads)[0]
+            override, _ = _call_forms(full, name, overloads)
+            if override:
+                sig = ' '.join(override.splitlines()[0].removeprefix('def ').split())
+            else:
+                sig = _function_table_calls(package, name, entry)[0]
+            items.append(dict(
+                name=name,
+                qualified=f'{package}.{name}',
+                package=package,
+                kind='function',
+                signature=sig,
+                summary=_clean_summary(full, lead['summary']),
+                url=f'{page_url}#{name}',
+                hasExample=_has_examples(entry),
+            ))
+            continue
+        items.append(dict(
+            name=name,
+            qualified=f'{package}.{name}',
+            package=package,
+            kind=entry['kind'],
+            signature=display_signature(entry['signature']).splitlines()[0],
+            summary=entry['summary'],
+            url=f'{page_url}#{name}',
+            hasExample=_has_examples(entry),
+        ))
+        for mname, movs in sorted(entry.get('methods', {}).items(), key=lambda kv: _method_sort_key(kv[0])):
+            lead = primaries(movs)[0]
+            items.append(dict(
+                name=f'{name}.{mname}',
+                qualified=f'{package}.{name}.{mname}',
+                package=package,
+                kind='method',
+                signature=compact_signature(lead['signature']),
+                summary=lead['summary'],
+                url=f'{page_url}#{name}.{mname}',
+                hasExample=any(extract_examples(o.get('description', '')) for o in movs),
+            ))
+    return items
 
 
 def package_markdown(package, api, page_of, source_of=None):
@@ -947,7 +1134,16 @@ def package_markdown(package, api, page_of, source_of=None):
     entries = {full.split('.', 1)[1]: entry for full, entry in api['entries'].items()
                if full.split('.', 1)[0] == package}
 
-    out = []
+    pkg_label = 'apn_mojo' if package == 'apn_mojo' else f'apn_mojo.{package}'
+    out = [
+        '<div class="api-toolbar" data-api-toolbar>',
+        f'<input type="search" class="api-filter" placeholder="Filter symbols in {html.escape(pkg_label)}…" '
+        f'aria-label="Filter symbols in {html.escape(pkg_label)}" autocomplete="off">',
+        '<span class="api-filter-count" aria-live="polite"></span>',
+        '<button type="button" class="api-toggle-all" data-expanded="false">Expand all details</button>',
+        '</div>',
+        '',
+    ]
 
     # 1. Core types (structs, enums, traits, aliases) in logical order.
     type_names = [n for n, e in entries.items() if e['kind'] != 'function']
@@ -973,7 +1169,8 @@ def package_markdown(package, api, page_of, source_of=None):
     # 3. Task-grouped function tables.
     remaining = set(func_names) - set(detailed)
     if remaining:
-        out += ['## Function reference { #api-functions }', '']
+        out += ['## Function reference { #api-functions }', '',
+                'Click any function row to expand its full signature, arguments, and usage example.', '']
         groups = list(FUNCTION_GROUPS.get(package, []))
         covered = set()
         for title, intro, names in groups:
@@ -981,20 +1178,34 @@ def package_markdown(package, api, page_of, source_of=None):
             if not present:
                 continue
             covered.update(present)
-            out += [f'### {title} {{ #api-{_slug(title)} }}', '']
+            out += [f'<section class="api-group" data-api-group markdown="1">', '',
+                    f'### {title} {{ #api-{_slug(title)} }}', '']
             if intro:
                 out += [intro, '']
-            out += ['| Function | Signature | What it does |', '|---|---|---|']
+            out += [
+                '<div class="api-table" data-api-table>',
+                '<div class="api-table-head">'
+                '<span>Function</span><span>Signature</span><span>What it does</span>'
+                '</div>',
+            ]
             for name in present:
-                out.append(_function_table_row(package, name, entries[name]))
-            out.append('')
+                entry = entries[name]
+                source = f'Source: [`apn_mojo/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
+                out += _function_table_row(package, name, entry, source)
+            out += ['</div>', '', '</section>', '']
 
         leftover = sorted(remaining - covered)
         if leftover:
-            out += ['### Other functions { #api-other-functions }', '',
-                    '| Function | Signature | What it does |', '|---|---|---|']
+            out += ['<section class="api-group" data-api-group markdown="1">', '',
+                    '### Other functions { #api-other-functions }', '',
+                    '<div class="api-table" data-api-table>',
+                    '<div class="api-table-head">'
+                    '<span>Function</span><span>Signature</span><span>What it does</span>'
+                    '</div>']
             for name in leftover:
-                out.append(_function_table_row(package, name, entries[name]))
-            out.append('')
+                entry = entries[name]
+                source = f'Source: [`apn_mojo/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
+                out += _function_table_row(package, name, entry, source)
+            out += ['</div>', '', '</section>', '']
 
     return '\n'.join(out)

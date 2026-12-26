@@ -1,4 +1,5 @@
-"""Include maintained examples and source downloads; check the documentation."""
+"""Include maintained examples, API symbol index and source downloads; check the documentation."""
+import json
 from pathlib import Path
 import re
 import sys
@@ -8,7 +9,8 @@ from mkdocs.structure.files import File
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
-from docs_contract import EXAMPLES, audit_docs, render_markdown
+from api_reference import build_symbol_index
+from docs_contract import EXAMPLES, REFERENCE, audit_docs, data, render_markdown
 
 
 def on_config(config):
@@ -30,6 +32,8 @@ def on_files(files, config):
     sources = list((ROOT / 'src/apn_mojo').rglob('*.mojo')) + list(EXAMPLES.rglob('*.mojo'))
     for path in sorted(sources):
         files.append(File.generated(config, 'downloads/' + path.relative_to(ROOT).as_posix(), abs_src_path=str(path)))
+    index = build_symbol_index(data('api.json'), REFERENCE)
+    files.append(File.generated(config, 'assets/api-index.json', content=json.dumps(index, separators=(',', ':'))))
     return files
 
 

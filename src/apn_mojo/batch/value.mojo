@@ -1243,6 +1243,14 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
         A native number cannot be the left operand of a comparison; write
         `batch > native`. Batches are not hash keys. A slice keeps its whole
         source alive; copy a small slice with `Batch[T](values.to_list())`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer
+
+        var xs = Batch[Integer]([1, 4, 9, 16])
+        print(xs[xs > 5])  # => [9, 16]
+        ```
     """
 
     # Arrow-style typed array: a shared immutable value list read through a
@@ -1366,6 +1374,15 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
         Raises:
             For an integer type, at the first value that is not a whole number in
             its range.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Batch, Integer
+
+            var xs = Batch[Integer]([10, 20, 30])
+            var raw = xs.to_native[DType.int64]()
+            print(len(raw), raw[1])  # => 3 20
+            ```
         """
         var values = self.to_list()
         var result = List[SIMD[dtype, 1]](capacity=len(values))
@@ -1502,6 +1519,14 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
 
         Raises:
             When the sizes differ.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Batch, Integer
+
+            var m = Batch[Integer]([1, 2, 3, 4, 5, 6]).reshape([2, 3])
+            print(m.shape()[0], m.shape()[1], m[1, 2])  # => 2 3 6
+            ```
         """
         return _batch_from[Self.T](self._array().reshaped(shape.copy()))
 
@@ -1516,6 +1541,15 @@ struct Batch[T: ImplicitlyCopyable & Deinitable](
 
         Raises:
             When `axes` is not a permutation.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Batch, Integer
+
+            var m = Batch[Integer]([1, 2, 3, 4, 5, 6]).reshape([2, 3])
+            var t = m.transpose()
+            print(t.shape()[0], t.shape()[1], t[2, 1])  # => 3 2 6
+            ```
         """
         return _batch_from[Self.T](self._array().transposed(axes))
 

@@ -2238,6 +2238,14 @@ def vmap[
         The function cannot capture local variables; pass shared values as
         arguments or `context=`. Functions take one to four positional
         arguments, optionally with a keyword-only `context`, or one flat tuple.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, integer, vmap
+
+        var xs = Batch[Integer]([12, 18, 25])
+        print(vmap[integer.gcd]()(xs, Integer(15)))  # => [3, 3, 5]
+        ```
     """
     comptime assert _ArgumentLeaf[T], "vmap arguments must be apn_mojo numbers, numeric batches, Mask or Bool."
     comptime assert _MappingLeaf[R], "vmap must return an apn_mojo number, numeric batch, Mask or Bool."

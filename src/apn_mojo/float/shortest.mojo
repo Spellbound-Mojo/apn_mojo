@@ -10,7 +10,17 @@ from ._bounds10 import _EXACT_POWER_BITS, _floor_scaled, _log10_pow2
 @fieldwise_init
 struct ShortestDecimal(ImplicitlyCopyable, Writable):
     """A decimal `(-1)**negative * digits * 10**exponent10`; see
-    `shortest_decimal`."""
+    `shortest_decimal`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, shortest_decimal
+
+        var x = Float("0.1", context=ArithmeticContext(format=FloatFormat.binary64()))
+        var sd = shortest_decimal(x)
+        print(sd.digits(), sd.exponent10())  # => 1 -1
+        ```
+    """
 
     var _negative: Bool
     var _digits: Integer
@@ -151,6 +161,14 @@ def shortest_decimal(x: Float, *, limits: Optional[ConversionLimits] = None) rai
 
     Raises:
         For infinity and NaN, or when the digits exceed `limits`.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ArithmeticContext, Float, FloatFormat, shortest_decimal
+
+        var x = Float("0.125", context=ArithmeticContext(format=FloatFormat.binary64()))
+        print(shortest_decimal(x))  # => 125e-3
+        ```
     """
     var budget = _ConversionBudget(limits)
     budget.values(1)

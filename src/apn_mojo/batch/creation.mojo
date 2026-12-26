@@ -100,6 +100,13 @@ def zeros[T: ImplicitlyCopyable & Deinitable](
 
     Raises:
         On a negative dimension or an invalid context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, batch
+
+        print(batch.zeros[Integer]([2, 3]).shape()[0], batch.zeros[Integer](3))  # => 2 [0, 0, 0]
+        ```
     """
     return _filled(shape, _whole[T](0, context))
 
@@ -121,6 +128,13 @@ def ones[T: ImplicitlyCopyable & Deinitable](
 
     Raises:
         On a negative dimension or an invalid context.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, batch
+
+        print(batch.ones[Integer](3))  # => [1, 1, 1]
+        ```
     """
     return _filled(shape, _whole[T](1, context))
 
@@ -143,6 +157,13 @@ def full[T: ImplicitlyCopyable & Deinitable](shape: _Dimensions, value: T) raise
 
     Raises:
         On a negative dimension.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Rational, batch
+
+        print(batch.full(3, Rational(1, 2)))  # => [1/2, 1/2, 1/2]
+        ```
     """
     return _filled(shape, value)
 
@@ -183,6 +204,13 @@ def arange[T: ImplicitlyCopyable & Deinitable](
 
     Raises:
         For a zero step, or a value that is not whole for Integer elements.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Rational, batch
+
+        print(batch.arange[Rational](0, 2, Rational(1, 2)))  # => [0, 1/2, 1, 3/2]
+        ```
     """
     if step == Rational(0):
         raise Error("arange needs a nonzero step.")
@@ -218,6 +246,13 @@ def linspace[T: ImplicitlyCopyable & Deinitable](
 
     Raises:
         For a negative count, or a value that is not whole for Integer elements.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Rational, batch
+
+        print(batch.linspace[Rational](0, 1, 5))  # => [0, 1/4, 1/2, 3/4, 1]
+        ```
     """
     if num < 0:
         raise Error("linspace needs a nonnegative number of values.")

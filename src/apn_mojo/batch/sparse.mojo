@@ -88,6 +88,15 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
 
     Parameters:
         T: A numeric Batch element type.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Float, SparseBatch, exp
+
+        var sp = SparseBatch[Float].from_dense(Batch[Float]([0, 0, 0]), fill=Float(0))
+        var shifted = exp(value=sp)
+        print(shifted.fill_value().value(), shifted.stored_count())  # => 1.0 0
+        ```
     """
 
     comptime Element = Self.T
@@ -229,6 +238,14 @@ struct SparseBatch[T: _BatchElement & ImplicitlyCopyable & Deinitable](_UnaryBat
 
         Raises:
             On a checked size error.
+
+        Examples:
+            ```mojo
+            from apn_mojo import Batch, Integer, SparseBatch
+
+            var sp = SparseBatch[Integer].from_dense(Batch[Integer]([0, 7, 0, 9]), fill=Integer(0))
+            print(sp.stored_count(), sp[1])  # => 2 7
+            ```
         """
         var data = _Entries[Self.T](source.shape(), fill)
         for i in range(len(source)):
@@ -812,6 +829,15 @@ def sparse_map[
 
     Raises:
         On a checked size error or the earliest failing logical element.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Batch, Integer, SparseBatch, integer, sparse_map
+
+        var sp = SparseBatch[Integer].from_dense(Batch[Integer]([0, -5, 0, 3]), fill=Integer(0))
+        var mapped = sparse_map[integer.abs](sp)
+        print(mapped.to_dense())  # => [0, 5, 0, 3]
+        ```
     """
     return _map_numeric[E, T, Bool, R, False, _without_context[T, R, function]](source, False)
 
