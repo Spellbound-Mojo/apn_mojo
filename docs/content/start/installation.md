@@ -2,8 +2,8 @@
 
 ## Supported platforms
 
-APN Mojo 1.0.3 targets **Mojo 1.3.0** on **Linux x86-64** and **Apple Silicon
-macOS**. Check the
+APN Mojo 1.0.3 targets **Mojo 1.3.0** on **Linux (x86-64 and ARM64)** and
+**Apple Silicon macOS**. Check the
 [Mojo system requirements](https://docs.modular.com/mojo/requirements/) for OS
 prerequisites.
 
@@ -32,7 +32,7 @@ channels = [
     "https://forge.mojolang.org",
     "conda-forge",
 ]
-platforms = ["linux-64", "osx-arm64"]
+platforms = ["linux-64", "linux-aarch64", "osx-arm64"]
 
 [dependencies]
 mojo = "==1.3.0"

@@ -12,8 +12,8 @@ reductions, running scans, and outer products with `lift`.
 ![Mojo 1.3.0](https://img.shields.io/badge/Mojo-1.3.0-orange)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-blue)
 
-**APN Mojo 1.0.3** targets **Mojo 1.3.0** on Linux x86-64 and Apple Silicon
-macOS.
+**APN Mojo 1.0.3** targets **Mojo 1.3.0** on Linux (x86-64 and ARM64) and
+Apple Silicon macOS.
 
 ## Quick start
 

@@ -2,8 +2,8 @@
 
 ## Supported platforms
 
-APN Mojo 1.0.3 targets stable **Mojo 1.3.0** on **Linux x86-64** and **Apple
-Silicon macOS**.
+APN Mojo 1.0.3 targets stable **Mojo 1.3.0** on **Linux (x86-64 and ARM64)**
+and **Apple Silicon macOS**.
 
 All runtime arithmetic is pure Mojo with no GMP, MPFR, MPC, or Python
 dependency. Multithreaded batch operations use POSIX threads on Linux and macOS.

@@ -8,8 +8,9 @@ fractions, binary floats and complex numbers at any precision, interval
 arithmetic with guaranteed bounds, and dense or sparse batches—with no runtime
 dependency on GMP, MPFR, MPC, or Python.
 
-APN Mojo 1.0.3 targets stable **Mojo 1.3.0** on Linux x86-64 and Apple Silicon
-macOS. See [Installation](start/installation.md) to get set up in a few minutes.
+APN Mojo 1.0.3 targets stable **Mojo 1.3.0** on Linux (x86-64 and ARM64) and
+Apple Silicon macOS. See [Installation](start/installation.md) to get set up in
+a few minutes.
 
 <div class="hero-actions" markdown="1">
 [Get started](start/installation.md){ .button .primary }
