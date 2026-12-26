@@ -27,6 +27,8 @@ from apn_mojo import Batch, SparseBatch, Mask, SparseMask, vmap, batch
 | **Elementwise math** | [NumPy-style functions](#numpy-style-functions) & [Function reference](#api-functions) |
 | **Export native arrays & control threads** | [Native values](#native-values), [Threads](#threads) |
 
+<!-- api: batch -->
+
 ## NumPy-style functions
 
 Import `from apn_mojo import batch` for familiar array calls: `batch.exp(xs)`,
@@ -258,8 +260,6 @@ Linux). `set_num_threads` is process-wide and takes effect on the next
 operation—call it outside mapped callbacks.
 
 <!-- example: docs/examples/batch_threads.mojo -->
-
-<!-- api: batch -->
 
 ## Family batch guides & examples
 

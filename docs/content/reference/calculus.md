@@ -25,6 +25,24 @@ from apn_mojo import Ball, BallContext, ball, calculus
 | Check the absolute accuracy goal | [`IntegralStop`](#IntegralStop) from `result.stop()` |
 | Inspect cost | `result.evaluations()` and `result.precision()` |
 
+## Write a reliable callback
+
+- Use the same real function for every evaluation. Enclose
+  **every** value on the argument ball, including any rounding beyond
+  the exact endpoints. Use the given `context` for ball arithmetic.
+- Return `Ball.indeterminate()` if the argument leaves the domain.
+  In a root search, a nonfinite range over an interval of positive width gives
+  `domain_unresolved`. For equal endpoints the solver checks just that
+  point and retries an inconclusive value up to the budget.
+  This protects against treating the sign change of `1/x` across zero as
+  a root. You remain responsible for continuity.
+- Pass `max_evaluations` to bound the number of callback calls, including
+  retries. Use [`BallContext`](ball.md#BallContext) to set the starting
+  and maximum requested midpoint precision. Exceptions from the callback
+  propagate to the caller.
+
+<!-- api: calculus -->
+
 ## Enclose the positive square root of two
 
 On `[1, 2]`, the function `x² - 2` changes sign and its derivative `2x`
@@ -195,21 +213,3 @@ substitution. Use the range rule if you only know continuity.
 This argument depends on the known weight and the continuous factor.
 Check that the substitution accounts for the full interval and that
 your callback encloses the continuous extension on rounded inputs.
-
-## Write a reliable callback
-
-- Use the same real function for every evaluation. Enclose
-  **every** value on the argument ball, including any rounding beyond
-  the exact endpoints. Use the given `context` for ball arithmetic.
-- Return `Ball.indeterminate()` if the argument leaves the domain.
-  In a root search, a nonfinite range over an interval of positive width gives
-  `domain_unresolved`. For equal endpoints the solver checks just that
-  point and retries an inconclusive value up to the budget.
-  This protects against treating the sign change of `1/x` across zero as
-  a root. You remain responsible for continuity.
-- Pass `max_evaluations` to bound the number of callback calls, including
-  retries. Use [`BallContext`](ball.md#BallContext) to set the starting
-  and maximum requested midpoint precision. Exceptions from the callback
-  propagate to the caller.
-
-<!-- api: calculus -->

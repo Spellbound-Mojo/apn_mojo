@@ -746,9 +746,37 @@ def _method_sort_key(name):
     return (2, name)
 
 
-def _row_detail_markdown(package, anchor_id, lead, overloads, *, sig_override=None, result_doc=None, source=''):
+_EXAMPLE_FALLBACK_ORDER = ('float', 'integer', 'complex', 'ball', 'rational')
+
+
+def _inherited_example(api, package, name):
+    """For root/batch math dispatchers without their own example, reuse the family docstring example."""
+    if not api or package not in ('apn_mojo', 'batch'):
+        return None, ''
+    entries = api.get('entries', {})
+    for owner in _EXAMPLE_FALLBACK_ORDER:
+        candidate = entries.get(f'{owner}.{name}')
+        if not candidate or candidate.get('kind') != 'function':
+            continue
+        for ov in candidate.get('overloads', []):
+            _, sec = parse_description(ov.get('description', ''))
+            if sec.get('Examples'):
+                return owner, sec['Examples']
+    return None, ''
+
+
+def _row_detail_markdown(package, anchor_id, lead, overloads, *, sig_override=None, result_doc=None,
+                         source='', inherited_example=None, page_of=None):
     """Build the expandable Markdown body for a table-row function or method."""
     body, sections = parse_description(lead.get('description', ''))
+    if not sections.get('Examples') and inherited_example and inherited_example[1]:
+        owner, ex_md = inherited_example
+        sections = dict(sections)
+        if page_of:
+            ref_link = f'[`apn_mojo.{owner}.{anchor_id}`]({page_of(owner, anchor_id)})'
+            sections['Examples'] = f'{ex_md}\n\n*Scalar example from {ref_link}; pass a `Batch` or `SparseBatch` to apply elementwise.*'
+        else:
+            sections['Examples'] = ex_md
     sig = sig_override or display_signature(lead['signature'])
 
     out = []
@@ -1053,13 +1081,15 @@ def _function_table_calls(package, name, entry):
     return [sig]
 
 
-def _function_table_row(package, name, entry, source=''):
+def _function_table_row(package, name, entry, source='', *, api=None, page_of=None):
     full_name = f'{package}.{name}'
     overloads = entry['overloads']
     lead = primaries(overloads)[0]
     calls = _function_table_calls(package, name, entry)
     summary = _clean_summary(full_name, lead['summary'])
-    has_ex = _has_examples(entry)
+    own_ex = _has_examples(entry)
+    inherited = (None, '') if own_ex else _inherited_example(api, package, name)
+    has_ex = own_ex or bool(inherited[1])
     # For multi-family root/batch dispatchers, show the clean conceptual call form(s)
     # instead of dumping 8 nearly identical overloads inside the drawer.
     is_dispatcher = package in ('apn_mojo', 'batch') and (name in _MATH_CALLS or len(overloads) > 1)
@@ -1068,7 +1098,9 @@ def _function_table_row(package, name, entry, source=''):
         package, name, lead, overloads,
         sig_override=sig_override,
         source=source,
-    ) if _has_row_details(lead, overloads) else None
+        inherited_example=inherited,
+        page_of=page_of,
+    ) if (_has_row_details(lead, overloads) or has_ex) else None
     return _row_html(
         name, name, calls, summary,
         has_example=has_ex,
@@ -1101,7 +1133,7 @@ def build_symbol_index(api, reference_map):
                 signature=sig,
                 summary=_clean_summary(full, lead['summary']),
                 url=f'{page_url}#{name}',
-                hasExample=_has_examples(entry),
+                hasExample=_has_examples(entry) or bool(_inherited_example(api, package, name)[1]),
             ))
             continue
         items.append(dict(
@@ -1191,7 +1223,7 @@ def package_markdown(package, api, page_of, source_of=None):
             for name in present:
                 entry = entries[name]
                 source = f'Source: [`apn_mojo/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
-                out += _function_table_row(package, name, entry, source)
+                out += _function_table_row(package, name, entry, source, api=api, page_of=page_of)
             out += ['</div>', '', '</section>', '']
 
         leftover = sorted(remaining - covered)
@@ -1205,7 +1237,7 @@ def package_markdown(package, api, page_of, source_of=None):
             for name in leftover:
                 entry = entries[name]
                 source = f'Source: [`apn_mojo/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
-                out += _function_table_row(package, name, entry, source)
+                out += _function_table_row(package, name, entry, source, api=api, page_of=page_of)
             out += ['</div>', '', '</section>', '']
 
     return '\n'.join(out)

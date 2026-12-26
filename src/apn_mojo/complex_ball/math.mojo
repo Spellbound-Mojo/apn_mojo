@@ -105,6 +105,14 @@ def conjugate(value: ComplexBall) raises -> ComplexBall:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, complex_ball
+
+        var c = complex_ball.conjugate(ComplexBall(3, 4))
+        print(c.real().midpoint(), c.imag().midpoint())  # => 3.0 -4.0
+        ```
     """
     return ComplexBall(_real=value.real(), _imag=_negate(value.imag()))
 
@@ -125,6 +133,14 @@ def abs(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> 
 
     Raises:
         Only on an invalid precision or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, ball, complex_ball
+
+        var mag = complex_ball.abs(ComplexBall(3, 4))
+        print(ball.contains(mag, 5))  # => True
+        ```
     """
     var w = _bits(value, context)
     if value.is_indeterminate():
@@ -155,6 +171,14 @@ def angle(value: ComplexBall, *, context: Optional[BallContext] = None) raises -
 
     Raises:
         Only on an invalid precision or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, complex_ball
+
+        var theta = complex_ball.angle(ComplexBall(0, 1))
+        print(theta.certainly_positive())  # => True
+        ```
     """
     var w = _bits(value, context)
     var y = value.imag()
@@ -180,6 +204,14 @@ def pow_int(value: ComplexBall, exponent: Integer, *, context: Optional[BallCont
 
     Raises:
         Only on an invalid precision or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, Integer, complex_ball
+
+        var z = complex_ball.pow_int(ComplexBall(1, 1), Integer(4))
+        print(complex_ball.contains(z, ComplexBall(-4, 0)))  # => True
+        ```
     """
     var w = _bits(value, context)
     var c = Optional[BallContext](BallContext(w + 8))

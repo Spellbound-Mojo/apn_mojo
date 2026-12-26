@@ -65,6 +65,7 @@ nav:
       - 7. Vectorization with vmap and lift: tutorial/vectorization.md
       - 8. Errors and recovery: tutorial/errors.md
       - 9. Text and JSON: tutorial/conversion.md
+      - 10. Certified roots and integrals: tutorial/calculus.md
   - Guides:
       - Precision and accuracy: guides/precision.md
       - Exact combinatorics: guides/combinatorics.md

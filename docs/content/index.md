@@ -61,8 +61,8 @@ mappings, `lift` folds, and single-rounded `sum` and `dot`.
 
 ## First program
 
-After [setting up a checkout](start/installation.md), run `quickstart.mojo`
-from the repository root:
+After [installing `apn_mojo`](start/installation.md) (via Mojo Forge or a
+local checkout), try `quickstart.mojo`:
 
 ```sh
 pixi run --locked mojo run -I src docs/examples/quickstart.mojo
@@ -124,7 +124,7 @@ putting values in a batch.
 |---|---|
 | Install Pixi and run my first program | [Installation](start/installation.md) |
 | Look up common calls on one page | [Quick reference](guides/quick-reference.md) |
-| Follow step-by-step hands-on lessons | [Tutorials (1–9)](tutorial/index.md) |
+| Follow step-by-step hands-on lessons | [Tutorials (1–10)](tutorial/index.md) |
 | Pick working precision and certify printed digits | [Precision and accuracy](guides/precision.md) |
 | Work with dense/sparse batches and masks | [Batches and selections](tutorial/batches.md) |
 | Map custom functions or build folds | [Vectorization with vmap and lift](tutorial/vectorization.md) |
@@ -132,7 +132,7 @@ putting values in a batch.
 | Handle errors and inspect typed failures | [Errors and recovery](tutorial/errors.md) |
 | Save values losslessly as text or JSON | [Text and JSON](tutorial/conversion.md) |
 | Look up any type, method, or function | [API reference](reference/index.md) |
-| Enclose a real root or definite integral | [Certified calculus](reference/calculus.md) |
+| Enclose a real root or definite integral | [Certified calculus tutorial](tutorial/calculus.md) · [API reference](reference/calculus.md) |
 | Browse all runnable examples | [Example gallery](examples/index.md) |
 | Check platform limits or fix an error | [Support and limitations](guides/status.md) · [Troubleshooting](guides/troubleshooting.md) |
 | Read about internal algorithms and benchmarks | [Architecture](architecture/overview.md) |

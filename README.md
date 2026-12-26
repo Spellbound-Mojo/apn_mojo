@@ -17,13 +17,28 @@ macOS.
 
 ## Quick start
 
-Clone the repo and install the pinned [Pixi](https://pixi.sh/) environment:
+### Install with Pixi (Mojo Forge)
+
+`apn_mojo` is distributed on [Mojo Forge](https://forge.mojolang.org)
+(`https://prefix.dev/channels/mojo-forge`). Create a new
+[Pixi](https://pixi.sh/) project with the Modular, Mojo Forge, and conda-forge
+channels and add `mojo` and `apn_mojo`:
 
 ```sh
-git clone https://github.com/Spellbound-Mojo/apn_mojo.git
-cd apn_mojo
-pixi install --locked
-pixi run --locked mojo --version
+pixi init my-project \
+  -c https://conda.modular.com/max \
+  -c https://forge.mojolang.org \
+  -c conda-forge
+cd my-project
+pixi add mojo apn_mojo
+```
+
+In an existing `pixi.toml`, add `"https://forge.mojolang.org"` to `channels`
+and run `pixi add apn_mojo`. Then run your program directly (no `-I` flag
+needed):
+
+```sh
+pixi run mojo run --Werror my_program.mojo
 ```
 
 Try an exact calculation well past 64-bit integer limits:
@@ -41,12 +56,6 @@ def main() raises:
     print("unchanged copy:", saved == Integer(2) ** 100)
 ```
 
-Run [first_integer.mojo](docs/examples/first_integer.mojo):
-
-```sh
-pixi run --locked mojo run -I src --Werror docs/examples/first_integer.mojo
-```
-
 ```text
 2 ** 100: 1267650600228229401496703205376
 plus one: 1267650600228229401496703205377
@@ -54,8 +63,18 @@ unchanged copy: True
 ```
 
 Updating `value` leaves `saved` untouched—every value and slice in APN Mojo has
-value semantics. Pass `-I src` when running from a checkout (or the absolute
-path to `src` from another project).
+value semantics.
+
+### Run from a checkout
+
+To run the bundled examples or contribute, clone the repo and pass `-I src`:
+
+```sh
+git clone https://github.com/Spellbound-Mojo/apn_mojo.git
+cd apn_mojo
+pixi install --locked
+pixi run --locked mojo run -I src --Werror docs/examples/first_integer.mojo
+```
 
 Next, try `pixi run --locked example` for a full `Integer` tour, or
 [quickstart.mojo](docs/examples/quickstart.mojo) for fractions, floats, and
@@ -161,7 +180,7 @@ pixi run --locked -e docs docs-serve
 |---|---|
 | [Installation](docs/content/start/installation.md) | Pixi setup, running programs, tests, and examples |
 | [Quick reference](docs/content/guides/quick-reference.md) | One-page cheat sheet of everyday calls, contexts, batches, and gotchas |
-| [Tutorials (1–9)](docs/content/tutorial/index.md) | Hands-on walkthroughs for every number type, batches, `vmap`/`lift`, errors, and JSON |
+| [Tutorials (1–10)](docs/content/tutorial/index.md) | Hands-on walkthroughs for every number type, batches, `vmap`/`lift`, errors, JSON, and certified calculus |
 | [Precision and accuracy](docs/content/guides/precision.md) | Choosing bit widths, avoiding cancellation, and certifying decimal digits |
 | [API reference](docs/content/reference/index.md) | Find packages, types, and functions by task |
 | [Example gallery](docs/content/examples/index.md) | Complete `.mojo` programs verified by `pixi run --locked docs-test` |
@@ -174,6 +193,7 @@ pixi run --locked -e docs docs-serve
 pixi run --locked test --timeout 1500            # functional tests (one suite at a time)
 pixi run --locked test --suite ball              # run a single suite
 pixi run --locked docs-test                      # compile and verify every documentation example
+pixi run --locked docs-docstring-test            # compile and verify every docstring Examples: snippet
 pixi run --locked -e docs docs-check             # strict MkDocs build + link and search audit
 ```
 

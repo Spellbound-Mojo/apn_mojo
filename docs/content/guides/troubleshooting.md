@@ -15,7 +15,7 @@ Then compare your failing call with a working program in the
 
 | Symptom | Fix |
 |---|---|
-| `module 'apn_mojo' not found` | Pass `-I src` from the checkout root, or the absolute path to `src` from another directory. |
+| `module 'apn_mojo' not found` | Install `apn_mojo` from [Mojo Forge](../start/installation.md#install-with-pixi-mojo-forge) (`pixi add apn_mojo`), or pass `-I src` when running from a checkout. |
 | Native integer overflows before reaching `Integer` | Wrap native variables in `Integer(...)` *before* doing the arithmetic—converting an already-overflowed native int can't restore lost bits. |
 | `if batch_a > batch_b:` fails to compile | Batch comparisons return a `Mask`; call `.any()` or `.all()` to get a `Bool`. |
 | `native < value` fails to compile | Put the APN value on the left (`value > native`) or wrap the native number (`Integer(native) < value`). |

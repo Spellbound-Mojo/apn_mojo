@@ -28,6 +28,14 @@ def contains(ball: ComplexBall, value: ComplexBall) raises -> Bool:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, ComplexBall, Rational, complex_ball
+
+        var box = ComplexBall(Ball(1, Rational(1, 2)), Ball(4, Rational(1, 2)))
+        print(complex_ball.contains(box, ComplexBall(1, 4)))  # => True
+        ```
     """
     return _contains_ball(ball.real(), value.real()) and _contains_ball(ball.imag(), value.imag())
 
@@ -43,6 +51,14 @@ def contains_zero(ball: ComplexBall) raises -> Bool:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, ComplexBall, Rational, complex_ball
+
+        var near_zero = ComplexBall(Ball(0, Rational(1, 4)), Ball(0, Rational(1, 4)))
+        print(complex_ball.contains_zero(near_zero))  # => True
+        ```
     """
     return _contains_zero(ball.real()) and _contains_zero(ball.imag())
 
@@ -59,6 +75,15 @@ def overlaps(a: ComplexBall, b: ComplexBall) raises -> Bool:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, ComplexBall, Rational, complex_ball
+
+        var a = ComplexBall(Ball(0, Rational(1)), Ball(0, Rational(1)))
+        var b = ComplexBall(Ball(1, Rational(1)), Ball(1, Rational(1)))
+        print(complex_ball.overlaps(a, b))  # => True
+        ```
     """
     return _overlaps(a.real(), b.real()) and _overlaps(a.imag(), b.imag())
 
@@ -75,6 +100,14 @@ def hull(a: ComplexBall, b: ComplexBall) raises -> ComplexBall:
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, complex_ball
+
+        var h = complex_ball.hull(ComplexBall(1, 2), ComplexBall(3, 4))
+        print(complex_ball.contains(h, ComplexBall(2, 3)))  # => True
+        ```
     """
     return ComplexBall(_real=_hull(a.real(), b.real()), _imag=_hull(a.imag(), b.imag()))
 
@@ -92,6 +125,15 @@ def intersection(a: ComplexBall, b: ComplexBall) raises -> Optional[ComplexBall]
 
     Raises:
         Only on a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Ball, ComplexBall, Rational, complex_ball
+
+        var a = ComplexBall(Ball(0, Rational(1)), Ball(0, Rational(1)))
+        var b = ComplexBall(Ball(1, Rational(1)), Ball(1, Rational(1)))
+        print(Bool(complex_ball.intersection(a, b)))  # => True
+        ```
     """
     var re = _intersection(a.real(), b.real())
     var im = _intersection(a.imag(), b.imag())

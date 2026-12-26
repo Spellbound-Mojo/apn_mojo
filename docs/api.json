@@ -11843,7 +11843,7 @@
        "variadic": false
       }
      ],
-     "description": "The algorithm is APNH-64, with one encoding per family; see the family\nversions, such as `apn_mojo.float.stable_hash`. Floats and Complex numbers\nhash their representation, as `FloatKey` and `ComplexKey` compare them.",
+     "description": "The algorithm is APNH-64, with one encoding per family; see the family\nversions, such as `apn_mojo.float.stable_hash`. Floats and Complex numbers\nhash their representation, as `FloatKey` and `ComplexKey` compare them.\n\nExamples:\n```mojo\nfrom apn_mojo import Integer, Rational, stable_hash\n\nprint(stable_hash(Integer(42)) == stable_hash(Integer(42)))  # => True\nprint(stable_hash(Integer(1)) != stable_hash(Rational(1)))   # => True\n```",
      "error": "",
      "parameters": [],
      "raises": false,
@@ -32481,7 +32481,7 @@
        "variadic": false
       }
      ],
-     "description": "Computed from bounds of the parts' magnitudes, `hypot` of the lower bounds\nrounded down and of the upper bounds rounded up, never from a square root\nof a sum that may reach below 0.",
+     "description": "Computed from bounds of the parts' magnitudes, `hypot` of the lower bounds\nrounded down and of the upper bounds rounded up, never from a square root\nof a sum that may reach below 0.\n\nExamples:\n```mojo\nfrom apn_mojo import ComplexBall, ball, complex_ball\n\nvar mag = complex_ball.abs(ComplexBall(3, 4))\nprint(ball.contains(mag, 5))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -32636,7 +32636,7 @@
        "variadic": false
       }
      ],
-     "description": "A point of the negative real axis takes `pi`, its counter-clockwise\ncontinuous value; a rectangle that crosses the axis covers both sides, so\nits result is `[0 +/- pi]`; one that contains 0 is indeterminate.",
+     "description": "A point of the negative real axis takes `pi`, its counter-clockwise\ncontinuous value; a rectangle that crosses the axis covers both sides, so\nits result is `[0 +/- pi]`; one that contains 0 is indeterminate.\n\nExamples:\n```mojo\nfrom apn_mojo import ComplexBall, complex_ball\n\nvar theta = complex_ball.angle(ComplexBall(0, 1))\nprint(theta.certainly_positive())  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -32814,7 +32814,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ComplexBall, complex_ball\n\nvar c = complex_ball.conjugate(ComplexBall(3, 4))\nprint(c.real().midpoint(), c.imag().midpoint())  # => 3.0 -4.0\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -32851,7 +32851,7 @@
        "variadic": false
       }
      ],
-     "description": "An exact point is a complex ball too: `ComplexBall(z)` of a Complex or an\nExactComplex.",
+     "description": "An exact point is a complex ball too: `ComplexBall(z)` of a Complex or an\nExactComplex.\n\nExamples:\n```mojo\nfrom apn_mojo import Ball, ComplexBall, Rational, complex_ball\n\nvar box = ComplexBall(Ball(1, Rational(1, 2)), Ball(4, Rational(1, 2)))\nprint(complex_ball.contains(box, ComplexBall(1, 4)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -32881,7 +32881,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, ComplexBall, Rational, complex_ball\n\nvar near_zero = ComplexBall(Ball(0, Rational(1, 4)), Ball(0, Rational(1, 4)))\nprint(complex_ball.contains_zero(near_zero))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33036,7 +33036,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ComplexBall, complex_ball\n\nvar z = complex_ball.exp(ComplexBall(0, 0))\nprint(complex_ball.contains(z, ComplexBall(1, 0)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33073,7 +33073,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ComplexBall, complex_ball\n\nvar h = complex_ball.hull(ComplexBall(1, 2), ComplexBall(3, 4))\nprint(complex_ball.contains(h, ComplexBall(2, 3)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33140,7 +33140,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, ComplexBall, Rational, complex_ball\n\nvar a = ComplexBall(Ball(0, Rational(1)), Ball(0, Rational(1)))\nvar b = ComplexBall(Ball(1, Rational(1)), Ball(1, Rational(1)))\nprint(Bool(complex_ball.intersection(a, b)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33177,7 +33177,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ComplexBall, complex_ball\n\nvar z = complex_ball.log(ComplexBall(1, 0))\nprint(complex_ball.contains(z, ComplexBall(0, 0)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33258,7 +33258,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import Ball, ComplexBall, Rational, complex_ball\n\nvar a = ComplexBall(Ball(0, Rational(1)), Ball(0, Rational(1)))\nvar b = ComplexBall(Ball(1, Rational(1)), Ball(1, Rational(1)))\nprint(complex_ball.overlaps(a, b))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33346,7 +33346,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ComplexBall, Integer, complex_ball\n\nvar z = complex_ball.pow_int(ComplexBall(1, 1), Integer(4))\nprint(complex_ball.contains(z, ComplexBall(-4, 0)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,
@@ -33524,7 +33524,7 @@
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Examples:\n```mojo\nfrom apn_mojo import ComplexBall, complex_ball\n\nvar z = complex_ball.sqrt(ComplexBall(3, 4))\nprint(complex_ball.contains(z, ComplexBall(2, 1)))  # => True\n```",
      "error": "Error",
      "parameters": [],
      "raises": true,

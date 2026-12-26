@@ -86,6 +86,14 @@ def stable_hash(x: Integer) -> UInt64:
 
     Returns:
         The hash.
+
+    Examples:
+        ```mojo
+        from apn_mojo import Integer, Rational, stable_hash
+
+        print(stable_hash(Integer(42)) == stable_hash(Integer(42)))  # => True
+        print(stable_hash(Integer(1)) != stable_hash(Rational(1)))   # => True
+        ```
     """
     return _integer_stable_hash(x)
 

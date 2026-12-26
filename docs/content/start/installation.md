@@ -7,9 +7,52 @@ macOS**. Check the
 [Mojo system requirements](https://docs.modular.com/mojo/requirements/) for OS
 prerequisites.
 
+## Install with Pixi (Mojo Forge)
+
+Install [Pixi](https://pixi.sh/), then add `apn_mojo` from
+[Mojo Forge](https://forge.mojolang.org)
+(`https://prefix.dev/channels/mojo-forge`):
+
+```sh
+pixi init my-project \
+  -c https://conda.modular.com/max \
+  -c https://forge.mojolang.org \
+  -c conda-forge
+cd my-project
+pixi add mojo apn_mojo
+```
+
+If you already have a `pixi.toml`, add `"https://forge.mojolang.org"` to your
+workspace channels and run `pixi add apn_mojo`:
+
+```toml
+[workspace]
+channels = [
+    "https://conda.modular.com/max",
+    "https://forge.mojolang.org",
+    "conda-forge",
+]
+platforms = ["linux-64", "osx-arm64"]
+
+[dependencies]
+mojo = "==1.3.0"
+apn_mojo = ">=1.0.3"
+```
+
+Run your program directly with Pixi—no `-I` include flag or separate build step
+is needed:
+
+```sh
+pixi run mojo run --Werror my_program.mojo
+```
+
+Because arithmetic and conversions can raise on invalid inputs (such as
+dividing by zero), mark `main` with `raises`.
+
 ## Work from a checkout
 
-Install [Pixi](https://pixi.sh/), clone the repository, and verify your setup:
+To run the bundled examples, browse the source, or contribute, clone the
+repository and install the locked environment:
 
 ```sh
 git clone https://github.com/Spellbound-Mojo/apn_mojo.git
@@ -19,34 +62,22 @@ pixi run --locked mojo --version
 pixi run --locked mojo run -I src --Werror docs/examples/first_integer.mojo
 ```
 
-Run commands from the checkout root (where `pixi.toml` lives). `--locked` pins
-the compiler and dependencies to `pixi.lock`, and `-I src` tells Mojo where to
-find `apn_mojo`. That last command runs this program:
+Run checkout commands from the directory containing `pixi.toml`. `--locked`
+pins the compiler and dependencies to `pixi.lock`, and `-I src` points Mojo at
+the local `src` tree. That last command runs this program:
 
 <!-- example: docs/examples/first_integer.mojo -->
 
-## Run your own program
-
-Import the types you need from `apn_mojo`. Because arithmetic and conversions
-can raise on invalid inputs (like dividing by zero), mark `main` with `raises`:
-
-```sh
-pixi run --locked mojo run -I src --Werror path/to/your_program.mojo
-```
-
-Mojo compiles `apn_mojo` directly with your program—no separate build step or
-Python runtime is needed. From another directory, pass the absolute path to
-this checkout's `src` directory with `-I`.
-
 ## Tests and examples
 
-Try the interactive tour or run the test and documentation suites:
+From a checkout, run the tour, functional tests, and documentation suites:
 
 ```sh
 pixi run --locked example                # Run the Integer tour
 pixi run --locked test --timeout 1500    # Functional tests (compiled one suite at a time)
 pixi run --locked test --suite ball      # Run just one suite
-pixi run --locked docs-test              # Compile and check every documentation example
+pixi run --locked docs-test              # Compile and check every standalone example
+pixi run --locked docs-docstring-test    # Compile and check every docstring example
 ```
 
 Run Mojo compilations one at a time to stay within memory limits (the runner

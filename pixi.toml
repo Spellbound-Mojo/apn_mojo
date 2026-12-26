@@ -8,6 +8,7 @@ version = "1.0.3"
 [tasks]
 report = "python3 tests/benchmarks/report.py"
 docs-test = "python3 scripts/verify_docs_examples.py"
+docs-docstring-test = "python3 scripts/verify_docstring_examples.py"
 example = "mojo run -I src --Werror docs/examples/integer_tour.mojo"
 test = "python3 tests/run.py"
 

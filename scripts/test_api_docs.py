@@ -79,6 +79,35 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(by_qual["integer.gcd"]["url"], "reference/integer/#gcd")
         self.assertTrue(by_qual["integer.gcd"]["hasExample"])
 
+    def test_root_dispatcher_inherits_family_example(self):
+        api = dict(entries={
+            "apn_mojo.gamma": dict(
+                kind="function",
+                provider="common/functions",
+                overloads=[dict(
+                    signature="def gamma(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+                    summary="Euler's Gamma function.",
+                    description="",
+                    parameters=[], args=[], returns=dict(type="Float", doc="Gamma."),
+                    raises=True, error="Error", raises_doc="On error.",
+                )],
+            ),
+            "float.gamma": dict(
+                kind="function",
+                provider="float/special",
+                overloads=[dict(
+                    signature="def gamma(value: _FloatArgument, *, context: Optional[ArithmeticContext] = None) raises -> Float",
+                    summary="Euler's Gamma function.",
+                    description="Examples:\n```mojo\nprint(float.gamma(5))\n```",
+                    parameters=[], args=[], returns=dict(type="Float", doc="Gamma."),
+                    raises=True, error="Error", raises_doc="On error.",
+                )],
+            ),
+        })
+        index = build_symbol_index(api, {"apn_mojo": "reference/apn_mojo.md", "float": "reference/float.md"})
+        by_qual = {item["qualified"]: item for item in index}
+        self.assertTrue(by_qual["apn_mojo.gamma"]["hasExample"])
+
 
 if __name__ == "__main__":
     unittest.main()

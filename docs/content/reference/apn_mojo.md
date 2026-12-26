@@ -26,6 +26,28 @@ from a subpackage like `apn_mojo.float` instead.
 | **Reproducible 64-bit hashes** | [`stable_hash`](#stable_hash) |
 | **Import types & family tools** | [Re-exported from family packages](#api-reexports) |
 
+## Elementwise naming conventions
+
+- **`maximum(x, y)` / `minimum(x, y)`**: first operand wins on ties (so
+  `maximum(-0, +0)` is `-0`, matching NumPy), and Float NaNs propagate.
+  `clip(x, a_min, a_max)` clamps with a single rounding.
+- **`floor`, `ceil`, `trunc`, `round`**: return `Integer` (`round` uses
+  ties-to-even).
+- **`reciprocal`**: computes `1 / x` in every family (exact for `Integer`,
+  `Rational`, and `ExactComplex`).
+- **Complex helpers**: `abs` (magnitude), `angle`, `conjugate`, `real`, `imag`.
+- **Special functions**: follow `scipy.special` naming (`gammaln`, `expi`,
+  `sici`, `shichi`, `fresnel`, `lambertw`, `ndtr`, `log_ndtr`, `erfinv`,
+  `ndtri`, `beta`, `betaln`, `poch`, `zeta`, `polygamma`, `gammainc`,
+  `gammaincc`, `betainc`, `hyp1f1`, `hyp2f1`, plus integer `comb` and
+  `factorial2`).
+
+See the [batch math table](batch.md#numpy-style-functions) and
+[sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value) for
+broadcasting and fill-value rules.
+
+<!-- api: apn_mojo -->
+
 ## Working with log weights
 
 Use `logaddexp(x, y)` to add two weights already stored as logarithms.
@@ -251,25 +273,3 @@ Traps fire at the first step that triggers them.
 <!-- example: docs/examples/ordered_reductions.mojo -->
 
 <!-- example: docs/examples/complex_ordered_reductions.mojo -->
-
-## Elementwise naming conventions
-
-- **`maximum(x, y)` / `minimum(x, y)`**: first operand wins on ties (so
-  `maximum(-0, +0)` is `-0`, matching NumPy), and Float NaNs propagate.
-  `clip(x, a_min, a_max)` clamps with a single rounding.
-- **`floor`, `ceil`, `trunc`, `round`**: return `Integer` (`round` uses
-  ties-to-even).
-- **`reciprocal`**: computes `1 / x` in every family (exact for `Integer`,
-  `Rational`, and `ExactComplex`).
-- **Complex helpers**: `abs` (magnitude), `angle`, `conjugate`, `real`, `imag`.
-- **Special functions**: follow `scipy.special` naming (`gammaln`, `expi`,
-  `sici`, `shichi`, `fresnel`, `lambertw`, `ndtr`, `log_ndtr`, `erfinv`,
-  `ndtri`, `beta`, `betaln`, `poch`, `zeta`, `polygamma`, `gammainc`,
-  `gammaincc`, `betainc`, `hyp1f1`, `hyp2f1`, plus integer `comb` and
-  `factorial2`).
-
-See the [batch math table](batch.md#numpy-style-functions) and
-[sparse batches](../tutorial/batches.md#sparse-batches-with-a-fill-value) for
-broadcasting and fill-value rules.
-
-<!-- api: apn_mojo -->

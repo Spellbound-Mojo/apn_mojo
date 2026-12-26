@@ -101,6 +101,14 @@ def exp(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> 
 
     Raises:
         Only on an invalid precision or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, complex_ball
+
+        var z = complex_ball.exp(ComplexBall(0, 0))
+        print(complex_ball.contains(z, ComplexBall(1, 0)))  # => True
+        ```
     """
     var w = _bits(value, context)
     var work = w + 16
@@ -225,6 +233,14 @@ def log(value: ComplexBall, *, context: Optional[BallContext] = None) raises -> 
 
     Raises:
         Only on an invalid precision or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, complex_ball
+
+        var z = complex_ball.log(ComplexBall(1, 0))
+        print(complex_ball.contains(z, ComplexBall(0, 0)))  # => True
+        ```
     """
     return _log(value, _bits(value, context))
 
@@ -321,6 +337,14 @@ def sqrt(value: ComplexBall, *, context: Optional[BallContext] = None) raises ->
 
     Raises:
         Only on an invalid precision or a checked size error.
+
+    Examples:
+        ```mojo
+        from apn_mojo import ComplexBall, complex_ball
+
+        var z = complex_ball.sqrt(ComplexBall(3, 4))
+        print(complex_ball.contains(z, ComplexBall(2, 1)))  # => True
+        ```
     """
     return _sqrt(value, _bits(value, context))
 

@@ -1,9 +1,9 @@
 # Tutorials
 
-These nine hands-on tutorials walk through APN Mojo from exact whole numbers
+These ten hands-on tutorials walk through APN Mojo from exact whole numbers
 and fractions to arbitrary-precision floats, complex numbers, guaranteed
 interval bounds, multidimensional batches, `vmap`/`lift` vectorization, error
-recovery, and text/JSON interchange.
+recovery, text/JSON interchange, and certified root finding and integration.
 
 Every tutorial uses complete, compiled Mojo programs from `docs/examples/` with
 verified output.
@@ -25,8 +25,8 @@ Run any example from the repository root with
 
 - **Need exact arithmetic only (combinatorics, finance, symbolic math)?**
   Start with **1. Integer values** → **2. Exact fractions** → **8. Errors and recovery** → **9. Text and JSON**.
-- **Need high-precision numerical computing or guaranteed error bounds?**
-  Read **3. Floats of any precision** → **4. Complex numbers** → **5. Calculations with bounds**, then read the [Precision and accuracy guide](../guides/precision.md).
+- **Need high-precision numerical computing, guaranteed error bounds, or certified calculus?**
+  Read **3. Floats of any precision** → **4. Complex numbers** → **5. Calculations with bounds** → **10. Certified roots and integrals**, then read the [Precision and accuracy guide](../guides/precision.md).
 - **Working on arrays, sparse data, or custom parallel kernels?**
   Jump to **6. Batches and selections** → **7. Vectorization with vmap and lift**.
 
@@ -43,6 +43,7 @@ Run any example from the repository root with
 | [7. Vectorization with vmap and lift](vectorization.md) | Mapping custom scalar/slice functions with `vmap`, building folds and outer products with `lift`, and shape rules |
 | [8. Errors and recovery](errors.md) | Reading error remedies, transactional updates, and catching typed `ConversionError` and `ShapeError` |
 | [9. Text and JSON](conversion.md) | Strict text parsing options, lossless versioned JSON, and resource-bounded `ConversionLimits` |
+| [10. Certified roots and integrals](calculus.md) | Certified root brackets (bisection & interval Newton) and definite integrals with `apn_mojo.calculus` |
 
 **Start here:** [1. Integer values](integers.md) — or keep the
 [Quick reference](../guides/quick-reference.md) open alongside while coding.

@@ -8,6 +8,12 @@ to `vmap` or `lift`.
 ## Setup and running
 
 ```text
+# Install from Mojo Forge into your own Pixi project
+pixi init my-project -c https://conda.modular.com/max -c https://forge.mojolang.org -c conda-forge
+pixi add mojo apn_mojo
+pixi run mojo run --Werror my_program.mojo
+
+# Or run from a repository checkout
 pixi install --locked                                         # install pinned Mojo 1.3.0
 pixi run --locked mojo run -I src --Werror my_program.mojo    # run from a checkout
 pixi run --locked example                                     # run the Integer tour

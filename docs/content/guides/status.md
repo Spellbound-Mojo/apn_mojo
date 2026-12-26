@@ -20,6 +20,7 @@ See [Installation](../start/installation.md) for setup and
 | Shapes & broadcasting | Rank and shape are runtime properties. Operators, `batch.*`, and direct `lift` calls broadcast trailing dimensions (including length-1 vectors). `vmap` requires matching mapped extents. Masks require exact matching shapes. |
 | `vmap` & `lift` | Pass single-family functions like `apn_mojo.float.add` (not overloaded root dispatchers like `apn_mojo.add`). See [batch limits](../reference/batch.md#pinned-compiler-limits). |
 | Interval comparison | `Ball` intentionally omits `<` and `==`. Use `compare`, `contains`, `overlaps`, or `certainly_*` predicates. |
+| Certified calculus | [`apn_mojo.calculus`](../reference/calculus.md) provides certified real root bracketing (`bracket_root`) and definite integration (`integrate`) over exact `Rational` endpoints using `Ball` callbacks; callers remain responsible for continuity, derivative bounds, and analyticity proofs. |
 | Division & powers | `Integer / Integer` returns `Rational`; `Integer ** n` requires `n >= 0` (use `pow_rational` for negative exponents). Use `div_rem_floor`, `div_rem_trunc`, or `div_rem_euclid` (standard `divmod` isn't supported). |
 | Fixed variable types | Variables keep their type (`integer /= 2` can't turn an `Integer` into a `Rational`). |
 | Native inputs & comparisons | Native integer constructors accept up to 64 bits; use integer literals or strings for wider values. Put library values on the left when comparing with typed native numbers (`value > native`). |

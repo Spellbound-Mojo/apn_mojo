@@ -24,6 +24,21 @@ from apn_mojo import float  # single-family functions for vmap / lift
 | **Probability and information** | [`logaddexp`](#logaddexp), [`log_expit`](#log_expit), [`logit`](#logit), [`entr`](#entr), [`kl_div`](#kl_div) ([full table](#api-probability-and-information)) |
 | **Special functions** | [`gamma`](#gamma), [`gammaln`](#gammaln), [`erf`](#erf), [`ndtr`](#ndtr), [`ndtri`](#ndtri), [`lambertw`](#lambertw), [`zeta`](#zeta), [`hyp2f1`](#hyp2f1) ([full table](#api-special-functions)) |
 
+## Special values
+
+- Quiet NaNs propagate. `0 / 0`, `inf / inf`, `0 * inf`, and `inf - inf` produce
+  `NaN` and flag `invalid`.
+- Finite nonzero divided by signed zero gives signed infinity and flags
+  `divide_by_zero`.
+- Multiplication and division XOR signs. Like-signed zeros add to that sign;
+  opposite zeros and exact cancellation give `-0.0` only when rounding toward
+  negative infinity.
+- `sqrt(-0.0)` is `-0.0`; `sqrt` of a negative nonzero value gives `NaN`
+  (`invalid`). Any value to the 0th power is `1`, including `NaN` and infinity.
+- Conversions to integers reject `NaN` and infinities.
+
+<!-- api: float -->
+
 ## Formats, rounding and traps
 
 A finite nonzero `Float` has the form $(-1)^s \cdot m \cdot 2^{e - p}$ with a
@@ -58,19 +73,6 @@ precisions and exponent ranges (still without subnormals). Use qualified
 [`RoundingMode`](#RoundingMode) cases in code (such as
 `RoundingMode.toward_zero`); `away_from_zero` rounds every inexact magnitude
 outward.
-
-## Special values
-
-- Quiet NaNs propagate. `0 / 0`, `inf / inf`, `0 * inf`, and `inf - inf` produce
-  `NaN` and flag `invalid`.
-- Finite nonzero divided by signed zero gives signed infinity and flags
-  `divide_by_zero`.
-- Multiplication and division XOR signs. Like-signed zeros add to that sign;
-  opposite zeros and exact cancellation give `-0.0` only when rounding toward
-  negative infinity.
-- `sqrt(-0.0)` is `-0.0`; `sqrt` of a negative nonzero value gives `NaN`
-  (`invalid`). Any value to the 0th power is `1`, including `NaN` and infinity.
-- Conversions to integers reject `NaN` and infinities.
 
 ## Comparisons & native output
 
@@ -195,5 +197,3 @@ Key domain and branch notes:
 
 See [Correct rounding](../architecture/certified.md#special-functions) for the
 underlying methods and error bounds.
-
-<!-- api: float -->
