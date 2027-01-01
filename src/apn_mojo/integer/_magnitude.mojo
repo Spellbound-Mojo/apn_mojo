@@ -1,11 +1,11 @@
 """Private shared magnitudes with optional in-allocation result limbs."""
 
 from std.atomic import Atomic, Ordering, fence
-from std.ffi import external_call, c_size_t
 from std.memory import dealloc, Layout, ThinAllocation, MaybeUninit
 from std.os import abort
 from std.sys import size_of, align_of
 from std.builtin.builtin_slice import ContiguousSlice
+import libc
 from ..common._sizes import _checked_count, _checked_sum
 
 
@@ -117,12 +117,10 @@ def _allocate_magnitude_header(count: Int) -> Pointer[_MagnitudeHeader, MutUntra
     # Only the header allocation uses libc; adopted List buffers retain their
     # original allocator. All callers preflight the byte count.
     comptime assert align_of[_MagnitudeHeader]() <= align_of[UInt64]()
-    var optional = external_call[
-        "malloc", Optional[Pointer[_MagnitudeHeader, MutUntrackedOrigin]]
-    ](c_size_t(count * 8))
+    var optional = libc.malloc(UInt(count * 8))
     if not optional:
         abort("Cannot allocate numeric storage: physical memory exhausted.")
-    return optional.unsafe_value()
+    return optional.unsafe_value().unsafe_bitcast[_MagnitudeHeader]()
 
 
 def _release_magnitude_weak(ptr: Pointer[_MagnitudeHeader, MutUntrackedOrigin]):
@@ -133,7 +131,7 @@ def _release_magnitude_weak(ptr: Pointer[_MagnitudeHeader, MutUntrackedOrigin]):
             return
         fence[ordering=Ordering.acquire]()
     ptr.unsafe_deinit_pointee()
-    external_call["free", NoneType](ptr)
+    libc.free(ptr)
 
 
 struct _SharedMagnitude(ImplicitlyCopyable):

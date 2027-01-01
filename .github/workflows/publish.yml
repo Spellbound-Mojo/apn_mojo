@@ -48,7 +48,7 @@ jobs:
           cat > /tmp/apn-smoke/pixi.toml <<TOML
           [workspace]
           name = "apn-smoke"
-          channels = ["file:///tmp/local-channel", "https://conda.modular.com/max", "conda-forge"]
+          channels = ["file:///tmp/local-channel", "https://conda.modular.com/max", "https://forge.mojolang.org", "conda-forge"]
           platforms = ["${{ matrix.platform }}"]
 
           [dependencies]
