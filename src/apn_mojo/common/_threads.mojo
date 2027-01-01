@@ -20,13 +20,14 @@ runs inline, so nesting cannot deadlock.
 """
 
 from std.atomic import Atomic, Ordering
-from std.ffi import external_call, c_size_t, _get_global
+from std.ffi import _get_global
 from std.bit import pop_count
 from std.collections import Array
 from std.sys import size_of, llvm_intrinsic
 from std.time import perf_counter_ns
 from std.sys.info import CompilationTarget, num_physical_cores
 from std.os import getenv
+import libc
 
 comptime _Context = Optional[Pointer[NoneType, MutUntrackedOrigin]]
 # A task runs [begin, end) as participant `worker`: 0 is the calling thread.
@@ -41,12 +42,12 @@ comptime _SYNC_BYTES = 128
 
 
 @always_inline
-def _raw(address: Int) -> _Context:
-    return _Context(Pointer[NoneType, MutUntrackedOrigin](unsafe_from_address=address))
+def _raw(address: Int) -> Pointer[NoneType, MutUntrackedOrigin]:
+    return Pointer[NoneType, MutUntrackedOrigin](unsafe_from_address=address)
 
 
 def _zeroed(bytes: Int) -> Int:
-    var memory = external_call["calloc", _Context](c_size_t(1), c_size_t(bytes))
+    var memory = libc.calloc(1, UInt(bytes))
     return Int(memory.value()) if memory else 0
 
 
@@ -59,7 +60,7 @@ def _usable_cpus() -> Int:
     var cores = num_physical_cores()
     comptime if CompilationTarget.is_linux():
         var mask = Array[UInt64, 16](fill=0)
-        if external_call["sched_getaffinity", Int32](Int32(0), c_size_t(128), Pointer(to=mask)) == 0:
+        if libc.sched_getaffinity(0, 128, Pointer(to=mask)) == 0:
             var allowed = 0
             for i in range(16):
                 allowed += Int(pop_count(mask[i]))
@@ -69,22 +70,22 @@ def _usable_cpus() -> Int:
 
 @always_inline
 def _lock(mutex: Int):
-    _ = external_call["pthread_mutex_lock", Int32](_raw(mutex))
+    _ = libc.pthread_mutex_lock(_raw(mutex))
 
 
 @always_inline
 def _unlock(mutex: Int):
-    _ = external_call["pthread_mutex_unlock", Int32](_raw(mutex))
+    _ = libc.pthread_mutex_unlock(_raw(mutex))
 
 
 @always_inline
 def _wait(condition: Int, mutex: Int):
-    _ = external_call["pthread_cond_wait", Int32](_raw(condition), _raw(mutex))
+    _ = libc.pthread_cond_wait(_raw(condition), _raw(mutex))
 
 
 @always_inline
 def _broadcast(condition: Int):
-    _ = external_call["pthread_cond_broadcast", Int32](_raw(condition))
+    _ = libc.pthread_cond_broadcast(_raw(condition))
 
 
 # ---------------------------------------------------------------------- pool
@@ -169,8 +170,9 @@ def _claim(pool: Pointer[_Pool, MutUntrackedOrigin], worker: Int):
         task(context, begin, min(begin + chunk, count), worker)
 
 
-def _worker(argument: _Context) -> _Context:
-    ref seat = argument.value().unsafe_bitcast[_Seat]()[]
+def _worker(argument: libc.ThreadArg) -> libc.ThreadArg:
+    """A worker thread's start routine; nothing reads what it returns."""
+    ref seat = argument.unsafe_bitcast[_Seat]()[]
     var pool = Pointer[_Pool, MutUntrackedOrigin](unsafe_from_address=seat.pool)
     var index = seat.index
     var seen = seat.generation
@@ -192,12 +194,12 @@ def _worker(argument: _Context) -> _Context:
             var stop = pool[].shutdown
             _unlock(pool[].mutex)
             if stop:
-                return None
+                return argument
         seen = pool[].generation.load[ordering=Ordering.acquire]()
         # Shutdown also advances the generation; a polling worker must not run
         # the previous job again (a broadcast job has no count to stop it).
         if pool[].shutdown:
-            return None
+            return argument
         if pool[].each or index < pool[].participants:
             _claim(pool, index)
         if pool[].active.fetch_sub[ordering=Ordering.acquire_release](1) == 1:
@@ -251,9 +253,9 @@ def _spawn(pool: Pointer[_Pool, MutUntrackedOrigin], workers: Int):
             pool[].mutex = mutex
             pool[].wake = wake
             pool[].done = done
-            _ = external_call["pthread_mutex_init", Int32](_raw(mutex), Int(0))
-            _ = external_call["pthread_cond_init", Int32](_raw(wake), Int(0))
-            _ = external_call["pthread_cond_init", Int32](_raw(done), Int(0))
+            _ = libc.pthread_mutex_init(_raw(mutex))
+            _ = libc.pthread_cond_init(_raw(wake))
+            _ = libc.pthread_cond_init(_raw(done))
         var threads = _zeroed(8 * workers)
         var seats = _zeroed(size_of[_Seat]() * workers)
         if not (threads and seats):
@@ -267,8 +269,9 @@ def _spawn(pool: Pointer[_Pool, MutUntrackedOrigin], workers: Int):
             Pointer[_Seat, MutUntrackedOrigin](unsafe_from_address=seat).unsafe_write(
                 _Seat(Int(pool), pool[].workers + 1, generation)
             )
-            if external_call["pthread_create", Int32](
-                _raw(threads + 8 * pool[].workers), Int(0), _worker, _raw(seat),
+            if libc.pthread_create(
+                _raw(threads + 8 * pool[].workers).unsafe_bitcast[libc.pthread_t](),
+                _worker, _raw(seat).unsafe_bitcast[UInt8](),
             ) == 0:
                 pool[].workers += 1
     pool[].participants = pool[].workers + 1
@@ -289,9 +292,9 @@ def _join_workers(pool: Pointer[_Pool, MutUntrackedOrigin]):
     _unlock(pool[].mutex)
     for w in range(pool[].workers):
         var handle = Pointer[UInt64, MutUntrackedOrigin](unsafe_from_address=pool[].threads + 8 * w)[]
-        _ = external_call["pthread_join", Int32](handle, Int(0))
+        _ = libc.pthread_join(handle)
     for address in [pool[].seats, pool[].threads]:
-        external_call["free", NoneType](Pointer[NoneType, MutUntrackedOrigin](unsafe_from_address=address))
+        libc.free(_raw(address))
     pool[].seats = 0
     pool[].threads = 0
     pool[].workers = 0
@@ -306,7 +309,7 @@ def _stop_pool(argument: _Context):
         return
     var pool = argument.value().unsafe_bitcast[_Pool]()
     if not pool[].mutex:
-        external_call["free", NoneType](Pointer[NoneType, MutUntrackedOrigin](unsafe_from_address=Int(pool)))
+        libc.free(pool)
         return
     _lock(pool[].mutex)
     pool[].shutdown = True
@@ -318,13 +321,12 @@ def _stop_pool(argument: _Context):
     _unlock(pool[].mutex)
     for w in range(pool[].workers):
         var handle = Pointer[UInt64, MutUntrackedOrigin](unsafe_from_address=pool[].threads + 8 * w)[]
-        _ = external_call["pthread_join", Int32](handle, Int(0))
-    _ = external_call["pthread_cond_destroy", Int32](_raw(pool[].done))
-    _ = external_call["pthread_cond_destroy", Int32](_raw(pool[].wake))
-    _ = external_call["pthread_mutex_destroy", Int32](_raw(pool[].mutex))
+        _ = libc.pthread_join(handle)
+    _ = libc.pthread_cond_destroy(_raw(pool[].done))
+    _ = libc.pthread_cond_destroy(_raw(pool[].wake))
+    _ = libc.pthread_mutex_destroy(_raw(pool[].mutex))
     for address in [pool[].seats, pool[].done, pool[].wake, pool[].mutex, pool[].threads, Int(pool)]:
-        # The same signature as every other free call in the package.
-        external_call["free", NoneType](Pointer[NoneType, MutUntrackedOrigin](unsafe_from_address=address))
+        libc.free(_raw(address))
 
 
 def _acquire() -> Optional[Pointer[_Pool, MutUntrackedOrigin]]:

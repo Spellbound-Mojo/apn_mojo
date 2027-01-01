@@ -120,7 +120,12 @@ All runtime arithmetic in `apn_mojo` is implemented in pure Mojo using the stand
 library. Production code never delegates calculations to Python, GMP, MPFR, or
 other external libraries.
 
-Heap storage uses standard Mojo FFI wrappers around `malloc` and `free`.
+Heap storage uses `malloc` and `free`. These and the POSIX thread functions are
+declared by [`libc`](https://github.com/magmalake/libc.mojo), a Mojo package
+that holds only declarations. Mojo accepts one signature per C function in a
+program, so sharing them lets other packages and the standard library call the
+same functions.
+
 The persistent worker pool uses POSIX threads on Linux and macOS, with
 single-threaded execution elsewhere. The codebase contains no C sources and
 needs no external compilation steps.
